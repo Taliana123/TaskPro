@@ -22,7 +22,7 @@ El sitio `https://taskpro.alwaysdata.net/` está configurado como PHP en Alwaysd
 powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy-alwaysdata.ps1
 ```
 
-El script transfiere los archivos estáticos, incluida la mascota local del chatbot y su licencia, usando SSH y la clave privada local `~\.ssh\taskpro_alwaysdata_deploy`. Para incluir el backend PHP, usa `.\deploy-alwaysdata.ps1 -DeployPushBackend` únicamente si confirmaste que el sitio está configurado como PHP; PHP sin procesar no debe publicarse en un sitio de archivos estáticos. Esa opción instala Composer fuera de `www`, copia el esquema a la carpeta privada y valida el runtime. La clave pública debe estar registrada para el usuario SSH `taskpro` en Alwaysdata. No copies la clave privada al proyecto ni la compartas.
+El script transfiere los archivos estáticos, incluida la mascota local del chatbot y su licencia, usando SSH y la clave privada local `~\.ssh\taskpro_alwaysdata_deploy`. Para incluir el backend PHP, usa `.\deploy-alwaysdata.ps1 -DeployPushBackend` únicamente si confirmaste que el sitio está configurado como PHP; PHP sin procesar no debe publicarse en un sitio de archivos estáticos. Esa opción instala Composer fuera de `www`, incluyendo `minishlink/web-push` y el adaptador Guzzle que proporciona el cliente HTTP PSR-18 necesario para enviar notificaciones, copia el esquema a la carpeta privada y valida el runtime. La clave pública debe estar registrada para el usuario SSH `taskpro` en Alwaysdata. No copies la clave privada al proyecto ni la compartas.
 
 ## Esquema de base de datos para XAMPP
 

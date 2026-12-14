@@ -6,6 +6,8 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
+require_once dirname(__DIR__) . '/api/push-common.php';
+
 $autoload = pushAutoloadPath();
 if (!is_file($autoload)) {
     fwrite(STDERR, "Install the private push dependencies before creating the push configuration.\n");
