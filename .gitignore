@@ -4,4 +4,5 @@
 config.local.php
 /vendor/
 /taskpro-push-config.php
+/taskpro-auth-config.php
 /composer.phar

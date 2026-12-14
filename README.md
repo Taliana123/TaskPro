@@ -1,6 +1,6 @@
 # TaskPro
 
-TaskPro es una PWA local-first para organizar tareas escolares, notas y tiempo de estudio. No requiere una API de IA de pago. La información se guarda en IndexedDB del navegador; al iniciar sesión por primera vez se registra el service worker y se prepara la interfaz para uso offline.
+TaskPro es una PWA local-first para organizar tareas escolares, notas y tiempo de estudio. No requiere una API de IA de pago. Las tareas, notas y archivos se guardan en IndexedDB del navegador; cuando el servicio de cuentas está configurado, la cuenta y la verificación del correo se guardan en MySQL. Al iniciar sesión por primera vez se registra el service worker y se prepara la interfaz para uso offline.
 
 La interfaz usa la paleta verde y lavanda de la referencia visual, con tarjetas pastel, navegación lateral y componentes adaptables a móvil. El icono de la app instalada y el favicon usan la imagen ilustrada de TaskPro proporcionada, en tamaños PWA de 192 y 512 px.
 
@@ -22,36 +22,36 @@ El sitio `https://taskpro.alwaysdata.net/` está configurado como PHP en Alwaysd
 powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy-alwaysdata.ps1
 ```
 
-El script transfiere los archivos estáticos, incluida la mascota local del chatbot y su licencia, usando SSH y la clave privada local `~\.ssh\taskpro_alwaysdata_deploy`. Para incluir el backend PHP, usa `.\deploy-alwaysdata.ps1 -DeployPushBackend` únicamente si confirmaste que el sitio está configurado como PHP; PHP sin procesar no debe publicarse en un sitio de archivos estáticos. Esa opción instala Composer fuera de `www`, incluyendo `minishlink/web-push` y el adaptador Guzzle que proporciona el cliente HTTP PSR-18 necesario para enviar notificaciones, copia el esquema a la carpeta privada y valida el runtime. La clave pública debe estar registrada para el usuario SSH `taskpro` en Alwaysdata. No copies la clave privada al proyecto ni la compartas.
+El script transfiere los archivos estáticos, incluida la mascota local del chatbot y su licencia, usando SSH y la clave privada local `~\.ssh\taskpro_alwaysdata_deploy`. Para incluir el backend PHP, usa `.\deploy-alwaysdata.ps1 -DeployPushBackend` únicamente si confirmaste que el sitio está configurado como PHP; PHP sin procesar no debe publicarse en un sitio de archivos estáticos. Esa opción instala Composer fuera de `www`, incluyendo `minishlink/web-push` y el adaptador Guzzle que proporciona el cliente HTTP PSR-18 necesario para enviar notificaciones, copia los esquemas a la carpeta privada y valida el runtime. La clave pública debe estar registrada para el usuario SSH `taskpro` en Alwaysdata. No copies la clave privada al proyecto ni la compartas.
 
 ## Esquema de base de datos para XAMPP
 
 El archivo `schema-xampp.sql` crea la base `taskpro` y tablas para cuentas, tareas, notas, sesiones Pomodoro, archivos adjuntos y biblioteca. En XAMPP, abre phpMyAdmin, entra en la pestaña **SQL**, pega el contenido del archivo y ejecútalo. No borra bases ni tablas existentes.
 
-Este esquema es una estructura inicial; la PWA publicada todavía guarda datos en IndexedDB y no se conecta a MySQL. Para sincronizar cuentas y datos hará falta un backend (por ejemplo, PHP) que autentique al usuario, valide cada petición y consulte MySQL. La columna de contraseña almacena campos para hash y salt; nunca guardes contraseñas en texto plano.
+Este esquema es una estructura inicial para preparar una base desde phpMyAdmin. La PWA usa `schema-auth.sql` para las tablas de cuentas del backend publicado; las tareas, notas y archivos continúan en IndexedDB y no se sincronizan con MySQL. La columna de contraseña almacena campos para hash y salt; nunca guardes contraseñas en texto plano.
 
 ## Funciones disponibles
 
-- Registro local y acceso por documento, validación de Gmail y contraseña alfanumérica de 10 a 15 caracteres; la sesión se conserva automáticamente en este navegador. La app solo guarda el hash de la contraseña, no el texto legible; el gestor de contraseñas del navegador puede recordar la contraseña.
-- Tareas con materia, importancia, vencimiento, avance, estimación, calificación y archivos adjuntos.
-- Calendario mensual, vista semanal, notas con guardado automático, biblioteca local y papelera recuperable.
+- Registro y acceso por documento, validación de Gmail y contraseña alfanumérica de 10 a 15 caracteres. Con el backend activo, la cuenta se guarda en MySQL y el inicio de sesión puede validarse en el servidor; sin conexión, se admite la cuenta local de este navegador. La sesión se conserva automáticamente en este dispositivo. TaskPro almacena el hash de la contraseña, nunca el texto legible; el gestor de contraseñas del navegador puede recordarla.
+- Tareas con materia, importancia, vencimiento, estimación y archivos adjuntos. Al marcarlas como completadas, TaskPro pregunta si se aprobaron y permite guardar una nota opcional.
+- Calendario mensual, vista semanal, notas con guardado automático, biblioteca local y sección de papelera recuperable.
 - Panel de inicio con calendario compacto, acceso destacado a Taskbot y perfil independiente.
 - Avisos push 24 horas y 1 hora antes. Requieren permiso del navegador, conexión a internet y el backend PHP/MySQL configurado; solo se sincronizan identificadores aleatorios, fechas y opciones de aviso, no títulos, materias ni archivos. Si el backend no está disponible, los avisos locales funcionan mientras la app está abierta.
-- Temporizador de estudio configurable entre 1 y 1440 minutos, descansos de 5 minutos y descanso largo de 15 minutos cada cuatro ciclos; historial por materia y vista de concentración.
+- Temporizador de estudio configurable entre 1 y 1440 minutos, descansos de 5 minutos y descanso largo de 15 minutos cada cuatro ciclos; historial de sesiones completadas y vista de concentración.
 - Promedios del periodo de cuatro meses, calculadora de notas, CSV compatible con Excel, documento Word e impresión/guardar como PDF.
-- Chat Taskbot con el mismo personaje incluido en la portada: no carga el chatbot de Eduturnos. Sus herramientas sin conexión resuelven operaciones aritméticas en lenguaje natural, extraen ideas para resúmenes, crean preguntas y tarjetas desde apuntes, y ordenan tareas. Para otras preguntas ofrece IA gratuita de Pollinations con consentimiento recordado en este dispositivo; se envían la pregunta y hasta ocho mensajes recientes. Si la ruta principal falla, prueba una ruta de texto alternativa del mismo servicio. El servicio gratuito tiene límites por IP y no garantiza disponibilidad; si está caído o bloquea las solicitudes, Taskbot lo indicará sin inventar una respuesta. No incluyas datos privados; verifica respuestas importantes. Consulta sus [documentos](https://github.com/pollinations/pollinations/blob/master/APIDOCS.md) y [política de privacidad](https://pollinations.ai/privacy). En modo TaskPro, responde sobre las funciones documentadas de la app y pregunta a la IA solo si la guía local no cubre la consulta. Tocar Taskbot abre la conversación y activa el dictado automáticamente; en navegadores compatibles, escucha la pregunta, la envía, lee la respuesta y vuelve a escuchar. Si no hay micrófono, permiso o soporte, muestra el cuadro de texto como alternativa. El reconocimiento puede depender de servicios externos y requerir internet. La lectura individual de respuestas también está disponible. Los recursos del personaje y sus reacciones conservan sus avisos MIT en `HUMATION-LICENSE.md` y `PAGE-MASCOT-LICENSE.md`.
+- Chat Taskbot con el mismo personaje incluido en la portada: no carga el chatbot de Eduturnos. Sus herramientas sin conexión resuelven operaciones aritméticas, contestan algunas preguntas verificables frecuentes, extraen ideas para resúmenes, crean preguntas y tarjetas desde apuntes, y ordenan tareas. Para otras preguntas ofrece IA gratuita de Pollinations con consentimiento recordado en este dispositivo; se envían la pregunta y hasta ocho mensajes recientes. Reutiliza en memoria respuestas a preguntas idénticas durante la sesión, sin persistirlas ni saltarse las cuotas del proveedor. El servicio gratuito tiene límites por IP, no garantiza disponibilidad ni permite garantizar 100 preguntas generales; si alcanza su límite, las herramientas locales siguen disponibles. No incluyas datos privados; verifica respuestas importantes. Consulta sus [documentos](https://github.com/pollinations/pollinations/blob/master/APIDOCS.md) y [política de privacidad](https://pollinations.ai/privacy). En modo TaskPro, responde sobre las funciones documentadas de la app y pregunta a la IA solo si la guía local no cubre la consulta. Tocar Taskbot abre la conversación y activa el dictado automáticamente; en navegadores compatibles, escucha la pregunta, la envía, lee la respuesta y vuelve a escuchar. Si no hay micrófono, permiso o soporte, muestra el cuadro de texto como alternativa. El reconocimiento puede depender de servicios externos y requerir internet. La lectura individual de respuestas también está disponible. Los recursos del personaje y sus reacciones conservan sus avisos MIT en `HUMATION-LICENSE.md` y `PAGE-MASCOT-LICENSE.md`.
 - En móviles hay navegación inferior para Inicio, Calendario, Mis tareas, Taskbot y Perfil; las opciones repetidas se ocultan del menú lateral móvil. La conversación ocupa toda la pantalla; pausa el dictado con el botón del micrófono para escribir. El acceso flotante de Taskbot puede arrastrarse y recuerda su posición; el personaje cambia de dirección, reacciona al tocarse y puede moverse con las flechas del teclado. El botón Atrás aparece solo en las vistas internas que lo necesitan; se omite en Notas, Biblioteca, Tiempo de estudio, Reportes y Configuración.
 - En escritorio, la mascota de Taskbot sigue la posición del puntero con sus direcciones animadas y reacciones. En la pantalla de inicio de sesión usa las mismas capas del personaje y un movimiento suave de reposo.
 - El perfil permite elegir una foto de la galería o tomarla con la cámara; admite imágenes compatibles de hasta 10 MB, las optimiza y las guarda localmente junto con la cuenta.
-- Preferencias de idioma, tema claro/oscuro y tamaño de letra, búsqueda, copia de seguridad JSON y diseño adaptable.
+- Frase de motivación que cambia diariamente, preferencias de idioma, tema claro/oscuro con paleta renovada y tamaño de letra, búsqueda, copia de seguridad JSON y diseño adaptable.
 
-El selector de idioma cambia los nombres de navegación, el breadcrumb y el formato de fechas; el resto de esta primera interfaz aún está en español.
+El selector de idioma cambia navegación, textos principales de las vistas, controles comunes, mensajes de estado y formatos de fecha. Algunos mensajes dinámicos, validaciones del navegador y respuestas locales de Taskbot todavía pueden aparecer en español.
 
 ## Alcance y seguridad
 
-Esta entrega es una aplicación de navegador, no un servicio multiusuario desplegado. IndexedDB es la base de datos local; los perfiles y registros no se sincronizan entre equipos ni se envían a un servidor de TaskPro, y no quedan protegidos frente a alguien con acceso al mismo perfil del navegador o al dispositivo. La sesión se conserva automáticamente en este navegador hasta que cierres sesión o borres sus datos; cierra sesión en equipos compartidos. TaskPro conserva localmente el número de documento para reabrir la sesión, pero nunca guarda la contraseña en texto legible. Las contraseñas se derivan con PBKDF2; el inicio de sesión local no sustituye autenticación de servidor. Excepción: si activas el consentimiento de IA online, Taskbot envía la pregunta actual y hasta ocho mensajes recientes del chat a Pollinations AI; no incluyas información privada. El dictado también puede depender de servicios externos del navegador.
+Las tareas, notas, archivos y preferencias de estudio permanecen en IndexedDB de este navegador: iniciar sesión desde otro dispositivo no los sincroniza. Las cuentas se almacenan en MySQL cuando el backend está desplegado y configurado; si el servidor no está disponible, los usuarios con una cuenta local pueden iniciar sesión sin conexión. TaskPro conserva localmente el número de documento para reabrir la sesión, pero nunca guarda la contraseña en texto legible. Las contraseñas se derivan con PBKDF2. Cierra sesión en equipos compartidos; los datos locales no quedan protegidos frente a alguien con acceso al mismo perfil del navegador o dispositivo.
 
-El dominio Gmail se valida al registrarse, pero no se verifica la propiedad de la dirección: no hay backend SMTP ni se envía un código. La edad se selecciona como mayor/menor de 18, no se comprueba identidad. Los avisos push con la app cerrada dependen de que Alwaysdata ejecute PHP, tenga configurada la base MySQL y las claves VAPID, y ejecute la tarea programada cada minuto. El navegador y el sistema operativo también pueden limitar la entrega.
+El dominio Gmail se valida al registrarse. Para recuperar la contraseña se requiere verificar la propiedad del correo con un código de seis dígitos, válido por 10 minutos y con un máximo de cinco intentos. El envío requiere completar la configuración SMTP de Gmail en Alwaysdata; sin ella, no se pueden enviar códigos. La edad se selecciona como mayor/menor de 18, no se comprueba identidad. Los avisos push con la app cerrada dependen de que Alwaysdata ejecute PHP, tenga configurada la base MySQL y las claves VAPID, y ejecute la tarea programada cada minuto. El navegador y el sistema operativo también pueden limitar la entrega. Si activas el consentimiento de IA online, Taskbot envía la pregunta actual y hasta ocho mensajes recientes del chat a Pollinations AI; no incluyas información privada. El dictado también puede depender de servicios externos del navegador.
 
 ## Activar avisos push en Alwaysdata
 
@@ -78,5 +78,30 @@ El sitio debe estar configurado como **PHP**, no como sitio estático, antes de 
 6. Después de verificar que PHP responde, inicia sesión en TaskPro y pulsa **Activar avisos push** en Configuración; se solicitará permiso del navegador.
 
 `schema-push.sql` crea solo las tablas de avisos; `schema-xampp.sql` también incluye esas tablas para quien prepare la base desde phpMyAdmin. La tarea programada no envía contenido de tareas en las notificaciones. Los avisos push no sustituyen respaldos de tus datos locales ni sincronizan tareas entre dispositivos.
+
+## Activar cuentas y recuperación por correo
+
+El backend de cuentas usa la misma conexión MySQL privada de Alwaysdata. Primero publica con `-DeployPushBackend` y ejecuta la configuración de base de datos descrita arriba. Después, entra por SSH y corre `php scripts/install-auth-schema.php`; el esquema `schema-auth.sql` se copia a `/home/taskpro/taskpro-push-deps/`, fuera del directorio público. El instalador crea las tablas de cuenta y una clave privada de recuperación en `~/taskpro-auth-config.php`.
+
+Para enviar códigos hace falta una **contraseña de aplicación de Google** (no la contraseña normal de Gmail). Activa la verificación en dos pasos de la cuenta remitente y genera una contraseña de aplicación. En la terminal SSH de Alwaysdata, ejecuta:
+
+```sh
+cd /home/taskpro/www
+php scripts/install-auth-schema.php || exit 1
+read -r -p 'Gmail remitente: ' TASKPRO_SMTP_USER
+read -r -s -p 'Contraseña de aplicación de Gmail: ' TASKPRO_SMTP_PASSWORD
+printf '\n'
+export TASKPRO_SMTP_USER TASKPRO_SMTP_PASSWORD
+php scripts/configure-auth-email.php
+resultado=$?
+unset TASKPRO_SMTP_USER TASKPRO_SMTP_PASSWORD
+if [ "$resultado" -eq 0 ]; then
+  echo 'Correo de recuperación configurado'
+else
+  echo 'No se pudo configurar. Comparte el error, nunca la contraseña.'
+fi
+```
+
+La clave se solicita sin mostrarla, se valida mediante SMTP STARTTLS y se guarda fuera de `www` con permisos privados. No la pegues en el chat ni la guardes en el repositorio. La verificación de correo y el restablecimiento funcionan solo después de esta configuración; las tareas, notas y archivos siguen siendo locales y no se copian al servidor.
 
 El logotipo SENA visible en la interfaz es el archivo proporcionado por el usuario.

@@ -24,7 +24,7 @@ $FileNames = @(
   'sw.js'
 )
 $PhpDirectories = @('api', 'scripts')
-$PrivateFileNames = @('composer.json', 'composer.lock', 'schema-push.sql')
+$PrivateFileNames = @('composer.json', 'composer.lock', 'schema-push.sql', 'schema-auth.sql')
 
 if (-not (Test-Path -LiteralPath $IdentityFile -PathType Leaf)) {
   throw "SSH private key not found: $IdentityFile"
@@ -51,7 +51,7 @@ if ($DeployPushBackend) {
   foreach ($Name in $PrivateFileNames) {
     $Path = Join-Path $PSScriptRoot $Name
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-      throw "Required Composer file not found: $Path"
+      throw "Required private backend file not found: $Path"
     }
     $PrivateFiles += $Path
   }

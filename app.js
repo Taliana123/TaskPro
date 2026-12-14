@@ -17,8 +17,8 @@
     'text/plain', 'image/png', 'image/jpeg', 'image/webp'
   ]);
   const STRINGS = {
-    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Reportes', settings: 'Configuración' },
-    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', library: 'Library', study: 'Study time', grades: 'Reports', settings: 'Settings' }
+    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Reportes', settings: 'Configuración', trash: 'Papelera' },
+    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', library: 'Library', study: 'Study time', grades: 'Reports', settings: 'Settings', trash: 'Trash' }
   };
   const app = {
     db: null,
@@ -35,9 +35,9 @@
     isRest: false,
     reminderTimer: null,
     pushReady: false,
-    sessionSubject: '',
     mode: 'academic',
     chatMessages: [],
+    chatAnswerCache: new Map(),
     aiConsent: true,
     chatTimeout: null,
     chatRecognition: null,
@@ -55,9 +55,428 @@
     }
   }
 
+  class AuthApiError extends Error {
+    constructor(message, status = 0, code = 'unavailable') {
+      super(message);
+      this.name = 'AuthApiError';
+      this.status = status;
+      this.code = code;
+    }
+  }
+
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const EN_TRANSLATIONS = new Map(Object.entries({
+    'TU ESPACIO': 'YOUR SPACE',
+    'Aprender transforma': 'Learning transforms',
+    'Inicio': 'Home',
+    'Mis tareas': 'My tasks',
+    'Calendario': 'Calendar',
+    'Notas': 'Notes',
+    'Perfil': 'Profile',
+    'Biblioteca': 'Library',
+    'Tiempo de estudio': 'Study time',
+    'Notas y reportes': 'Grades and reports',
+    'Papelera': 'Trash',
+    'Configuración': 'Settings',
+    'Buscar tareas, notas...': 'Search tasks, notes...',
+    'Guardado en este dispositivo': 'Saved on this device',
+    'Sin conexión · guardado local': 'Offline · saved locally',
+    'MANTÉN EL RITMO': 'KEEP YOUR MOMENTUM',
+    'Todo lo que tienes pendiente, en un solo lugar.': 'Everything you need to do, all in one place.',
+    '＋ Agregar tarea': '＋ Add task',
+    'Todas': 'All',
+    'Pendientes': 'Pending',
+    'Prioridad alta': 'High priority',
+    'Completadas': 'Completed',
+    '◎ Modo concentración': '◎ Focus mode',
+    'No hay tareas en esta vista': 'No tasks in this view',
+    'Cambia el filtro o agrega una nueva tarea.': 'Change the filter or add a new task.',
+    'PLANEA CON CALMA': 'PLAN AHEAD',
+    'Entregas y recordatorios en una vista mensual.': 'Due dates and reminders in a monthly view.',
+    '＋ Nueva tarea': '＋ New task',
+    'TUS IDEAS, SIEMPRE A MANO': 'YOUR IDEAS, ALWAYS AT HAND',
+    'Se guardan en este dispositivo mientras escribes.': 'Saved on this device as you type.',
+    '＋ Nueva nota': '＋ New note',
+    'Una página en blanco': 'A blank page',
+    'Crea una nota para guardar ideas, apuntes o enlaces.': 'Create a note to save ideas, notes, or links.',
+    'TUS MATERIALES': 'YOUR MATERIALS',
+    'Archivos guardados en tu dispositivo, organizados por actividad.': 'Files saved on your device, organized by activity.',
+    '↑ Subir archivo': '↑ Upload file',
+    'Archivos y fotografías': 'Files and photos',
+    'Tu biblioteca está vacía': 'Your library is empty',
+    'Adjunta archivos a una tarea o sube materiales aquí.': 'Attach files to a task or upload materials here.',
+    'CONCENTRACIÓN CON PAUSAS': 'FOCUS WITH BREAKS',
+    'Estudia en bloques y registra tu avance por materia.': 'Study in blocks and track your progress by subject.',
+    '◎ Enfocarme en una tarea': '◎ Focus on a task',
+    'Bloque de estudio': 'Study block',
+    'Iniciar': 'Start',
+    'Reiniciar': 'Reset',
+    'Tu historial': 'Your history',
+    'Duración de estudio (minutos)': 'Study duration (minutes)',
+    'De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.': 'From 1 to 1440 minutes. Changes apply to the next block.',
+    'Guardar duración': 'Save duration',
+    'Sesiones completadas': 'Completed sessions',
+    'Las sesiones completadas aparecerán aquí.': 'Completed sessions will appear here.',
+    'Modo concentración': 'Focus mode',
+    'Deja solo una tarea en pantalla y trabaja sin distracciones.': 'Keep one task on screen and work without distractions.',
+    'Elegir tarea →': 'Choose a task →',
+    'REVISA TU PROGRESO': 'CHECK YOUR PROGRESS',
+    'Promedios del periodo de cuatro meses y herramientas para planear.': 'Four-month term averages and planning tools.',
+    'Sin calificaciones todavía': 'No grades yet',
+    'Al finalizar una tarea, registra si aprobaste y tu nota.': 'When you finish a task, record whether you passed and your grade.',
+    'Promedio del periodo': 'Term average',
+    'escala de 0 a 100': 'scale of 0 to 100',
+    'Calificaciones registradas': 'Grades recorded',
+    'Mejora continua: revisa las actividades que aún no tienen nota y pide retroalimentación cuando la necesites.': 'Keep improving: review activities without grades and ask for feedback when you need it.',
+    'Promedio por materia': 'Average by subject',
+    'Calificaciones del periodo actual': 'Grades for the current term',
+    'Calculadora de notas': 'Grade calculator',
+    'Estima la calificación que necesitas en tu próxima actividad.': 'Estimate the grade you need on your next activity.',
+    'Promedio actual': 'Current average',
+    'Actividades calificadas': 'Graded activities',
+    'Promedio objetivo': 'Target average',
+    'Resultado': 'Result',
+    'Completa los datos': 'Fill in the values',
+    'Calcular nota necesaria': 'Calculate required grade',
+    'Actividades evaluadas': 'Graded activities',
+    'Periodo actual · incluye estado y nota': 'Current term · includes result and grade',
+    'Finaliza una tarea con estado y nota para ver tu periodo.': 'Complete a task and record its result and grade to see your term.',
+    'A TU MANERA': 'YOUR WAY',
+    'Personaliza TaskPro y administra tus datos locales.': 'Customize TaskPro and manage your local data.',
+    'Mi perfil': 'My profile',
+    'Nombre': 'First name',
+    'Apellidos': 'Last name',
+    'Tipo y número de documento': 'Document type and number',
+    'Correo': 'Email',
+    'Guardar perfil': 'Save profile',
+    'Preferencias y accesibilidad': 'Preferences and accessibility',
+    'Idioma': 'Language',
+    'Tema': 'Theme',
+    'Claro': 'Light',
+    'Oscuro': 'Dark',
+    'Tamaño de letra': 'Text size',
+    'Normal': 'Normal',
+    'Grande': 'Large',
+    'Guardar preferencias': 'Save preferences',
+    'Recuperación de cuenta': 'Account recovery',
+    'Correo verificado. Puedes recuperar tu contraseña mediante un código enviado a esta dirección.': 'Email verified. You can recover your password with a code sent to this address.',
+    'Verifica tu Gmail para proteger la recuperación de tu contraseña.': 'Verify your Gmail address to protect password recovery.',
+    'Verificar correo': 'Verify email',
+    'Se enviará un código a tu Gmail para proteger la recuperación por correo. Las tareas y notas permanecen en este dispositivo.': 'A code will be sent to your Gmail to protect email recovery. Tasks and notes remain on this device.',
+    '¿Olvidaste tu contraseña?': 'Forgot your password?',
+    'Recupera tu cuenta': 'Recover your account',
+    'Te enviaremos un código de 6 dígitos al Gmail verificado de tu cuenta.': 'We will send a 6-digit code to the verified Gmail address on your account.',
+    'Enviar código': 'Send code',
+    'Volver a iniciar sesión': 'Back to sign in',
+    'Crea una contraseña nueva': 'Create a new password',
+    'Ingresa el código enviado a tu correo. Vence en 10 minutos.': 'Enter the code sent to your email. It expires in 10 minutes.',
+    'Código de 6 dígitos': '6-digit code',
+    'Nueva contraseña': 'New password',
+    'Confirma la contraseña': 'Confirm the password',
+    'Restablecer contraseña': 'Reset password',
+    'SEGURIDAD DE LA CUENTA': 'ACCOUNT SECURITY',
+    'Verifica tu correo': 'Verify your email',
+    'Escribe el código de 6 dígitos enviado a tu Gmail. Vence en 10 minutos.': 'Enter the 6-digit code sent to your Gmail. It expires in 10 minutes.',
+    'Código de verificación': 'Verification code',
+    'Reenviar código': 'Resend code',
+    'Seguridad y recordatorios': 'Security and reminders',
+    'Activar avisos push': 'Enable push notifications',
+    'Desactivar avisos push': 'Disable push notifications',
+    'Contactar soporte': 'Contact support',
+    'Copias y datos': 'Backups and data',
+    '↓ Descargar copia': '↓ Download backup',
+    '↑ Restaurar copia': '↑ Restore backup',
+    'Recuperar': 'Restore',
+    'Eliminar': 'Delete',
+    'No hay elementos en la papelera.': 'The trash is empty.',
+    'Ayuda y soporte': 'Help and support',
+    'Abrir Taskbot ✦': 'Open Taskbot ✦',
+    'Enviar correo de ayuda': 'Email support',
+    'TU ESPACIO PERSONAL': 'YOUR PERSONAL SPACE',
+    'Tu información y preferencias de estudio.': 'Your information and study preferences.',
+    'Editar perfil': 'Edit profile',
+    'Elegir de galería': 'Choose from gallery',
+    'Tomar foto': 'Take a photo',
+    'Estudiante TaskPro': 'TaskPro student',
+    'Datos de cuenta': 'Account details',
+    'Tipo de documento': 'Document type',
+    'Número de documento': 'Document number',
+    'Celular': 'Phone',
+    'Edad': 'Age',
+    'Tareas completadas': 'Completed tasks',
+    'Ayuda y soporte': 'Help and support',
+    'Atrás': 'Back',
+    'PLANEA TU SIGUIENTE PASO': 'PLAN YOUR NEXT STEP',
+    'Nueva tarea': 'New task',
+    'Editar tarea': 'Edit task',
+    'Nombre de la tarea': 'Task name',
+    'Importancia': 'Priority',
+    'Media': 'Medium',
+    'Alta': 'High',
+    'Baja': 'Low',
+    'Fecha de entrega': 'Due date',
+    'Tiempo estimado (min)': 'Estimated time (min)',
+    'Archivo o foto': 'File or photo',
+    'Recordatorios': 'Reminders',
+    '24 horas antes': '24 hours before',
+    '1 hora antes': '1 hour before',
+    'Descripción': 'Description',
+    'Cancelar': 'Cancel',
+    'Guardar tarea': 'Save task',
+    'TAREA COMPLETADA': 'TASK COMPLETED',
+    'Registra el resultado': 'Record the result',
+    '¿Aprobaste esta tarea?': 'Did you pass this task?',
+    'Aprobó': 'Passed',
+    'No aprobó': 'Did not pass',
+    'Nota (opcional)': 'Grade (optional)',
+    'Ahora no': 'Not now',
+    'Guardar resultado': 'Save result',
+    'Sin materia': 'No subject',
+    'Estudio libre': 'Independent study',
+    'General': 'General',
+    'Importante': 'Important',
+    'Sin contenido todavía.': 'No content yet.',
+    'Volver a la vista anterior': 'Back to previous view',
+    'Tarea completada': 'Task completed',
+    'Tarea marcada como pendiente.': 'Task marked as pending.',
+    'Promedio por materia': 'Average by subject',
+    'Papelera (': 'Trash ('
+    ,'Organiza tus tareas y alcanza tus metas.': 'Organize your tasks and reach your goals.'
+    ,'TASKBOT · ASISTENTE DE VOZ': 'TASKBOT · VOICE ASSISTANT'
+    ,'¿Qué necesitas resolver?': 'What can I help you with?'
+    ,'Toca a Taskbot y pregúntale por voz. También puedes escribirle si lo prefieres.': 'Tap Taskbot to ask by voice, or type your question.'
+    ,'Hablar con Taskbot': 'Talk to Taskbot'
+    ,'Recuerda:': 'Remember:'
+    ,'＋ Nota rápida': '＋ Quick note'
+    ,'Resumen de estudio': 'Study overview'
+    ,'Un logro a la vez': 'One achievement at a time'
+    ,'Promedio actual': 'Current average'
+    ,'Lo que viene': 'Coming up'
+    ,'Tus próximas tareas, ordenadas por fecha': 'Your upcoming tasks, sorted by due date'
+    ,'Ver todas →': 'View all →'
+    ,'Todo despejado': 'All clear'
+    ,'Agrega una tarea para empezar a planear.': 'Add a task to start planning.'
+    ,'Tu semana': 'Your week'
+    ,'Un vistazo de lunes a domingo': 'A look from Monday to Sunday'
+    ,'Abrir calendario →': 'Open calendar →'
+    ,'Un consejo amable': 'A little encouragement'
+    ,'Notas importantes': 'Important notes'
+    ,'Ideas para tener a mano': 'Ideas to keep close'
+    ,'Ver notas →': 'View notes →'
+    ,'Tus notas importantes aparecerán aquí.': 'Your important notes will appear here.'
+    ,'Buscar: “': 'Search: “'
+    ,'RESULTADOS': 'SEARCH RESULTS'
+    ,'Tareas': 'Tasks'
+    ,'No hay tareas que coincidan.': 'No matching tasks.'
+    ,'No hay notas que coincidan.': 'No matching notes.'
+    ,'MANTÉN EL RITMO': 'KEEP YOUR MOMENTUM'
+    ,'Filtrar tareas': 'Filter tasks'
+    ,'PLANEA CON CALMA': 'PLAN AHEAD'
+    ,'Entregas y recordatorios en una vista mensual.': 'Due dates and reminders in a monthly view.'
+    ,'Ver calendario →': 'View calendar →'
+    ,'tarea pendiente': 'task due'
+    ,'TUS IDEAS, SIEMPRE A MANO': 'YOUR IDEAS, ALWAYS AT HAND'
+    ,'General': 'General'
+    ,'Sin contenido todavía.': 'No content yet.'
+    ,'Editar nota': 'Edit note'
+    ,'Enviar nota a papelera': 'Move note to trash'
+    ,'TUS MATERIALES': 'YOUR MATERIALS'
+    ,'PDF, Office, texto e imágenes · máximo 8 MB por archivo.': 'PDF, Office, text, and images · 8 MB maximum per file.'
+    ,'Sin materia': 'No subject'
+    ,'Biblioteca': 'Library'
+    ,'Descargar': 'Download'
+    ,'Enviar archivo a papelera': 'Move file to trash'
+    ,'Enviar a papelera': 'Move to trash'
+    ,'CONCENTRACIÓN CON PAUSAS': 'FOCUS WITH BREAKS'
+    ,'Estudia en bloques y registra tu avance por materia.': 'Study in blocks and track your progress by subject.'
+    ,'◎ Enfocarme en una tarea': '◎ Focus on a task'
+    ,'Guardar duración': 'Save duration'
+    ,'Las sesiones completadas aparecerán aquí.': 'Completed sessions will appear here.'
+    ,'Deja solo una tarea en pantalla y trabaja sin distracciones.': 'Keep one task on screen and work without distractions.'
+    ,'Elegir tarea →': 'Choose a task →'
+    ,'A TU MANERA': 'YOUR WAY'
+    ,'Personaliza TaskPro y administra tus datos locales.': 'Customize TaskPro and manage your local data.'
+    ,'Los datos de estudio se guardan en este dispositivo. La cuenta y la verificación de correo permiten iniciar sesión y recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.': 'Study data is stored on this device. Your account and verified email enable sign-in and recovery; passwords are derived with PBKDF2 and never stored in readable form. Do not reuse passwords from other services.'
+    ,'Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.': 'Push notifications may arrive while TaskPro is closed when the server is configured, this device has permission, and it is online. Only identifiers and due times are synced, not task content.'
+    ,'Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.': 'Export a backup of your records. Importing adds or updates items for this account.'
+    ,'Abrir Papelera': 'Open Trash'
+    ,'Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.': 'Taskbot offers online AI for general questions if you consent; its local study and help tools still work offline. Voice input and read-aloud depend on your browser.'
+    ,'Crear una nota': 'Create a note'
+    ,'TU ESPACIO PERSONAL': 'YOUR PERSONAL SPACE'
+    ,'Tu información y preferencias de estudio.': 'Your information and study preferences.'
+    ,'Editar perfil': 'Edit profile'
+    ,'Elegir de galería': 'Choose from gallery'
+    ,'Tomar foto': 'Take a photo'
+    ,'Datos de cuenta': 'Account details'
+    ,'Sin registrar': 'Not provided'
+    ,'Menor de 18': 'Under 18'
+    ,'Mayor de 18': 'Over 18'
+    ,'Configuración': 'Settings'
+    ,'¿Necesitas ayuda? Escríbenos y te orientaremos.': 'Need help? Email us and we will guide you.'
+    ,'No tienes tareas pendientes': 'You have no pending tasks'
+    ,'Agrega una actividad para iniciar una sesión de concentración.': 'Add a task to start a focus session.'
+    ,'Crear tarea': 'Create task'
+    ,'Volver': 'Back'
+    ,'Un paso a la vez. Concéntrate en esta actividad.': 'One step at a time. Focus on this task.'
+    ,'Marcar lista ✓': 'Mark complete ✓'
+    ,'Salir del modo concentración': 'Exit focus mode'
+    ,'CAPTURA UNA IDEA': 'CAPTURE AN IDEA'
+    ,'Nueva nota': 'New note'
+    ,'Título': 'Title'
+    ,'Una idea para recordar': 'An idea to remember'
+    ,'Opcional': 'Optional'
+    ,'Nota': 'Note'
+    ,'Escribe aquí...': 'Write here...'
+    ,'Marcar como importante': 'Mark as important'
+    ,'Guardar nota': 'Save note'
+    ,'Enfocar tarea': 'Focus task'
+    ,'Iniciar conversación por voz': 'Start voice conversation'
+    ,'Detener conversación por voz': 'Stop voice conversation'
+    ,'Iniciar conversación': 'Start conversation'
+    ,'Escribe tu pregunta…': 'Type your question…'
+    ,'Enviar pregunta': 'Send question'
+    ,'Enviar esta pregunta y el contexto reciente a Pollinations AI (externo). Recordar selección': 'Send this question and recent context to Pollinations AI (external). Remember my choice'
+    ,'IA gratis con límites por IP; no incluyas datos privados y verifica datos importantes.': 'Free AI has per-IP limits; do not share private data and verify important facts.'
+    ,'Privacidad': 'Privacy'
+    ,'Taskbot, asistente de estudio': 'Taskbot, study assistant'
+    ,'Tu asistente de estudio · aquí para ayudarte': 'Your study assistant · here to help'
+    ,'Modo del asistente': 'Assistant mode'
+    ,'Modo de ayuda': 'Help mode'
+    ,'Ayuda': 'Help'
+    ,'RESULTADOS': 'SEARCH RESULTS'
+    ,'No hay elementos en la papelera.': 'The trash is empty.'
+    ,'Tarea marcada como pendiente.': 'Task marked as pending.'
+    ,'Resultado guardado.': 'Result saved.'
+    ,'Se movió a la Papelera. Puedes recuperarlo desde esa sección.': 'Moved to Trash. You can restore it from that section.'
+    ,'Idioma actualizado.': 'Language updated.'
+    ,'Preferencia guardada.': 'Preference saved.'
+    ,'Conectado · datos guardados localmente': 'Connected · saved locally'
+    ,'Sin conexión · guardado local': 'Offline · saved locally'
+    ,'Vencida': 'Overdue'
+    ,'Sin entregar': 'Not submitted'
+    ,'No aprobado': 'Did not pass'
+    ,'No aprobó': 'Did not pass'
+    ,'Aprobó': 'Passed'
+    ,'Hoy es una nueva oportunidad.': 'Today is a new opportunity.'
+    ,'Cada paso cuenta.': 'Every step counts.'
+    ,'La constancia te acerca a tus metas.': 'Consistency brings you closer to your goals.'
+    ,'Aprender también es avanzar.': 'Learning is progress, too.'
+    ,'Confía en todo lo que estás construyendo.': 'Trust what you are building.'
+    ,'Un pequeño avance sigue siendo un avance.': 'Small progress is still progress.'
+    ,'RECUPERA LO QUE NECESITES': 'RECOVER WHAT YOU NEED'
+    ,'Los elementos eliminados se conservan en este dispositivo hasta que los elimines permanentemente.': 'Deleted items stay on this device until you permanently remove them.'
+    ,'Imprimir / PDF': 'Print / PDF'
+    ,'escala de 0 a 100': 'scale of 0 to 100'
+    ,'Ej. 75': 'e.g. 75'
+    ,'Finaliza una tarea con estado y nota para ver tu periodo.': 'Complete a task and record its result and grade to see your term.'
+    ,'Un consejo amable': 'A little encouragement'
+    ,'Este es un buen momento para revisar tus notas o planear la próxima semana.': 'This is a good time to review your notes or plan the coming week.'
+    ,'Un logro a la vez': 'One achievement at a time'
+    ,'Ideas para tener a mano': 'Ideas to keep close'
+    ,'Probar modo concentración →': 'Try focus mode →'
+    ,'Mi espacio personal': 'My personal space'
+    ,'Mi espacio': 'My space'
+    ,'Navegación principal': 'Main navigation'
+    ,'Buscar en TaskPro': 'Search TaskPro'
+    ,'Abrir menú': 'Open menu'
+    ,'Abrir perfil': 'Open profile'
+    ,'Configuración de perfil': 'Profile settings'
+    ,'Activar recordatorios': 'Enable reminders'
+    ,'Cerrar sesión': 'Sign out'
+    ,'TaskPro · Tu progreso, a tu manera.': 'TaskPro · Your progress, your way.'
+    ,'PLANEA CON CALMA': 'PLAN AHEAD'
+    ,'RESULTADOS': 'SEARCH RESULTS'
+    ,'Filtrar tareas': 'Filter tasks'
+    ,'Mes anterior': 'Previous month'
+    ,'Mes siguiente': 'Next month'
+    ,'RECUERDA': 'REMEMBER'
+    ,'Recupera los elementos eliminados desde esta sección.': 'Restore deleted items from this section.'
+    ,'Eliminar permanentemente': 'Delete permanently'
+    ,'Guardar resultado.': 'Save result.'
+    ,'Sin evaluar': 'Not evaluated'
+    ,'No hay calificaciones para este periodo.': 'There are no grades for this term.'
+    ,'Reporte académico · TaskPro': 'Academic report · TaskPro'
+    ,'Reporte TaskPro': 'TaskPro report'
+    ,'Periodo actual · incluye estado y nota': 'Current term · includes result and grade'
+    ,'Descanso largo': 'Long break'
+    ,'Descanso': 'Break'
+    ,'Pausar': 'Pause'
+    ,'Pausar Pomodoro': 'Pause Pomodoro'
+    ,'Iniciar Pomodoro': 'Start Pomodoro'
+    ,'Descanso terminado. Puedes iniciar otro bloque.': 'Break is over. You can start another study block.'
+    ,'¡Bloque completado! Toma un descanso.': 'Study block complete! Take a break.'
+    ,'Abrir Papelera': 'Open Trash'
+    ,'Enviar correo': 'Email support'
+    ,'Taskbot está consultando la IA online…': 'Taskbot is checking online AI…'
+    ,'Taskbot está preparando una respuesta…': 'Taskbot is preparing an answer…'
+    ,'Taskbot está leyendo la respuesta…': 'Taskbot is reading the answer…'
+    ,'No se pudo reproducir la respuesta en voz alta.': 'The answer could not be read aloud.'
+    ,'La lectura en voz alta no está disponible en este navegador.': 'Read-aloud is not available in this browser.'
+    ,'No pude conectar con la IA online. Revisa internet; las herramientas locales siguen disponibles.': 'I could not connect to online AI. Check your connection; local tools are still available.'
+    ,'Este archivo no contiene una imagen válida.': 'This file does not contain a valid image.'
+  }));
+  const originalTextNodes = new WeakMap();
+  const originalAttributes = new WeakMap();
+
+  function localizedText(value) {
+    if (app.user?.settings?.language !== 'en') return value;
+    const text = value.trim();
+    const dynamic = [
+      [/^Hola, (.+)$/, 'Hello, $1'],
+      [/^(\d+) tareas y (\d+) notas$/, '$1 tasks and $2 notes'],
+      [/^(\d+) minutos registrados$/, '$1 minutes logged'],
+      [/^(\d+) archivos$/, '$1 files'],
+      [/^Papelera \((\d+)\)$/, 'Trash ($1)'],
+      [/^Abrir Papelera \((\d+)\)$/, 'Open Trash ($1)'],
+      [/^En (\d+) h$/, 'In $1 hr'],
+      [/^Buscar: “(.+)”$/, 'Search: “$1”'],
+      [/^(\d+) tareas$/, (_, count) => `${count} ${count === '1' ? 'task' : 'tasks'}`],
+      [/^(\d+) tareas pendientes$/, (_, count) => `${count} ${count === '1' ? 'pending task' : 'pending tasks'}`],
+      [/^(.+) · tarea pendiente$/, '$1 · pending task'],
+      [/^(\d{4} · P\d+) · escala de 0 a 100$/, '$1 · scale of 0 to 100'],
+      [/^No aprobó · (.+)$/, 'Did not pass · $1'],
+      [/^Empieza por una tarea pequeña de tus (\d+) pendientes\. Completarla ayuda a tomar impulso\.$/, 'Start with one of your $1 pending tasks. Completing it helps build momentum.'],
+      [/^Marcar (.+) como pendiente$/, 'Mark $1 as pending'],
+      [/^Marcar (.+) como completada$/, 'Mark $1 as complete'],
+      [/^Avance (\d+) por ciento$/, 'Progress $1 percent'],
+      [/^(\d+) durante los próximos 7 días$/, '$1 in the next 7 days'],
+      [/^(\d+) actividades finalizadas$/, (_, count) => `${count} ${count === '1' ? 'activity' : 'activities'} completed`]
+    ];
+    for (const [pattern, replacement] of dynamic) {
+      if (pattern.test(text)) return text.replace(pattern, replacement);
+    }
+    return EN_TRANSLATIONS.get(text) || value;
+  }
+
+  function translateUi(root) {
+    const english = app.user?.settings?.language === 'en';
+    document.documentElement.lang = english ? 'en' : 'es';
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!originalTextNodes.has(node)) originalTextNodes.set(node, node.nodeValue);
+      const source = originalTextNodes.get(node);
+      const leading = source.match(/^\s*/)[0];
+      const trailing = source.match(/\s*$/)[0];
+      const content = source.slice(leading.length, source.length - trailing.length || undefined);
+      node.nodeValue = content ? `${leading}${english ? localizedText(content) : content}${trailing}` : source;
+    }
+    for (const element of $$('[placeholder], [title], [aria-label]', root)) {
+      for (const attribute of ['placeholder', 'title', 'aria-label']) {
+        if (!element.hasAttribute(attribute)) continue;
+        if (!originalAttributes.has(element)) originalAttributes.set(element, {});
+        const originals = originalAttributes.get(element);
+        if (!(attribute in originals)) originals[attribute] = element.getAttribute(attribute);
+        const source = originals[attribute];
+        element.setAttribute(attribute, english ? localizedText(source) : source);
+      }
+    }
+  }
+
   const nowIso = () => new Date().toISOString();
+  const dateLocale = () => app.user?.settings?.language === 'en' ? 'en-US' : 'es-CO';
   const newId = () => crypto.randomUUID
     ? crypto.randomUUID()
     : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
@@ -69,11 +488,11 @@
     if (!value) return '';
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return '';
-    return new Intl.DateTimeFormat(app.user?.settings?.language || 'es-CO', options).format(date);
+    return new Intl.DateTimeFormat(dateLocale(), options).format(date);
   };
   const fmtTime = value => {
     if (!value) return '';
-    return new Intl.DateTimeFormat(app.user?.settings?.language || 'es-CO', { hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+    return new Intl.DateTimeFormat(dateLocale(), { hour: 'numeric', minute: '2-digit' }).format(new Date(value));
   };
   const fmtDue = value => value ? `${fmtDate(value)} · ${fmtTime(value)}` : 'Sin fecha';
   const toLocalInput = value => {
@@ -81,7 +500,10 @@
     date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
     return date.toISOString().slice(0, 16);
   };
-  const setStatus = message => { $('#online-status').textContent = message; };
+  const setStatus = message => {
+    const marker = message.startsWith('● ') ? '● ' : '';
+    $('#online-status').textContent = `${marker}${localizedText(message.slice(marker.length))}`;
+  };
   let refreshTaskbotMascots = () => {};
 
   function openDatabase() {
@@ -373,10 +795,167 @@
     if (success) box.classList.add('success');
   }
 
+  async function authRequest(action, payload = {}) {
+    let response;
+    try {
+      response = await fetch('./api/auth.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ action, ...payload })
+      });
+    } catch {
+      throw new AuthApiError('No se pudo contactar el servicio de cuentas.', 0, 'unavailable');
+    }
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new AuthApiError('El servicio de cuentas no está disponible en este momento.', response.status, 'unavailable');
+    }
+    if (!response.ok) {
+      throw new AuthApiError(result.error || 'No se pudo completar la operación de cuenta.', response.status, result.code || 'request_failed');
+    }
+    return result;
+  }
+
+  function authAccountPayload(user) {
+    return {
+      document: user.document,
+      documentType: user.documentType,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      phone: user.phone,
+      ageGroup: user.ageGroup,
+      salt: user.salt,
+      passwordHash: user.passwordHash,
+      settings: user.settings || {}
+    };
+  }
+
+  async function syncRemoteAccount(user) {
+    try {
+      const result = await authRequest('enroll', authAccountPayload(user));
+      user.emailVerified = result.emailVerified;
+      await storeRequest('users', 'put', user);
+      app.user = user;
+      return result;
+    } catch (error) {
+      console.warn('No se pudo sincronizar la cuenta con el servicio de recuperación.', error.message);
+      return null;
+    }
+  }
+
+  function showForgotPassword() {
+    $('#auth-tabs').classList.add('hidden');
+    $('#login-form').classList.add('hidden');
+    $('#register-form').classList.add('hidden');
+    $('#reset-form').classList.add('hidden');
+    $('#forgot-form').classList.remove('hidden');
+    $('#auth-message').classList.add('hidden');
+    $('#forgot-form').elements.namedItem('email').focus();
+  }
+
+  async function requestPasswordReset(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const email = form.elements.namedItem('email').value.trim().toLowerCase();
+    try {
+      const result = await authRequest('request-reset', { email });
+      $('#reset-form').elements.namedItem('email').value = email;
+      $('#auth-tabs').classList.add('hidden');
+      $('#forgot-form').classList.add('hidden');
+      $('#login-form').classList.add('hidden');
+      $('#register-form').classList.add('hidden');
+      $('#reset-form').classList.remove('hidden');
+      showAuthMessage(result.message, true);
+    } catch (error) {
+      showAuthMessage(error.message);
+    }
+  }
+
+  async function resetPassword(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const values = Object.fromEntries(new FormData(form));
+    if (values.password !== values.confirmation) {
+      return showAuthMessage('Las contraseñas no coinciden.');
+    }
+    try {
+      const result = await authRequest('reset-password', {
+        email: values.email,
+        code: values.code.trim(),
+        password: values.password
+      });
+      const localUser = await storeRequest('users', 'get', result.account.document);
+      const account = {
+        ...localUser,
+        ...result.account,
+        profileImage: localUser?.profileImage,
+        settings: { ...(localUser?.settings || {}), ...result.account.settings }
+      };
+      await storeRequest('users', 'put', account);
+      $('#login-form').elements.namedItem('document').value = account.document;
+      $('#login-form').elements.namedItem('password').value = '';
+      form.reset();
+      switchAuth('login');
+      showAuthMessage('Contraseña restablecida. Ya puedes iniciar sesión con la nueva clave.', true);
+    } catch (error) {
+      showAuthMessage(error.message);
+    }
+  }
+
+  async function verifyAccountEmail() {
+    if (!app.user) return;
+    let result;
+    try {
+      result = await authRequest('enroll', authAccountPayload(app.user));
+      app.user.emailVerified = result.emailVerified;
+      await storeRequest('users', 'put', app.user);
+      if (result.emailVerified) {
+        render();
+        return toast('Tu correo ya está verificado.');
+      }
+    } catch (error) {
+      if (error.status !== 429) return toast(error.message);
+    }
+
+    const { form, backdrop } = showModal('verify-email-modal-template');
+    $('#resend-verify-email', backdrop).addEventListener('click', async () => {
+      const sent = await syncRemoteAccount(app.user);
+      if (sent?.verificationRequired) toast(`Código enviado a ${sent.emailHint}. Revisa también la carpeta de spam.`);
+      else if (!sent) toast('No se pudo enviar el código. Inténtalo más tarde.');
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      try {
+        await authRequest('verify-email', {
+          document: app.user.document,
+          email: app.user.email,
+          code: form.elements.namedItem('code').value.trim()
+        });
+        app.user.emailVerified = true;
+        await storeRequest('users', 'put', app.user);
+        $('#modal-root').replaceChildren();
+        render();
+        toast('Correo verificado. Ya puedes recuperar tu contraseña por email.');
+      } catch (error) {
+        toast(error.message);
+      }
+    });
+  }
+
   function switchAuth(tab) {
     const login = tab === 'login';
+    $('#auth-tabs').classList.remove('hidden');
     $('#login-form').classList.toggle('hidden', !login);
     $('#register-form').classList.toggle('hidden', login);
+    $('#forgot-form').classList.add('hidden');
+    $('#reset-form').classList.add('hidden');
     $('#login-tab').classList.toggle('active', login);
     $('#register-tab').classList.toggle('active', !login);
     $('#login-tab').setAttribute('aria-selected', String(login));
@@ -405,9 +984,15 @@
     const remembered = saveLoginSession(doc);
     app.user = user;
     await enterWorkspace();
-    toast(remembered
-      ? 'Cuenta creada y sesión guardada en este dispositivo. El correo no fue verificado.'
-      : 'Cuenta creada. La sesión solo durará mientras esta pestaña permanezca abierta.');
+    const enrollment = await syncRemoteAccount(user);
+    const sessionMessage = remembered
+      ? 'Cuenta creada y sesión guardada en este dispositivo.'
+      : 'Cuenta creada. La sesión solo durará mientras esta pestaña permanezca abierta.';
+    toast(!enrollment
+      ? `${sessionMessage} La recuperación por correo necesita que el servicio esté configurado.`
+      : enrollment.verificationRequired
+        ? `${sessionMessage} Enviamos un código a ${enrollment.emailHint}; verifica el correo en Configuración.`
+        : sessionMessage);
   }
 
   async function login(event) {
@@ -416,14 +1001,59 @@
     if (!form.reportValidity()) return;
     const values = Object.fromEntries(new FormData(form));
     const doc = values.document.trim();
-    const user = await storeRequest('users', 'get', doc);
-    if (!user) return showAuthMessage('No encontramos una cuenta con ese documento. Revisa los datos o crea una cuenta.');
     if (!/^[A-Za-z0-9]{10,15}$/.test(values.password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres alfanuméricos.');
-    const credentials = await hashPassword(values.password, user.salt);
-    if (credentials.hash !== user.passwordHash) return showAuthMessage('La contraseña no coincide. Inténtalo de nuevo.');
+    const localUser = await storeRequest('users', 'get', doc);
+    let user = null;
+    let enrollLocalAccount = false;
+    let remoteUnavailable = false;
+    if (navigator.onLine) {
+      try {
+        const result = await authRequest('login', { document: doc, password: values.password });
+        user = {
+          ...localUser,
+          ...result.account,
+          profileImage: localUser?.profileImage,
+          settings: { ...(localUser?.settings || {}), ...result.account.settings }
+        };
+        await storeRequest('users', 'put', user);
+      } catch (error) {
+        if (error.code === 'not_enrolled') {
+          enrollLocalAccount = true;
+        } else if (error.code === 'unavailable' || error.status >= 500) {
+          remoteUnavailable = true;
+        } else {
+          return showAuthMessage(error.message);
+        }
+      }
+    } else {
+      remoteUnavailable = true;
+    }
+    if (!user) {
+      if (!localUser) {
+        return showAuthMessage(remoteUnavailable
+          ? 'No encontramos una cuenta guardada en este dispositivo y el servidor no está disponible. Conéctate e inténtalo nuevamente.'
+          : 'No encontramos una cuenta con ese documento. Revisa los datos o crea una cuenta.');
+      }
+      const credentials = await hashPassword(values.password, localUser.salt);
+      if (credentials.hash !== localUser.passwordHash) return showAuthMessage('La contraseña no coincide. Inténtalo de nuevo.');
+      user = localUser;
+    }
     const remembered = saveLoginSession(doc);
     app.user = user;
     await enterWorkspace();
+    if (enrollLocalAccount) {
+      const enrollment = await syncRemoteAccount(user);
+      if (enrollment?.verificationRequired) {
+        toast(`Enviamos un código a ${enrollment.emailHint}. Verifica tu correo en Configuración para habilitar la recuperación.`);
+      } else if (!enrollment) {
+        toast('Inicio local correcto. La recuperación por correo necesita que el servicio esté configurado.');
+      }
+    } else if (remoteUnavailable && localUser && !localUser.emailVerified) {
+      const enrollment = await syncRemoteAccount(user);
+      if (enrollment?.verificationRequired) {
+        toast(`Enviamos un código a ${enrollment.emailHint}. Verifica tu correo en Configuración para habilitar la recuperación.`);
+      }
+    }
     if (!remembered) toast('El navegador no permitió recordar esta sesión; seguirá abierta en esta pestaña.');
   }
 
@@ -489,7 +1119,7 @@
 
   function toast(message) {
     const node = $('#toast');
-    node.textContent = message;
+    node.textContent = localizedText(message);
     node.classList.add('visible');
     clearTimeout(app.toastTimer);
     app.toastTimer = setTimeout(() => node.classList.remove('visible'), 3000);
@@ -545,7 +1175,7 @@
       const date = new Date(start);
       date.setDate(start.getDate() + index);
       const count = tasks().filter(item => item.status !== 'completed' && new Date(item.dueAt).toDateString() === date.toDateString()).length;
-      return `<div class="week-day ${date.toDateString() === today.toDateString() ? 'today' : ''}"><span>${new Intl.DateTimeFormat('es-CO', { weekday: 'short' }).format(date)}</span><strong>${date.getDate()}</strong>${count ? '<i aria-label="' + count + ' tareas"></i>' : ''}</div>`;
+      return `<div class="week-day ${date.toDateString() === today.toDateString() ? 'today' : ''}"><span>${new Intl.DateTimeFormat(dateLocale(), { weekday: 'short' }).format(date)}</span><strong>${date.getDate()}</strong>${count ? '<i aria-label="' + count + ' tareas"></i>' : ''}</div>`;
     }).join('')}</div>`;
   }
 
@@ -555,7 +1185,12 @@
     const first = new Date(year, month, 1);
     const start = new Date(year, month, 1 - ((first.getDay() + 6) % 7));
     const dueDates = new Set(tasks().filter(item => item.status !== 'completed').map(item => new Date(item.dueAt).toDateString()));
-    const labels = ['L','M','M','J','V','S','D'];
+    const monday = new Date(2024, 0, 1);
+    const labels = Array.from({ length: 7 }, (_, index) => {
+      const weekday = new Date(monday);
+      weekday.setDate(monday.getDate() + index);
+      return new Intl.DateTimeFormat(dateLocale(), { weekday: 'narrow' }).format(weekday);
+    });
     const days = Array.from({ length: 42 }, (_, index) => {
       const date = new Date(start);
       date.setDate(start.getDate() + index);
@@ -566,7 +1201,32 @@
       ].filter(Boolean).join(' ');
       return `<span class="mini-day ${classes}" title="${esc(fmtDate(date, { month: 'long', day: 'numeric' }))}${dueDates.has(date.toDateString()) ? ' · tarea pendiente' : ''}">${date.getDate()}</span>`;
     }).join('');
-    return `<section class="panel mini-calendar"><div class="panel-heading"><div><h2>Calendario</h2><p>${esc(new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' }).format(app.month))}</p></div><button class="text-button" data-view="calendar">Ver calendario →</button></div><div class="mini-calendar-grid">${labels.map(label => `<span class="mini-weekday">${label}</span>`).join('')}${days}</div></section>`;
+    return `<section class="panel mini-calendar"><div class="panel-heading"><div><h2>Calendario</h2><p>${esc(new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(app.month))}</p></div><button class="text-button" data-view="calendar">Ver calendario →</button></div><div class="mini-calendar-grid">${labels.map(label => `<span class="mini-weekday">${label}</span>`).join('')}${days}</div></section>`;
+  }
+
+  function dailyPhrase() {
+    const spanish = [
+      '¡Tú puedes!',
+      'Cada paso cuenta.',
+      'Hoy es una nueva oportunidad.',
+      'La constancia te acerca a tus metas.',
+      'Aprender también es avanzar.',
+      'Confía en todo lo que estás construyendo.',
+      'Un pequeño avance sigue siendo un avance.'
+    ];
+    const english = [
+      'You can do this!',
+      'Every step counts.',
+      'Today is a new opportunity.',
+      'Consistency brings you closer to your goals.',
+      'Learning is progress, too.',
+      'Trust what you are building.',
+      'Small progress is still progress.'
+    ];
+    const today = new Date();
+    const dayNumber = Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000);
+    const phrases = app.user?.settings?.language === 'en' ? english : spanish;
+    return phrases[dayNumber % phrases.length];
   }
 
   function taskbotMascotLayers() {
@@ -590,7 +1250,7 @@
     const average = currentAverage();
     const averageText = average === null ? '—' : `${average.toFixed(1)}%`;
     const first = (app.user.firstName || 'estudiante').split(' ')[0];
-    return `<div class="welcome-row"><div><span class="eyebrow">${esc(fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase())}</span><h1>Hola, ${esc(first)} <span aria-hidden="true">👋</span></h1><p>Organiza tus tareas y alcanza tus metas.</p></div><div class="welcome-side"><div class="welcome-note"><span aria-hidden="true">🌟</span><div><strong>Recuerda:</strong><small>¡Tú puedes!</small></div></div><div class="heading-actions"><button class="button button-quiet" data-action="new-note">＋ Nota rápida</button><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div></div></div>
+    return `<div class="welcome-row"><div><span class="eyebrow">${esc(fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase())}</span><h1>Hola, ${esc(first)} <span aria-hidden="true">👋</span></h1><p>Organiza tus tareas y alcanza tus metas.</p></div><div class="welcome-side"><div class="welcome-note"><span aria-hidden="true">🌟</span><div><strong>Recuerda:</strong><small>${esc(dailyPhrase())}</small></div></div><div class="heading-actions"><button class="button button-quiet" data-action="new-note">＋ Nota rápida</button><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div></div></div>
       ${homeTaskbotCard()}
       <section class="stat-grid" aria-label="Resumen de estudio">
         <article class="stat-card" style="--stat-tint:var(--mint)"><div class="stat-top"><span>Tareas completadas</span><span class="stat-icon">✓</span></div><strong>${completed}</strong><small>Un logro a la vez</small></article>
@@ -626,7 +1286,12 @@
     const count = 42;
     const events = tasks().filter(item => item.status !== 'completed').map(item => ({ date: new Date(item.dueAt), title: item.title, priority: item.priority, type: 'task' }))
       .concat(notes().filter(note => note.important && note.remindAt).map(note => ({ date: new Date(note.remindAt), title: note.title, type: 'note' })));
-    const days = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+    const monday = new Date(2024, 0, 1);
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const weekday = new Date(monday);
+      weekday.setDate(monday.getDate() + index);
+      return new Intl.DateTimeFormat(dateLocale(), { weekday: 'short' }).format(weekday);
+    });
     const cells = Array.from({ length: count }, (_, index) => {
       const date = new Date(start);
       date.setDate(start.getDate() + index);
@@ -635,7 +1300,7 @@
       return `<div class="calendar-cell ${classes}"><span class="calendar-date">${date.getDate()}</span>${dayEvents.slice(0, 3).map(event => `<div class="calendar-event ${event.type === 'note' ? 'note' : event.priority === 'high' ? 'high' : ''}" title="${esc(event.title)}">${esc(event.title)}</div>`).join('')}</div>`;
     }).join('');
     return `<div class="page-heading"><div><span class="eyebrow">PLANEA CON CALMA</span><h1>Calendario</h1><p>Entregas y recordatorios en una vista mensual.</p></div><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div>
-      <section class="panel"><div class="calendar-toolbar"><button class="icon-button" data-action="month-prev" aria-label="Mes anterior">‹</button><h2>${esc(new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' }).format(app.month))}</h2><button class="icon-button" data-action="month-next" aria-label="Mes siguiente">›</button></div><div class="calendar-grid">${days.map(day => `<div class="calendar-cell calendar-weekday">${day}</div>`).join('')}${cells}</div></section>`;
+      <section class="panel"><div class="calendar-toolbar"><button class="icon-button" data-action="month-prev" aria-label="Mes anterior">‹</button><h2>${esc(new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(app.month))}</h2><button class="icon-button" data-action="month-next" aria-label="Mes siguiente">›</button></div><div class="calendar-grid">${days.map(day => `<div class="calendar-cell calendar-weekday">${day}</div>`).join('')}${cells}</div></section>`;
   }
 
   function noteView() {
@@ -666,17 +1331,29 @@
   }
 
   function studyMinutes() {
-    return active('study').reduce((total, session) => total + Number(session.minutes || 0), 0);
+    return active('study').filter(session => session.completed !== false).reduce((total, session) => total + Number(session.minutes || 0), 0);
   }
 
   function studyView() {
-    const sessions = active('study');
+    const sessions = active('study').filter(session => session.completed !== false);
     const recent = sessions.slice(0, 8);
     const studyDuration = configuredStudyMinutes();
     return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div><button class="button button-quiet" data-action="focus">◎ Enfocarme en una tarea</button></div>
       <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
-      <section class="panel"><div class="panel-heading"><div><h2>Tu historial</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><button class="button button-soft" style="margin-top:10px" data-action="save-study-duration">Guardar duración</button><label class="settings-field">Materia para la siguiente sesión<input id="study-subject" maxlength="60" placeholder="Ej. Matemáticas"></label>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
+      <section class="panel"><div class="panel-heading"><div><h2>Sesiones completadas</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><button class="button button-soft" style="margin-top:10px" data-action="save-study-duration">Guardar duración</button>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
       <div class="panel-heading" style="margin-top:20px"><div><h2>Modo concentración</h2><p>Deja solo una tarea en pantalla y trabaja sin distracciones.</p></div></div><button class="button button-soft" data-action="focus">Elegir tarea →</button></section></div>`;
+  }
+
+  function subjectIcon(subject) {
+    const name = normalizeChatText(subject || '');
+    if (/matemat|calculo|algebra|geometr/.test(name)) return '📐';
+    if (/cienc|quim|fisic|biolog/.test(name)) return '🧪';
+    if (/espanol|literatur|lectur|lengua/.test(name)) return '📖';
+    if (/ingles|idioma|language/.test(name)) return '🌎';
+    if (/historia|social|geograf|politic/.test(name)) return '🗺️';
+    if (/arte|artist|dibujo|musica/.test(name)) return '🎨';
+    if (/tecnolog|informat|comput|program/.test(name)) return '💻';
+    return '📚';
   }
 
   function gradeView() {
@@ -691,24 +1368,35 @@
     }
     const chart = Object.entries(groups).length ? `<div class="bar-chart" role="img" aria-label="Promedio por materia">${Object.entries(groups).map(([subject, values]) => {
       const score = values.reduce((sum, item) => sum + item, 0) / values.length;
-      return `<div class="bar-column"><strong>${score.toFixed(1)}</strong><i style="height:${Math.max(3, Math.min(100, score))}%"></i><span>${esc(subject)}</span></div>`;
+      return `<div class="bar-column"><strong>${score.toFixed(1)}</strong><i style="height:${Math.max(3, Math.min(100, score))}%"></i><span class="subject-label"><span class="subject-icon" aria-hidden="true">${subjectIcon(subject)}</span>${esc(subject)}</span></div>`;
     }).join('')}</div>` : emptyState('Sin calificaciones todavía', 'Al finalizar una tarea, registra si aprobaste y tu nota.', '⌁');
     return `<div class="page-heading"><div><span class="eyebrow">REVISA TU PROGRESO</span><h1>Notas y reportes</h1><p>Promedios del periodo de cuatro meses y herramientas para planear.</p></div><div class="heading-actions"><button class="button button-quiet" data-action="export-csv">↓ Excel (CSV)</button><button class="button button-quiet" data-action="export-word">↓ Word</button><button class="button button-primary" data-action="print-report">Imprimir / PDF</button></div></div>
       <div class="grade-grid"><section class="panel"><div class="panel-heading"><div><h2>Promedio del periodo</h2><p>${esc(currentTerm().replace('-', ' · '))} · escala de 0 a 100</p></div></div><div class="stat-card" style="--stat-tint:var(--mint);border:0;background:var(--surface-soft)"><span>Calificaciones registradas</span><strong>${value === null ? '—' : `${value.toFixed(1)}%`}</strong><small>${grades.length} actividades finalizadas</small></div><p style="margin:15px 0 0;color:var(--muted);font-size:10px">Mejora continua: revisa las actividades que aún no tienen nota y pide retroalimentación cuando la necesites.</p></section>
       <section class="panel"><div class="panel-heading"><div><h2>Promedio por materia</h2><p>Calificaciones del periodo actual</p></div></div>${chart}</section></div>
       <section class="panel grade-calculator" style="margin-top:15px"><div class="panel-heading"><div><h2>Calculadora de notas</h2><p>Estima la calificación que necesitas en tu próxima actividad.</p></div></div><div class="form-grid"><label class="settings-field">Promedio actual<input id="calc-current" type="number" min="0" max="100" step="0.1" value="${value === null ? '' : value}" placeholder="Ej. 75"></label><label class="settings-field">Actividades calificadas<input id="calc-count" type="number" min="0" max="100" value="${grades.length || 3}"></label><label class="settings-field">Promedio objetivo<input id="calc-target" type="number" min="0" max="100" step="0.1" value="80"></label><label class="settings-field">Resultado<input id="calc-result" readonly placeholder="Completa los datos"></label></div><button class="button button-soft" style="margin-top:12px" data-action="calculate-grade">Calcular nota necesaria</button></section>
-      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Actividades evaluadas</h2><p>Periodo actual · incluye estado y nota</p></div></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row"><span class="task-icon">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : 'No aprobó'}</div></div><strong>${task.grade === '' || task.grade == null ? '—' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Finaliza una tarea con estado y nota para ver tu periodo.</p></div>'}</section>`;
+      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Actividades evaluadas</h2><p>Periodo actual · incluye estado y nota</p></div></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row"><span class="task-icon">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : task.result === 'not-approved' ? 'No aprobó' : 'Sin evaluar'}</div></div><strong>${task.grade === '' || task.grade == null ? '—' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Finaliza una tarea con estado y nota para ver tu periodo.</p></div>'}</section>`;
   }
 
   function settingsView() {
     const settings = app.user.settings || {};
     const trash = app.records.filter(item => item.deleted);
+    const emailStatus = app.user.emailVerified
+      ? 'Correo verificado. Puedes recuperar tu contraseña mediante un código enviado a esta dirección.'
+      : 'Verifica tu Gmail para proteger la recuperación de tu contraseña.';
     return `<div class="page-heading"><div><span class="eyebrow">A TU MANERA</span><h1>Configuración</h1><p>Personaliza TaskPro y administra tus datos locales.</p></div></div>
       <div class="settings-grid"><section class="panel"><h2>Mi perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><button class="button button-soft" style="margin-top:14px" data-action="save-profile">Guardar perfil</button></section>
       <section class="panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
-      <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Las cuentas, contraseñas y datos viven en este navegador. La contraseña se deriva con PBKDF2. No hay servidor de cuentas ni correo de verificación; no uses la misma contraseña que en otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
-      <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><div class="panel-heading" style="margin-top:19px"><h2>Papelera (${trash.length})</h2></div>${trash.length ? trash.map(item => `<div class="session-row"><span>${esc(item.title || item.name || 'Elemento')} · ${esc(item.type)}</span><span><button class="text-button" data-action="restore-record" data-id="${esc(item.id)}">Recuperar</button> <button class="text-button" data-action="purge-record" data-id="${esc(item.id)}">Eliminar</button></span></div>`).join('') : '<small style="color:var(--muted)">No hay elementos en la papelera.</small>'}</section>
+      <section class="panel"><h2>Recuperación de cuenta</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">${emailStatus}</p>${app.user.emailVerified ? '' : '<button class="button button-soft button-small" data-action="verify-email">Verificar correo</button>'}</section>
+      <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Los datos de estudio se guardan en este dispositivo. La cuenta y la verificación de correo permiten iniciar sesión y recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
+      <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><button class="button button-quiet button-small" style="margin-top:12px" data-view="trash">Abrir Papelera (${trash.length})</button></section>
       <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" style="margin-left:7px" data-action="help-email">Enviar correo de ayuda</button></section></div>`;
+  }
+
+  function trashView() {
+    const deleted = app.records.filter(item => item.deleted)
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const items = deleted.map(item => `<div class="session-row"><span>${esc(item.title || item.name || 'Elemento')} · ${esc(item.type)}</span><span><button class="text-button" data-action="restore-record" data-id="${esc(item.id)}">Recuperar</button> <button class="text-button" data-action="purge-record" data-id="${esc(item.id)}">Eliminar permanentemente</button></span></div>`).join('');
+    return `<div class="page-heading"><div><span class="eyebrow">RECUPERA LO QUE NECESITES</span><h1>Papelera</h1><p>Los elementos eliminados se conservan en este dispositivo hasta que los elimines permanentemente.</p></div></div><section class="panel">${deleted.length ? `<div class="session-history">${items}</div>` : '<div class="empty-state"><p>No hay elementos en la papelera.</p></div>'}</section>`;
   }
 
   function profileView() {
@@ -740,14 +1428,15 @@
     if (!app.user) return;
     const content = $('#content');
     const lang = STRINGS[app.user.settings?.language || 'es'];
-    const names = { ...lang, focus: 'Concentración', search: 'Resultados de búsqueda' };
+    const names = { ...lang, focus: app.user.settings?.language === 'en' ? 'Focus' : 'Concentración', search: app.user.settings?.language === 'en' ? 'Search results' : 'Resultados de búsqueda' };
     if (app.query) {
       const foundTasks = tasks().filter(item => `${item.title} ${item.subject} ${item.description}`.toLowerCase().includes(app.query.toLowerCase()));
       const foundNotes = notes().filter(item => `${item.title} ${item.subject} ${item.body}`.toLowerCase().includes(app.query.toLowerCase()));
       app.view = app.view === 'focus' ? app.view : app.view;
-      $('#current-section').textContent = 'Búsqueda';
+      $('#current-section').textContent = names.search;
       content.innerHTML = `<div class="page-heading"><div><span class="eyebrow">RESULTADOS</span><h1>Buscar: “${esc(app.query)}”</h1><p>${foundTasks.length} tareas y ${foundNotes.length} notas</p></div></div><section class="panel"><div class="panel-heading"><h2>Tareas</h2></div><div class="task-list">${foundTasks.length ? foundTasks.map(item => taskRow(item, true)).join('') : '<p class="form-footnote">No hay tareas que coincidan.</p>'}</div></section><section class="panel"><div class="panel-heading"><h2>Notas</h2></div>${foundNotes.length ? `<div class="note-grid">${foundNotes.map(note => `<article class="note-card" data-id="${esc(note.id)}"><h3>${esc(note.title)}</h3><p>${esc(note.body)}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note">✎</button></div></article>`).join('')}</div>` : '<p class="form-footnote">No hay notas que coincidan.</p>'}</section>`;
       addPageBack(content, true);
+      translateUi($('#workspace'));
       return;
     }
     if (app.view !== 'focus') $('#current-section').textContent = names[app.view] || 'Inicio';
@@ -770,17 +1459,20 @@
     });
     const chatNav = $('.nav-item[data-action="chat-toggle"]', $('#sidebar'));
     if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true"></span> ${esc(lang.chat)}`;
-    const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, focus: focusView };
+    const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, focus: focusView };
     content.innerHTML = (views[app.view] || homeView)();
+    const motto = $('#daily-motto');
+    if (motto) motto.textContent = dailyPhrase();
     addPageBack(content);
     refreshTaskbotMascots();
     $('#task-count').textContent = String(tasks().filter(item => item.status !== 'completed').length);
     setStatus(navigator.onLine ? '● Guardado en este dispositivo' : '● Sin conexión · guardado local');
     updateTimerDisplay();
+    translateUi($('#workspace'));
   }
 
   function addPageBack(content, force = false) {
-    if (['notes', 'library', 'study', 'grades', 'settings'].includes(app.view)) return;
+    if (['notes', 'library', 'study', 'grades', 'settings', 'tasks', 'calendar', 'profile'].includes(app.view)) return;
     if (!force && ['home', 'focus'].includes(app.view)) return;
     const heading = $('.page-heading', content);
     if (!heading) return;
@@ -800,13 +1492,14 @@
     $('#modal-root').replaceChildren(backdrop);
     const form = $('form', backdrop);
     if (fill) fill(form);
+    translateUi($('#modal-root'));
     backdrop.addEventListener('click', event => {
       if (event.target.matches('[data-close]')) {
         $('#modal-root').replaceChildren();
         render();
       }
     });
-    form?.querySelector('input:not([type=hidden])')?.focus();
+    form?.querySelector('input:not([type=hidden]), select, textarea')?.focus();
     return { backdrop, form };
   }
 
@@ -856,15 +1549,14 @@
     let attachments = existing?.attachments || [];
     try { attachments = attachments.concat(await readFiles(form.elements.attachment.files)); }
     catch (error) { return toast(error.message); }
-    const progress = Number(values.progress);
-    const complete = progress === 100 || values.result === 'approved' || values.result === 'not-approved';
+    const complete = existing?.status === 'completed';
     const dueAt = dueDate.toISOString();
     const dueChanged = Boolean(existing && existing.dueAt !== dueAt);
     const item = {
       ...(existing || {}), id: existing?.id || newId(), type: 'task', userId: app.user.document,
       title: values.title.trim(), subject: values.subject.trim(), priority: values.priority, dueAt,
-      estimate: Number(values.estimate || 0), progress: complete ? 100 : progress, description: values.description.trim(),
-      result: values.result, grade: values.grade === '' ? '' : Number(values.grade), term: periodFor(dueDate),
+      estimate: Number(values.estimate || 0), progress: complete ? 100 : Number(existing?.progress || 0), description: values.description.trim(),
+      result: existing?.result || '', grade: existing?.grade ?? '', term: periodFor(dueDate),
       status: complete ? 'completed' : 'pending', attachments, deleted: false, createdAt: existing?.createdAt || nowIso(),
       reminder24: form.elements.reminder24.checked, reminder1: form.elements.reminder1.checked,
       reminded24: dueChanged ? false : existing?.reminded24 || false,
@@ -925,8 +1617,28 @@
     else delete item.completedAt;
     await saveRecord(item);
     render();
-    toast(completed ? '¡Tarea completada! Registra su resultado o nota cuando quieras.' : 'Tarea marcada como pendiente.');
+    if (completed) promptTaskEvaluation(item);
+    else toast('Tarea marcada como pendiente.');
     await syncPushRemindersWithNotice();
+  }
+
+  function promptTaskEvaluation(item) {
+    const { form } = showModal('completion-modal-template', formNode => {
+      formNode.elements.namedItem('result').value = item.result || 'approved';
+      formNode.elements.namedItem('grade').value = item.grade ?? '';
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const values = Object.fromEntries(new FormData(form));
+      item.result = values.result;
+      item.grade = values.grade === '' ? '' : Number(values.grade);
+      item.term = item.term || currentTerm();
+      await saveRecord(item);
+      $('#modal-root').replaceChildren();
+      render();
+      toast('Resultado guardado.');
+    });
   }
 
   async function trashRecord(id) {
@@ -935,7 +1647,7 @@
     record.deleted = true;
     await saveRecord(record);
     render();
-    toast('Se movió a la papelera. Puedes recuperarlo en Configuración.');
+    toast('Se movió a la Papelera. Puedes recuperarlo desde esa sección.');
     if (record.type === 'task') await syncPushRemindersWithNotice();
   }
 
@@ -1053,7 +1765,7 @@
 
   function reportRows() {
     const term = termTasks();
-    return [['Actividad','Materia','Entrega','Estado','Avance','Aprobación','Nota','Periodo'], ...term.map(task => [task.title, task.subject || '', task.dueAt, task.status, task.progress, task.result === 'approved' ? 'Aprobó' : 'No aprobó', task.grade ?? '', task.term])];
+    return [['Actividad','Materia','Entrega','Estado','Avance','Aprobación','Nota','Periodo'], ...term.map(task => [task.title, task.subject || '', task.dueAt, task.status, task.progress, task.result === 'approved' ? 'Aprobó' : task.result === 'not-approved' ? 'No aprobó' : 'Sin evaluar', task.grade ?? '', task.term])];
   }
 
   function exportCsv() {
@@ -1074,7 +1786,7 @@
     const win = window.open('', '_blank');
     if (!win) return toast('Permite ventanas emergentes para imprimir el reporte.');
     win.opener = null;
-    const rows = report.map(task => `<tr><td>${esc(task.title)}</td><td>${esc(task.subject || '—')}</td><td>${esc(task.result === 'approved' ? 'Aprobó' : 'No aprobó')}</td><td>${task.grade === '' ? '—' : esc(task.grade)}</td></tr>`).join('');
+    const rows = report.map(task => `<tr><td>${esc(task.title)}</td><td>${esc(task.subject || '—')}</td><td>${esc(task.result === 'approved' ? 'Aprobó' : task.result === 'not-approved' ? 'No aprobó' : 'Sin evaluar')}</td><td>${task.grade === '' ? '—' : esc(task.grade)}</td></tr>`).join('');
     win.document.write(`<html lang="es"><meta charset="utf-8"><title>Reporte TaskPro</title><style>body{font:14px Arial;margin:35px;color:#24352d}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccd7ce;padding:9px;text-align:left}th{background:#eaf3ed}h1{color:#27765d}</style><h1>Reporte académico · TaskPro</h1><p>Periodo: ${esc(currentTerm())} · Promedio: ${average === null ? 'Sin notas' : `${average.toFixed(1)}%`}</p><table><tr><th>Actividad</th><th>Materia</th><th>Resultado</th><th>Nota</th></tr>${rows || '<tr><td colspan="4">No hay calificaciones para este periodo.</td></tr>'}</table><script>window.onload=()=>window.print();</script></html>`);
     win.document.close();
   }
@@ -1150,7 +1862,7 @@
   }
 
   async function saveStudySession(minutes) {
-    await saveRecord({ id: newId(), type: 'study', userId: app.user.document, subject: app.sessionSubject, minutes, createdAt: nowIso(), deleted: false });
+    await saveRecord({ id: newId(), type: 'study', userId: app.user.document, subject: '', minutes, completed: true, createdAt: nowIso(), deleted: false });
   }
 
   function configuredStudyMinutes() {
@@ -1168,14 +1880,15 @@
   }
 
   function updateTimerDisplay() {
+    const english = app.user?.settings?.language === 'en';
     const display = $('#timer-display');
     if (display) display.textContent = formatTimer(app.secondsLeft);
     const mode = $('#timer-mode');
     if (mode) mode.textContent = app.isRest
-      ? `${app.cycles % 4 === 0 ? 'Descanso largo' : 'Descanso'} · ${breakMinutes()} minutos`
-      : `Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4 · ${app.activeStudyMinutes || configuredStudyMinutes()} min`;
+      ? `${app.cycles % 4 === 0 ? (english ? 'Long break' : 'Descanso largo') : (english ? 'Break' : 'Descanso')} · ${breakMinutes()} ${english ? 'minutes' : 'minutos'}`
+      : `${english ? 'Study block' : 'Bloque de estudio'} · ${english ? 'cycle' : 'ciclo'} ${(app.cycles % 4) + 1} ${english ? 'of' : 'de'} 4 · ${app.activeStudyMinutes || configuredStudyMinutes()} min`;
     const toggle = $('#timer-toggle');
-    if (toggle) toggle.textContent = app.timer ? 'Pausar' : 'Iniciar';
+    if (toggle) toggle.textContent = app.timer ? (english ? 'Pause' : 'Pausar') : (english ? 'Start' : 'Iniciar');
     const ring = $('.timer-ring');
     if (ring) {
       const duration = app.isRest ? breakMinutes() * 60 : (app.activeStudyMinutes || configuredStudyMinutes()) * 60;
@@ -1192,7 +1905,6 @@
       return;
     }
     if (!app.isRest && !app.activeStudyMinutes) app.activeStudyMinutes = configuredStudyMinutes();
-    app.sessionSubject = $('#study-subject')?.value.trim() || app.sessionSubject;
     app.timer = setInterval(async () => {
       app.secondsLeft -= 1;
       updateTimerDisplay();
@@ -1429,8 +2141,11 @@
     const existing = $('.chat-panel');
     if (existing) { closeChat(existing); return; }
     if (!app.chatMessages.length) {
+      const english = app.user?.settings?.language === 'en';
       app.chatMessages.push({
-        text: `¡Hola${app.user?.firstName ? `, ${app.user.firstName}` : ''}! Soy Taskbot, tu asistente de estudio. Pregúntame sobre tus tareas, tus materias o cualquier tema. ¿En qué te ayudo?`,
+        text: english
+          ? `Hi${app.user?.firstName ? `, ${app.user.firstName}` : ''}! I'm Taskbot, your study assistant. Ask me about your tasks, subjects, or any topic. How can I help?`
+          : `¡Hola${app.user?.firstName ? `, ${app.user.firstName}` : ''}! Soy Taskbot, tu asistente de estudio. Pregúntame sobre tus tareas, tus materias o cualquier tema. ¿En qué te ayudo?`,
         user: false
       });
     }
@@ -1457,6 +2172,7 @@
       <small class="chat-disclaimer">IA gratis con límites por IP; no incluyas datos privados y verifica datos importantes. <a href="https://pollinations.ai/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>. El dictado puede usar servicios externos del navegador.</small>
     </div>`;
     document.body.append(panel);
+    translateUi(panel);
     const modeSelect = panel.querySelector('#chat-mode');
     const aiConsent = panel.querySelector('#chat-ai-consent');
     modeSelect.value = app.mode;
@@ -1791,6 +2507,7 @@
     const normalized = normalizeChatText(message);
     if (/^(?:hola|buenas(?: tardes| noches)?|buenos dias|gracias|ayuda)[!.,\s]*$/.test(normalized)) return false;
     if (extractArithmeticExpression(message)) return false;
+    if (mode !== 'taskpro' && answerKnownGeneral(normalized)) return false;
     if (/^\s*(?:por favor\s+)?(?:resumir|resume|resumen|tarjetas?|flashcards?|preguntas?|quiz|repaso)\b/i.test(message)
       && extractStudyText(message).length >= 45) return false;
     if (/(?:plan|organiza|primero|priori)/.test(normalized) && /\bmis tareas\b|\bmis actividades\b/.test(normalized)) return false;
@@ -1799,6 +2516,11 @@
   }
 
   async function requestTaskbotOnline(mode = app.mode) {
+    const latestQuestion = [...app.chatMessages].reverse().find(message => message.user)?.text || '';
+    const normalizedQuestion = normalizeChatText(latestQuestion);
+    const contextDependent = /\b(?:it|that|this|they|them|he|she|there|lo|la|los|las|eso|esa|ese|esto|esta|este|ellos|ellas|all[ií])\b/.test(normalizedQuestion);
+    const cacheKey = contextDependent ? '' : `${mode}:${normalizedQuestion}`;
+    if (cacheKey && app.chatAnswerCache.has(cacheKey)) return app.chatAnswerCache.get(cacheKey);
     const controller = new AbortController();
     app.chatController = controller;
     const timeout = window.setTimeout(() => controller.abort(), 30000);
@@ -1806,10 +2528,10 @@
 
 Guía fiable de TaskPro:
 - Es una PWA local-first. Las cuentas, tareas, notas, archivos y preferencias se guardan en IndexedDB de este navegador; no hay sincronización entre dispositivos ni una base de datos remota.
-- Las tareas guardan materia, prioridad, vencimiento, avance, estimación de tiempo, calificación, resultado, archivos adjuntos y opciones de aviso. Al guardar una tarea aparece en el calendario.
+- Las tareas guardan materia, prioridad, vencimiento, estimación de tiempo, archivos adjuntos y opciones de aviso. Al guardar una tarea aparece en el calendario; al marcarla completada se puede registrar aprobación y una nota opcional.
 - Las notas se guardan localmente; la biblioteca reúne archivos permitidos de hasta 8 MB y las fotos de perfil pueden ser de hasta 10 MB.
 - Hay calendario mensual y resumen semanal, búsqueda, papelera, perfil, preferencias de idioma/tema/tamaño de letra, calculadora de notas, promedios por periodo y exportación CSV/Word/impresión PDF.
-- El temporizador Pomodoro permite configurar de 1 a 1440 minutos, hace pausas de 5 minutos y una pausa larga de 15 minutos cada cuatro ciclos; registra sesiones por materia.
+- El temporizador Pomodoro permite configurar de 1 a 1440 minutos, hace pausas de 5 minutos y una pausa larga de 15 minutos cada cuatro ciclos; conserva el historial de bloques completados.
 - Taskbot tiene herramientas sin conexión para operaciones aritméticas, resúmenes extractivos, preguntas/tarjetas basadas en el texto pegado y organización de tareas. Las preguntas generales usan IA externa cuando el permiso está marcado.
 - El reconocimiento de voz depende del navegador y puede requerir internet. Los avisos push pueden llegar con la app cerrada si el servidor está configurado, el usuario los activa y el dispositivo tiene conexión y permiso; se sincronizan identificadores, fechas y opciones de aviso, no títulos ni contenidos.
 - No afirmes que TaskPro verifica el correo, sincroniza datos entre equipos o analiza fotografías.
@@ -1839,7 +2561,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
               const retryMessage = Number.isFinite(retryAfter) && retryAfter > 0
                 ? ` Inténtalo de nuevo en unos ${Math.ceil(retryAfter)} segundos.`
                 : ' Espera un poco y vuelve a intentarlo.';
-              throw new TaskbotServiceError(`Se alcanzó el límite gratuito de IA por ahora.${retryMessage}`);
+              throw new TaskbotServiceError(`El proveedor gratuito limitó las consultas por ahora; TaskPro no puede ampliar ni saltar ese límite.${retryMessage} Las herramientas offline siguen disponibles.`);
             }
             if (response.status === 413) throw new TaskbotServiceError('La conversación es demasiado larga. Cierra y vuelve a abrir Taskbot para iniciar una conversación nueva.');
             lastError = response.status >= 500 ? 'el servicio está temporalmente ocupado' : 'la primera ruta de consulta falló';
@@ -1857,7 +2579,14 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
           } else {
             answer = await response.text();
           }
-          if (typeof answer === 'string' && answer.trim()) return answer.trim();
+          if (typeof answer === 'string' && answer.trim()) {
+            const result = answer.trim();
+            if (cacheKey) {
+              app.chatAnswerCache.set(cacheKey, result);
+              if (app.chatAnswerCache.size > 50) app.chatAnswerCache.delete(app.chatAnswerCache.keys().next().value);
+            }
+            return result;
+          }
           lastError = 'el servicio devolvió una respuesta vacía';
         } catch (error) {
           if (error.name === 'AbortError' || error instanceof TaskbotServiceError) throw error;
@@ -1969,6 +2698,10 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     }
     const arithmeticAnswer = explainArithmetic(text);
     if (arithmeticAnswer) return arithmeticAnswer;
+    if (mode !== 'taskpro') {
+      const offlineAnswer = answerKnownGeneral(lower);
+      if (offlineAnswer) return offlineAnswer;
+    }
     if (mode === 'taskpro') {
       if (/promed|calific|reporte|excel|word|pdf/.test(lower)) return 'En “Notas y reportes” revisa el promedio del periodo de cuatro meses, calcula una nota objetivo y exporta CSV/Word o imprime para guardar como PDF.';
       if (/(?:papelera|borrar|eliminar|recuperar|restaurar)/.test(lower)) return 'Las tareas, notas y archivos eliminados van a la Papelera. Abre esa sección para restaurarlos o eliminarlos permanentemente.';
@@ -1978,12 +2711,12 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
           ? `Tienes ${pending.length} tarea${pending.length === 1 ? '' : 's'} pendiente${pending.length === 1 ? '' : 's'}: ${pending.slice(0, 5).map(task => `${task.title}${task.subject ? ` (${task.subject})` : ''}, entrega ${fmtDue(task.dueAt)}`).join('; ')}.`
           : 'No tienes tareas pendientes guardadas en este dispositivo.';
       }
-      if (/tarea|actividad|entrega|recordatorio/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa título, materia y fecha de entrega; también puedes definir prioridad, avance, tiempo estimado, calificación, archivos y avisos de 24 y 1 hora. Al guardar, la fecha aparece en el calendario. Si activas los avisos push, el servidor puede enviarlos con la app cerrada; se requiere permiso del navegador, conexión y que el servicio esté configurado.';
+      if (/tarea|actividad|entrega|recordatorio/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa el título, la materia y la fecha de entrega; también puedes elegir prioridad, tiempo estimado, adjuntar archivos y activar avisos de 24 y 1 hora. Al guardar, la fecha aparece en el calendario. Cuando marques la tarea como completada, podrás registrar si aprobaste y una nota opcional.';
       if (/nota|apunte/.test(lower)) return 'Abre “Notas” para crear una nota. Se guarda automáticamente en este navegador mientras escribes; puedes marcarla como importante, editarla y recuperarla desde la Papelera si la eliminas.';
       if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” ves las entregas por mes; en “Inicio” aparece el resumen semanal. Usa las flechas del calendario para cambiar de mes.';
       if (/(foto|imagen|avatar).*(perfil)|(perfil).*(foto|imagen|avatar)/.test(lower)) return 'Abre “Perfil” y elige una foto de la galería o pulsa “Tomar foto” para usar la cámara. Se aceptan imágenes compatibles de hasta 10 MB y se guardan optimizadas en este dispositivo.';
       if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes guardar documentos e imágenes permitidos de hasta 8 MB, descargarlos o enviarlos a la Papelera. Al crear o editar una tarea también puedes adjuntar archivos. Todo queda guardado en este dispositivo; Taskbot no puede leer archivos que no pegues como texto.';
-      if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para elegir entre 1 y 1440 minutos por bloque. El temporizador registra la duración completada por materia, alterna con descansos de 5 minutos y ofrece uno largo cada cuatro ciclos.';
+      if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para elegir entre 1 y 1440 minutos por bloque. El historial conserva las sesiones completadas; el temporizador alterna con descansos de 5 minutos y ofrece uno largo cada cuatro ciclos.';
       if (/perfil|configur|idioma|tema|oscuro|letra|seguridad/.test(lower)) return 'En “Perfil” puedes cambiar tu foto y preferencias. En “Configuración” puedes cambiar idioma, tema y tamaño de letra, activar avisos o descargar una copia de seguridad.';
       if (/sin conex|offline|internet|sincron/.test(lower)) return 'La app y sus datos locales pueden usarse sin conexión después de cargarla. Las tareas se sincronizan con el servidor únicamente para programar avisos push cuando has activado esa función; el título y el contenido no se envían. No hay sincronización de tareas entre dispositivos.';
       if (/correo|soporte|ayuda/.test(lower)) return 'Para soporte, abre “Configuración” y pulsa “Enviar correo”. Se abrirá un mensaje dirigido al correo de ayuda configurado.';
@@ -2038,6 +2771,43 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (/ejercicio|ecuaci|matem|paso a paso|calcula|resuelve/.test(lower)) return 'Puedo resolver operaciones aritméticas con +, −, ×, ÷ y paréntesis, mostrando sus pasos. Para otros ejercicios, pega el enunciado o tus apuntes; no inventaré una respuesta que no pueda verificar.';
     if (/concepto|explica|significa|definicion/.test(lower)) return 'Para evitar inventar una definición, pega el fragmento de tu libro o tus apuntes y te ayudo a resumirlo o convertirlo en preguntas de estudio.';
     return 'No tengo información suficiente para responder con confianza y no quiero inventar. Pega el enunciado o tus apuntes y dime la materia; también puedo ayudarte a resumir, crear preguntas de estudio o planear tus tareas.';
+  }
+
+  function answerKnownGeneral(question) {
+    const match = question.match(/(?:cual es la capital de|capital de|what is the capital of|capital of)\s+([a-z\s]+)\??$/);
+    if (!match) return null;
+    const country = match[1].trim().replace(/\s+/g, ' ');
+    const capitals = {
+      brasil: ['Brasilia', 'Brazil'],
+      brazil: ['Brasilia', 'Brazil'],
+      colombia: ['Bogota', 'Colombia'],
+      argentina: ['Buenos Aires', 'Argentina'],
+      peru: ['Lima', 'Peru'],
+      chile: ['Santiago', 'Chile'],
+      ecuador: ['Quito', 'Ecuador'],
+      venezuela: ['Caracas', 'Venezuela'],
+      mexico: ['Ciudad de Mexico', 'Mexico'],
+      espana: ['Madrid', 'Spain'],
+      spain: ['Madrid', 'Spain'],
+      francia: ['Paris', 'France'],
+      france: ['Paris', 'France'],
+      italia: ['Roma', 'Italy'],
+      italy: ['Rome', 'Italy'],
+      alemania: ['Berlin', 'Germany'],
+      germany: ['Berlin', 'Germany'],
+      japon: ['Tokyo', 'Japan'],
+      japan: ['Tokyo', 'Japan'],
+      canada: ['Ottawa', 'Canada'],
+      'estados unidos': ['Washington, D. C.', 'the United States'],
+      'united states': ['Washington, D. C.', 'the United States'],
+      portugal: ['Lisboa', 'Portugal']
+    };
+    const result = capitals[country];
+    if (!result) return null;
+    const english = /what is|capital of/.test(question);
+    return english
+      ? `The capital of ${result[1]} is ${result[0]}.`
+      : `La capital de ${result[1]} es ${result[0]}.`;
   }
 
   function focusMode() {
@@ -2125,6 +2895,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'save-settings') return saveSettings();
     if (action === 'save-profile') return profileSave();
     if (action === 'save-study-duration') return saveStudyDuration();
+    if (action === 'verify-email') return verifyAccountEmail();
     if (action === 'enable-notifications') return enableNotifications();
     if (action === 'disable-notifications') return disableNotifications();
     if (action === 'help-email') { location.href = 'mailto:cardozo.15guzman.07@gmail.com?subject=Ayuda%20con%20TaskPro'; return; }
@@ -2140,8 +2911,12 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     }
     $('#login-tab').addEventListener('click', () => switchAuth('login'));
     $('#register-tab').addEventListener('click', () => switchAuth('register'));
+    $('#forgot-password').addEventListener('click', showForgotPassword);
+    $$('[data-auth-action="show-login"]').forEach(button => button.addEventListener('click', () => switchAuth('login')));
     $('#login-form').addEventListener('submit', event => login(event).catch(error => showAuthMessage(`No se pudo iniciar sesión: ${error.message}`)));
     $('#register-form').addEventListener('submit', event => register(event).catch(error => showAuthMessage(`No se pudo crear la cuenta: ${error.message}`)));
+    $('#forgot-form').addEventListener('submit', event => requestPasswordReset(event).catch(error => showAuthMessage(`No se pudo solicitar la recuperación: ${error.message}`)));
+    $('#reset-form').addEventListener('submit', event => resetPassword(event).catch(error => showAuthMessage(`No se pudo restablecer la contraseña: ${error.message}`)));
     $('#logout').addEventListener('click', () => signOut().catch(error => toast(`No se pudo cerrar la sesión correctamente: ${error.message}`)));
     $('#profile-button').addEventListener('click', () => setView('settings'));
     $('#top-profile-button').addEventListener('click', () => setView('profile'));
@@ -2164,6 +2939,12 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       if (event.key === 'Escape') { $('#modal-root').replaceChildren(); closeChat(); }
     });
     $('#content').addEventListener('change', event => {
+      if (event.target.id === 'setting-language') {
+        app.user.settings = { ...(app.user.settings || {}), language: event.target.value };
+        storeRequest('users', 'put', app.user)
+          .then(() => { render(); toast('Idioma actualizado.'); })
+          .catch(error => toast(`No se pudo guardar el idioma: ${error.message}`));
+      }
       if (event.target.id === 'library-upload' && event.target.files.length) uploadLibraryFiles(event.target.files);
       if (event.target.id === 'backup-input' && event.target.files[0]) importBackup(event.target.files[0]);
       if (['profile-image-input', 'profile-camera-input'].includes(event.target.id) && event.target.files[0]) {

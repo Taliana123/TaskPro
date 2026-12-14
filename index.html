@@ -38,7 +38,7 @@
     <section class="auth-panel">
       <div class="auth-form-wrap">
         <div class="mobile-brand"><img class="sena-logo-mobile" src="./sena-logo.png" alt="Logotipo del SENA"><span>Task<span class="brand-strong">Pro</span></span></div>
-        <div class="auth-tabs" role="tablist" aria-label="Acceso">
+        <div id="auth-tabs" class="auth-tabs" role="tablist" aria-label="Acceso">
           <button class="auth-tab active" id="login-tab" type="button" role="tab" aria-selected="true">Iniciar sesión</button>
           <button class="auth-tab" id="register-tab" type="button" role="tab" aria-selected="false">Crear cuenta</button>
         </div>
@@ -48,8 +48,26 @@
           <p>Ingresa con tu número de documento.</p>
           <label>Número de documento<input name="document" autocomplete="username" inputmode="numeric" required pattern="[0-9]{5,15}" placeholder="Ej. 1020304050"></label>
           <label>Contraseña<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" placeholder="10 a 15 letras o números"></label>
+          <div class="auth-forgot-row"><button id="forgot-password" class="auth-inline-link" type="button">¿Olvidaste tu contraseña?</button></div>
           <button class="button button-primary button-wide" type="submit">Entrar a TaskPro <span>→</span></button>
           <p class="form-footnote">Tu sesión se conserva en este dispositivo. TaskPro nunca guarda tu contraseña en texto legible; puedes usar el gestor de contraseñas de tu navegador.</p>
+        </form>
+        <form id="forgot-form" class="auth-form hidden">
+          <h2>Recupera tu cuenta</h2>
+          <p>Te enviaremos un código de 6 dígitos al Gmail verificado de tu cuenta.</p>
+          <label>Correo Gmail<input name="email" type="email" required autocomplete="email" placeholder="tucorreo@gmail.com"></label>
+          <button class="button button-primary button-wide" type="submit">Enviar código <span>→</span></button>
+          <button class="auth-inline-link auth-return" type="button" data-auth-action="show-login">Volver a iniciar sesión</button>
+        </form>
+        <form id="reset-form" class="auth-form hidden">
+          <h2>Crea una contraseña nueva</h2>
+          <p>Ingresa el código enviado a tu correo. Vence en 10 minutos.</p>
+          <input name="email" type="hidden">
+          <label>Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{6}"></label>
+          <label>Nueva contraseña<input name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" placeholder="10 a 15 letras o números"></label>
+          <label>Confirma la contraseña<input name="confirmation" type="password" autocomplete="new-password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}"></label>
+          <button class="button button-primary button-wide" type="submit">Restablecer contraseña <span>→</span></button>
+          <button class="auth-inline-link auth-return" type="button" data-auth-action="show-login">Volver a iniciar sesión</button>
         </form>
         <form id="register-form" class="auth-form hidden">
           <h2>Empieza a organizarte</h2>
@@ -65,7 +83,7 @@
             <label>Edad<select name="ageGroup" required><option value="adult">Mayor de 18</option><option value="minor">Menor de 18</option></select></label>
           </div>
           <button class="button button-primary button-wide" type="submit">Crear mi cuenta <span>→</span></button>
-          <p class="form-footnote">La cuenta es local a este navegador. Tu contraseña se guarda como hash y el correo no se verifica.</p>
+          <p class="form-footnote">Se enviará un código a tu Gmail para proteger la recuperación por correo. Las tareas y notas permanecen en este dispositivo.</p>
         </form>
       </div>
     </section>
@@ -85,9 +103,10 @@
         <button data-view="library" class="nav-item"><span>▱</span> Biblioteca</button>
         <button data-view="study" class="nav-item"><span>◷</span> Tiempo de estudio</button>
         <button data-view="grades" class="nav-item"><span>⌁</span> Notas y reportes</button>
+        <button data-view="trash" class="nav-item"><span>♲</span> Papelera</button>
       </nav>
       <div class="sidebar-bottom">
-        <div class="sena-card"><span class="sena-spark" aria-hidden="true">✦</span><span>Aprender<br>transforma</span><span class="sena-dot"></span></div>
+        <div class="sena-card"><span class="sena-spark" aria-hidden="true">✦</span><span id="daily-motto"></span><span class="sena-dot"></span></div>
         <button data-view="settings" class="nav-item"><span>⚙</span> Configuración</button>
         <button id="logout" class="nav-item"><span>↪</span> Cerrar sesión</button>
         <div class="profile-mini"><span id="avatar" class="avatar">E</span><span><b id="profile-name">Estudiante</b><small>Mi espacio personal</small></span><button id="profile-button" aria-label="Configuración de perfil">···</button></div>
@@ -135,14 +154,33 @@
             <label>Importancia<select name="priority"><option value="medium">Media</option><option value="high">Alta</option><option value="low">Baja</option></select></label>
             <label>Fecha de entrega<input name="dueAt" type="datetime-local" required></label>
             <label>Tiempo estimado (min)<input name="estimate" type="number" min="5" max="1440" value="60"></label>
-            <label>Avance<select name="progress"><option value="0">0 %</option><option value="25">25 %</option><option value="50">50 %</option><option value="75">75 %</option><option value="100">100 %</option></select></label>
-            <label>Estado al terminar<select name="result"><option value="">Sin calificar</option><option value="approved">Aprobó</option><option value="not-approved">No aprobó</option></select></label>
-            <label>Nota (opcional)<input name="grade" type="number" min="0" max="100" step="0.1" placeholder="0 a 100"></label>
             <label>Archivo o foto<input name="attachment" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp" multiple></label>
           </div>
           <fieldset class="reminder-options"><legend>Recordatorios</legend><label class="checkbox-label"><input type="checkbox" name="reminder24" checked> 24 horas antes</label><label class="checkbox-label"><input type="checkbox" name="reminder1" checked> 1 hora antes</label></fieldset>
           <label>Descripción<textarea name="description" rows="3" maxlength="1200" placeholder="Instrucciones, enlaces o ideas..."></textarea></label>
           <div class="modal-actions"><button type="button" class="button button-quiet" data-close>Cancelar</button><button type="submit" class="button button-primary">Guardar tarea</button></div>
+        </form>
+      </section>
+    </div>
+  </template>
+  <template id="completion-modal-template">
+    <div class="modal-backdrop" data-close>
+      <section class="modal-card note-modal" role="dialog" aria-modal="true" aria-labelledby="completion-modal-title">
+        <button class="modal-close" data-close aria-label="Cerrar">×</button>
+        <span class="eyebrow">TAREA COMPLETADA</span>
+        <h2 id="completion-modal-title">Registra el resultado</h2>
+        <form id="completion-form" class="modal-form">
+          <label>¿Aprobaste esta tarea?
+            <select name="result" required>
+              <option value="approved">Aprobó</option>
+              <option value="not-approved">No aprobó</option>
+            </select>
+          </label>
+          <label>Nota (opcional)<input name="grade" type="number" min="0" max="100" step="0.1" placeholder="0 a 100"></label>
+          <div class="modal-actions">
+            <button type="button" class="button button-quiet" data-close>Ahora no</button>
+            <button type="submit" class="button button-primary">Guardar resultado</button>
+          </div>
         </form>
       </section>
     </div>
@@ -159,6 +197,20 @@
           <label>Nota<textarea name="body" rows="9" maxlength="12000" placeholder="Escribe aquí..."></textarea></label>
           <label class="checkbox-label"><input type="checkbox" name="important"> Marcar como importante</label>
           <div class="modal-actions"><button type="button" class="button button-quiet" data-close>Cancelar</button><button type="submit" class="button button-primary">Guardar nota</button></div>
+        </form>
+      </section>
+    </div>
+  </template>
+  <template id="verify-email-modal-template">
+    <div class="modal-backdrop" data-close>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="verify-email-title">
+        <button class="modal-close" data-close aria-label="Cerrar">×</button>
+        <span class="eyebrow">SEGURIDAD DE LA CUENTA</span>
+        <h2 id="verify-email-title">Verifica tu correo</h2>
+        <p>Escribe el código de 6 dígitos enviado a tu Gmail. Vence en 10 minutos.</p>
+        <form id="verify-email-form" class="modal-form">
+          <label>Código de verificación<input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{6}"></label>
+          <div class="modal-actions"><button type="button" class="button button-quiet" data-close>Cancelar</button><button id="resend-verify-email" type="button" class="button button-quiet">Reenviar código</button><button type="submit" class="button button-primary">Verificar correo</button></div>
         </form>
       </section>
     </div>
