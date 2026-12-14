@@ -108,7 +108,7 @@
         <button data-view="tasks" class="nav-item"><span>▤</span> Mis tareas <b id="task-count" class="nav-count">0</b></button>
         <button data-view="calendar" class="nav-item"><span>▦</span> Calendario</button>
         <button data-view="notes" class="nav-item"><span>▧</span> Notas</button>
-        <button data-action="chat-toggle" class="nav-item"><span class="nav-assistant-avatar assistant-drone-avatar" role="img" aria-label="Mascota de EDUBOT"></span> Chat de Ayuda</button>
+        <button data-action="chat-toggle" class="nav-item"><span class="nav-assistant-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot"></span> Taskbot</button>
         <button data-view="profile" class="nav-item"><span>♙</span> Perfil</button>
         <button data-view="library" class="nav-item"><span>▱</span> Biblioteca</button>
         <button data-view="study" class="nav-item"><span>◷</span> Tiempo de estudio</button>
@@ -133,6 +133,13 @@
       <main id="content" class="content" tabindex="-1"></main>
       <footer class="app-footer"><span>TaskPro · Tu progreso, a tu manera.</span><span id="online-status">● Guardado en este dispositivo</span></footer>
     </div>
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Navegación móvil">
+      <button class="mobile-tab" type="button" data-view="home" aria-current="page"><span class="mobile-tab-icon" aria-hidden="true">⌂</span><span class="mobile-tab-label">Inicio</span></button>
+      <button class="mobile-tab" type="button" data-view="calendar"><span class="mobile-tab-icon" aria-hidden="true">▦</span><span class="mobile-tab-label">Calendario</span></button>
+      <button class="mobile-tab" type="button" data-view="tasks"><span class="mobile-tab-icon" aria-hidden="true">☷</span><span class="mobile-tab-label">Mis tareas</span></button>
+      <button class="mobile-tab" type="button" data-action="chat-toggle" aria-label="Abrir Taskbot" aria-pressed="false"><span class="mobile-tab-avatar assistant-drone-avatar" aria-hidden="true"></span><span class="mobile-tab-label">Taskbot</span></button>
+      <button class="mobile-tab" type="button" data-view="profile"><span class="mobile-tab-icon" aria-hidden="true">♙</span><span class="mobile-tab-label">Perfil</span></button>
+    </nav>
   </div>
   <div id="modal-root"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

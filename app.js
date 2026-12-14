@@ -14,8 +14,8 @@
     'text/plain', 'image/png', 'image/jpeg', 'image/webp'
   ]);
   const STRINGS = {
-    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Chat de Ayuda', profile: 'Perfil', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Reportes', settings: 'Configuración' },
-    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Help chat', profile: 'Profile', library: 'Library', study: 'Study time', grades: 'Reports', settings: 'Settings' }
+    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Reportes', settings: 'Configuración' },
+    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', library: 'Library', study: 'Study time', grades: 'Reports', settings: 'Settings' }
   };
   const app = {
     db: null,
@@ -33,9 +33,18 @@
     mode: 'academic',
     chatMessages: [],
     chatTimeout: null,
+    chatRecognition: null,
+    chatController: null,
     cycles: 0,
     toastTimer: null
   };
+
+  class TaskbotServiceError extends Error {
+    constructor(message) {
+      super(message);
+      this.name = 'TaskbotServiceError';
+    }
+  }
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -364,7 +373,7 @@
         ${miniCalendar()}
         <section class="panel insight-card"><span class="insight-emoji">🌱</span><h3>Un consejo amable</h3><p>${pending ? `Empieza por una tarea pequeña de tus ${pending} pendientes. Completarla ayuda a tomar impulso.` : 'Este es un buen momento para revisar tus notas o planear la próxima semana.'}</p><button class="text-button" data-action="focus">Probar modo concentración →</button></section>
         <section class="panel"><div class="panel-heading"><div><h2>Notas importantes</h2><p>Ideas para tener a mano</p></div><button class="text-button" data-view="notes">Ver notas →</button></div>${notes().filter(note => note.important).slice(0, 3).map(note => `<div class="session-row"><span>✦ ${esc(note.title)}</span><span>${esc(note.subject || 'General')}</span></div>`).join('') || '<div class="empty-state"><p>Tus notas importantes aparecerán aquí.</p></div>'}</section>
-      </div></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+      </div></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
   }
 
   function taskView() {
@@ -375,7 +384,7 @@
         <button class="filter-chip" data-action="focus">◎ Modo concentración</button>
       </div>
       <section class="panel"><div class="full-task-list">${list.length ? list.map(item => taskRow(item, true)).join('') : emptyState('No hay tareas en esta vista', 'Cambia el filtro o agrega una nueva tarea.', '▤')}</div></section>
-      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
   }
 
   function calendarView() {
@@ -397,7 +406,7 @@
     }).join('');
     return `<div class="page-heading"><div><span class="eyebrow">PLANEA CON CALMA</span><h1>Calendario</h1><p>Entregas y recordatorios en una vista mensual.</p></div><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div>
       <section class="panel"><div class="calendar-toolbar"><button class="icon-button" data-action="month-prev" aria-label="Mes anterior">‹</button><h2>${esc(new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' }).format(app.month))}</h2><button class="icon-button" data-action="month-next" aria-label="Mes siguiente">›</button></div><div class="calendar-grid">${days.map(day => `<div class="calendar-cell calendar-weekday">${day}</div>`).join('')}${cells}</div></section>
-      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
   }
 
   function noteView() {
@@ -405,7 +414,7 @@
     if (app.query) list = list.filter(note => `${note.title} ${note.body} ${note.subject}`.toLowerCase().includes(app.query.toLowerCase()));
     return `<div class="page-heading"><div><span class="eyebrow">TUS IDEAS, SIEMPRE A MANO</span><h1>Notas</h1><p>Se guardan en este dispositivo mientras escribes.</p></div><button class="button button-primary" data-action="new-note">＋ Nueva nota</button></div>
       ${list.length ? `<div class="note-grid">${list.map(note => `<article class="note-card" data-id="${esc(note.id)}"><small>${esc(note.subject || 'General')} · ${esc(fmtDate(note.updatedAt))}${note.important ? ' · ✦ Importante' : ''}</small><h3>${esc(note.title)}</h3><p>${esc(note.body || 'Sin contenido todavía.')}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note" aria-label="Editar nota">✎</button><button class="icon-quiet" data-action="trash-record" aria-label="Enviar nota a papelera">⌫</button></div></article>`).join('')}</div>` : `<section class="panel">${emptyState('Una página en blanco', 'Crea una nota para guardar ideas, apuntes o enlaces.', '▧')}</section>`}
-      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
   }
 
   function attachmentItems() {
@@ -420,7 +429,7 @@
     return `<div class="page-heading"><div><span class="eyebrow">TUS MATERIALES</span><h1>Biblioteca</h1><p>Archivos guardados en tu dispositivo, organizados por actividad.</p></div><button class="button button-primary" data-action="upload-file">↑ Subir archivo</button></div>
       <section class="panel"><div class="panel-heading"><div><h2>Archivos y fotografías</h2><p>PDF, Office, texto e imágenes · máximo 8 MB por archivo.</p></div><span class="tag">${files.length} archivos</span></div>
       ${files.length ? `<div class="file-list">${files.map(file => `<div class="file-row" data-file-id="${esc(file.id || '')}" data-task-id="${esc(file.taskId || '')}"><span class="file-icon">${String(file.mimeType || file.type || '').startsWith('image/') ? '▧' : '▱'}</span><div><strong>${esc(file.name)}</strong><small>${esc(file.subject || 'Sin materia')} · ${esc(file.taskTitle || 'Biblioteca')} · ${esc(fmtDate(file.createdAt))}</small></div><span class="tag">${esc(formatBytes(file.size || file.blob?.size || 0))}</span><div class="row-actions"><button data-action="download-file" aria-label="Descargar ${esc(file.name)}" title="Descargar">↓</button>${file.taskId ? '' : `<button data-action="delete-file" aria-label="Enviar archivo a papelera" title="Enviar a papelera">⌫</button>`}</div></div>`).join('')}</div>` : emptyState('Tu biblioteca está vacía', 'Adjunta archivos a una tarea o sube materiales aquí.', '▱')}
-      </section><input id="library-upload" class="hidden" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp"><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+      </section><input id="library-upload" class="hidden" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp"><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
   }
 
   function formatBytes(bytes) {
@@ -438,7 +447,7 @@
     return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div><button class="button button-quiet" data-action="focus">◎ Enfocarme en una tarea</button></div>
       <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
       <section class="panel"><div class="panel-heading"><div><h2>Tu historial</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Materia para la siguiente sesión<input id="study-subject" maxlength="60" placeholder="Ej. Matemáticas"></label>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
-      <div class="panel-heading" style="margin-top:20px"><div><h2>Modo concentración</h2><p>Deja solo una tarea en pantalla y trabaja sin distracciones.</p></div></div><button class="button button-soft" data-action="focus">Elegir tarea →</button></section></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+      <div class="panel-heading" style="margin-top:20px"><div><h2>Modo concentración</h2><p>Deja solo una tarea en pantalla y trabaja sin distracciones.</p></div></div><button class="button button-soft" data-action="focus">Elegir tarea →</button></section></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
   }
 
   function gradeView() {
@@ -459,7 +468,7 @@
       <div class="grade-grid"><section class="panel"><div class="panel-heading"><div><h2>Promedio del periodo</h2><p>${esc(currentTerm().replace('-', ' · '))} · escala de 0 a 100</p></div></div><div class="stat-card" style="--stat-tint:var(--mint);border:0;background:var(--surface-soft)"><span>Calificaciones registradas</span><strong>${value === null ? '—' : `${value.toFixed(1)}%`}</strong><small>${grades.length} actividades finalizadas</small></div><p style="margin:15px 0 0;color:var(--muted);font-size:10px">Mejora continua: revisa las actividades que aún no tienen nota y pide retroalimentación cuando la necesites.</p></section>
       <section class="panel"><div class="panel-heading"><div><h2>Promedio por materia</h2><p>Calificaciones del periodo actual</p></div></div>${chart}</section></div>
       <section class="panel grade-calculator" style="margin-top:15px"><div class="panel-heading"><div><h2>Calculadora de notas</h2><p>Estima la calificación que necesitas en tu próxima actividad.</p></div></div><div class="form-grid"><label class="settings-field">Promedio actual<input id="calc-current" type="number" min="0" max="100" step="0.1" value="${value === null ? '' : value}" placeholder="Ej. 75"></label><label class="settings-field">Actividades calificadas<input id="calc-count" type="number" min="0" max="100" value="${grades.length || 3}"></label><label class="settings-field">Promedio objetivo<input id="calc-target" type="number" min="0" max="100" step="0.1" value="80"></label><label class="settings-field">Resultado<input id="calc-result" readonly placeholder="Completa los datos"></label></div><button class="button button-soft" style="margin-top:12px" data-action="calculate-grade">Calcular nota necesaria</button></section>
-      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Actividades evaluadas</h2><p>Periodo actual · incluye estado y nota</p></div></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row"><span class="task-icon">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : 'No aprobó'}</div></div><strong>${task.grade === '' || task.grade == null ? '—' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Finaliza una tarea con estado y nota para ver tu periodo.</p></div>'}</section><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Actividades evaluadas</h2><p>Periodo actual · incluye estado y nota</p></div></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row"><span class="task-icon">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : 'No aprobó'}</div></div><strong>${task.grade === '' || task.grade == null ? '—' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Finaliza una tarea con estado y nota para ver tu periodo.</p></div>'}</section><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
   }
 
   function settingsView() {
@@ -470,7 +479,7 @@
       <section class="panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
       <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Las cuentas, contraseñas y datos viven en este navegador. La contraseña se deriva con PBKDF2. No hay servidor ni correo de verificación; no uses la misma contraseña que en otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos del navegador</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos 24 h y 1 h antes requieren que TaskPro esté abierto.</small></section>
       <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><div class="panel-heading" style="margin-top:19px"><h2>Papelera (${trash.length})</h2></div>${trash.length ? trash.map(item => `<div class="session-row"><span>${esc(item.title || item.name || 'Elemento')} · ${esc(item.type)}</span><span><button class="text-button" data-action="restore-record" data-id="${esc(item.id)}">Recuperar</button> <button class="text-button" data-action="purge-record" data-id="${esc(item.id)}">Eliminar</button></span></div>`).join('') : '<small style="color:var(--muted)">No hay elementos en la papelera.</small>'}</section>
-      <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">El asistente de TaskPro funciona sin conexión con respuestas y herramientas locales. No es un modelo de IA general ni analiza imágenes. Las preguntas que no pueda resolver se indicarán claramente.</p><button class="button button-soft" data-action="chat-toggle">Abrir asistente ✦</button><button class="button button-quiet button-small" style="margin-left:7px" data-action="help-email">Enviar correo de ayuda</button></section></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+      <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" style="margin-left:7px" data-action="help-email">Enviar correo de ayuda</button></section></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
   }
 
   function profileView() {
@@ -516,6 +525,14 @@
         const count = button.dataset.view === 'tasks' ? `<b id="task-count" class="nav-count">${tasks().filter(item => item.status !== 'completed').length}</b>` : '';
         button.innerHTML = `<span>${esc(icon)}</span> ${esc(label)}${count}`;
       }
+    });
+    $$('.mobile-tab[data-view]').forEach(button => {
+      const active = button.dataset.view === app.view;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+      const label = $('.mobile-tab-label', button);
+      if (label) label.textContent = lang[button.dataset.view] || button.dataset.view;
     });
     const chatNav = $('.nav-item[data-action="chat-toggle"]', $('#sidebar'));
     if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true"></span> ${esc(lang.chat)}`;
@@ -903,30 +920,43 @@
     if (existing) { closeChat(existing); return; }
     if (!app.chatMessages.length) {
       app.chatMessages.push({
-        text: `¡Hola${app.user?.firstName ? `, ${app.user.firstName}` : ''}! Soy EDUBOT de TaskPro. ¿En qué puedo ayudarte hoy? Respondo con herramientas locales, incluso sin conexión.`,
+        text: `¡Hola${app.user?.firstName ? `, ${app.user.firstName}` : ''}! Soy Taskbot, el asistente de TaskPro. Puedo ayudarte con herramientas locales de estudio y con el uso de la app.`,
         user: false
       });
     }
+    document.body.classList.add('chat-open');
+    const mobileChatTab = $('.mobile-tab[data-action="chat-toggle"]');
+    mobileChatTab?.classList.add('active');
+    mobileChatTab?.setAttribute('aria-pressed', 'true');
     const panel = document.createElement('section');
     panel.className = 'chat-panel';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'false');
-    panel.setAttribute('aria-label', 'EDUBOT de TaskPro');
+    panel.setAttribute('aria-label', 'Taskbot de TaskPro');
     panel.innerHTML = `<header class="chat-head" title="Arrastra este encabezado para mover el chat">
-      <span class="chat-bot-avatar assistant-drone-avatar" role="img" aria-label="Mascota de EDUBOT"></span>
-      <span class="chat-brand"><strong>EDUBOT</strong><small>Asistente local de TaskPro · sin conexión</small></span>
-      <div class="chat-head-actions"><label class="sr-only" for="chat-mode">Modo del asistente</label><select id="chat-mode" aria-label="Modo de ayuda"><option value="academic">Asistente académico</option><option value="taskpro">Cómo usar TaskPro</option></select><button class="chat-close" type="button" aria-label="Cerrar chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
+      <span class="chat-bot-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot"></span>
+      <span class="chat-brand"><strong>Taskbot</strong><small>IA general online · ayuda de TaskPro local</small></span>
+      <div class="chat-head-actions"><label class="sr-only" for="chat-mode">Modo del asistente</label><select id="chat-mode" aria-label="Modo de ayuda"><option value="academic">Preguntas generales</option><option value="taskpro">Ayuda de TaskPro</option></select><button class="chat-close" type="button" aria-label="Cerrar chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
     </header>
     <div class="chat-body">
       <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
-      <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Mensaje para EDUBOT</label><textarea id="chat-input" name="message" rows="1" maxlength="1200" placeholder="Mensaje para EDUBOT…" autocomplete="off"></textarea><button id="chat-send" type="submit" aria-label="Enviar pregunta" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Zm8 1 8-9" /></svg></button></form>
+      <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Mensaje para Taskbot</label><textarea id="chat-input" name="message" rows="1" maxlength="1200" placeholder="Escribe tu pregunta…" autocomplete="off"></textarea><button id="chat-voice" class="chat-voice" type="button" aria-label="Dictar pregunta" aria-pressed="false" title="Dictar pregunta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 16v4m-4 0h8" /></svg></button><button id="chat-send" type="submit" aria-label="Enviar pregunta" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Zm8 1 8-9" /></svg></button></form>
+      <label class="chat-ai-consent"><input id="chat-ai-consent" type="checkbox"><span>Enviar esta pregunta y el contexto reciente a Pollinations AI (externo)</span></label>
       <p class="chat-status" id="chat-status" aria-live="polite"></p>
-      <small class="chat-disclaimer">Respuestas locales. No se envían mensajes a EDUTURNOS ni a una API.</small>
+      <small class="chat-disclaimer">IA gratis con límites por IP; no incluyas datos privados y verifica datos importantes. <a href="https://pollinations.ai/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>. El dictado puede usar servicios externos del navegador.</small>
     </div>`;
     document.body.append(panel);
-    panel.querySelector('#chat-mode').value = app.mode;
-    panel.querySelector('#chat-mode').addEventListener('change', event => { app.mode = event.target.value; });
+    const modeSelect = panel.querySelector('#chat-mode');
+    const aiConsent = panel.querySelector('#chat-ai-consent');
+    modeSelect.value = app.mode;
+    aiConsent.disabled = app.mode === 'taskpro';
+    modeSelect.addEventListener('change', event => {
+      app.mode = event.target.value;
+      if (app.mode === 'taskpro') aiConsent.checked = false;
+      aiConsent.disabled = app.mode === 'taskpro';
+    });
     panel.querySelector('.chat-close').addEventListener('click', () => closeChat(panel));
+    panel.querySelector('#chat-voice').addEventListener('click', () => toggleChatVoice(panel));
     panel.querySelector('#chat-form').addEventListener('submit', event => {
       event.preventDefault();
       sendChatMessage(panel, event.currentTarget.elements.message.value);
@@ -953,11 +983,21 @@
       window.clearTimeout(app.chatTimeout);
       app.chatTimeout = null;
     }
+    app.chatRecognition?.abort();
+    app.chatRecognition = null;
+    app.chatController?.abort();
+    app.chatController = null;
+    window.speechSynthesis?.cancel();
+    document.body.classList.remove('chat-open');
+    const mobileChatTab = $('.mobile-tab[data-action="chat-toggle"]');
+    mobileChatTab?.classList.remove('active');
+    mobileChatTab?.setAttribute('aria-pressed', 'false');
     panel?.remove();
     app.chatMessages = [];
   }
 
   function enableChatDragging(panel) {
+    if (window.matchMedia('(max-width: 760px)').matches) return;
     const handle = panel.querySelector('.chat-head');
     let dragState = null;
     handle.addEventListener('pointerdown', event => {
@@ -994,15 +1034,96 @@
       const avatar = document.createElement('span');
       avatar.className = 'chat-message-avatar assistant-drone-avatar';
       avatar.setAttribute('role', 'img');
-      avatar.setAttribute('aria-label', 'EDUBOT');
+      avatar.setAttribute('aria-label', 'Taskbot');
       row.append(avatar);
     }
     const bubble = document.createElement('p');
     bubble.className = message.user ? 'assistant-question' : 'assistant-answer';
     bubble.textContent = message.text;
     row.append(bubble);
+    if (!message.user) {
+      const speakButton = document.createElement('button');
+      speakButton.className = 'chat-speak';
+      speakButton.type = 'button';
+      speakButton.setAttribute('aria-label', 'Leer respuesta en voz alta');
+      speakButton.title = 'Leer en voz alta';
+      speakButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4Zm12-2a6 6 0 0 1 0 8m2-10a9 9 0 0 1 0 12" /></svg>';
+      speakButton.addEventListener('click', () => speakChatMessage(message.text, panel));
+      row.append(speakButton);
+    }
     messages.append(row);
     messages.scrollTop = messages.scrollHeight;
+  }
+
+  function toggleChatVoice(panel) {
+    if (app.chatRecognition) {
+      app.chatRecognition.stop();
+      return;
+    }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const status = panel.querySelector('#chat-status');
+    if (!Recognition) {
+      status.textContent = 'El dictado no está disponible en este navegador. Escribe tu pregunta.';
+      return;
+    }
+    const recognition = new Recognition();
+    const input = panel.querySelector('#chat-input');
+    const voiceButton = panel.querySelector('#chat-voice');
+    recognition.lang = app.user?.settings?.language === 'en' ? 'en-US' : 'es-CO';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    app.chatRecognition = recognition;
+    voiceButton.classList.add('listening');
+    voiceButton.setAttribute('aria-pressed', 'true');
+    status.textContent = 'Escuchando…';
+    recognition.onresult = event => {
+      const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+      if (!transcript) {
+        status.textContent = 'No se detectó una pregunta. Inténtalo de nuevo o escríbela.';
+        return;
+      }
+      input.value = transcript;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      panel.querySelector('#chat-form').requestSubmit();
+    };
+    recognition.onerror = event => {
+      const errors = {
+        'not-allowed': 'Permite el acceso al micrófono para dictar tu pregunta.',
+        'service-not-allowed': 'El navegador no permite usar el servicio de dictado.',
+        'no-speech': 'No se detectó voz. Inténtalo de nuevo.',
+        network: 'El dictado requiere conexión en este navegador.',
+        aborted: 'Se canceló el dictado.'
+      };
+      status.textContent = errors[event.error] || 'No se pudo reconocer la voz. Puedes escribir tu pregunta.';
+    };
+    recognition.onend = () => {
+      if (app.chatRecognition === recognition) app.chatRecognition = null;
+      voiceButton.classList.remove('listening');
+      voiceButton.setAttribute('aria-pressed', 'false');
+      if (status.textContent === 'Escuchando…') status.textContent = '';
+    };
+    try {
+      recognition.start();
+    } catch (error) {
+      app.chatRecognition = null;
+      voiceButton.classList.remove('listening');
+      voiceButton.setAttribute('aria-pressed', 'false');
+      status.textContent = `No se pudo iniciar el dictado: ${error.message}`;
+    }
+  }
+
+  function speakChatMessage(text, panel) {
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      panel.querySelector('#chat-status').textContent = 'La lectura en voz alta no está disponible en este navegador.';
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = app.user?.settings?.language === 'en' ? 'en-US' : 'es-CO';
+    utterance.onstart = () => { panel.querySelector('#chat-status').textContent = 'Taskbot está leyendo la respuesta…'; };
+    utterance.onend = () => { panel.querySelector('#chat-status').textContent = ''; };
+    utterance.onerror = () => { panel.querySelector('#chat-status').textContent = 'No se pudo reproducir la respuesta en voz alta.'; };
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
   }
 
   function addChatBubble(text, user, panel = $('.chat-panel')) {
@@ -1015,29 +1136,101 @@
     const input = panel.querySelector('#chat-input');
     const sendButton = panel.querySelector('#chat-send');
     sendButton.disabled = input.disabled || !input.value.trim();
+    panel.querySelector('#chat-voice').disabled = input.disabled;
+    panel.querySelector('#chat-mode').disabled = input.disabled;
+    panel.querySelector('#chat-ai-consent').disabled = input.disabled || app.mode === 'taskpro';
   }
 
   function sendChatMessage(panel, rawMessage) {
     const input = panel.querySelector('#chat-input');
     const message = String(rawMessage || '').trim();
     if (!message || input.disabled) return;
+    const mode = app.mode;
+    const useOnlineAI = shouldUseOnlineAI(message, mode);
+    if (useOnlineAI && !panel.querySelector('#chat-ai-consent').checked) {
+      panel.querySelector('#chat-status').textContent = 'Para preguntas generales, activa el permiso de IA online. No compartas datos privados.';
+      return;
+    }
     input.value = '';
     input.style.height = '';
     addChatBubble(message, true, panel);
     input.disabled = true;
     refreshChatSend(panel);
-    const mode = app.mode;
     const status = panel.querySelector('#chat-status');
-    status.textContent = 'EDUBOT está preparando una respuesta…';
-    app.chatTimeout = window.setTimeout(() => {
+    status.textContent = useOnlineAI ? 'Taskbot está consultando la IA online…' : 'Taskbot está preparando una respuesta…';
+    app.chatTimeout = window.setTimeout(async () => {
       app.chatTimeout = null;
       if (!panel.isConnected) return;
-      addChatBubble(answerChat(message, mode));
-      status.textContent = '';
-      input.disabled = false;
-      refreshChatSend(panel);
-      input.focus();
+      try {
+        const answer = useOnlineAI ? await requestTaskbotOnline() : answerChat(message, mode);
+        if (panel.isConnected) addChatBubble(answer, false, panel);
+      } catch (error) {
+        if (!panel.isConnected) return;
+        console.error('Taskbot request failed.', error);
+        const userMessage = error instanceof TaskbotServiceError
+          ? error.message
+          : error.name === 'AbortError'
+            ? 'La consulta tardó demasiado. Inténtalo de nuevo.'
+            : 'No pude conectar con la IA online. Revisa internet; las herramientas locales siguen disponibles.';
+        addChatBubble(userMessage, false, panel);
+      } finally {
+        if (panel.isConnected) {
+          status.textContent = '';
+          input.disabled = false;
+          refreshChatSend(panel);
+          input.focus();
+        }
+      }
     }, 250);
+  }
+
+  function shouldUseOnlineAI(message, mode) {
+    if (mode === 'taskpro') return false;
+    const normalized = normalizeChatText(message);
+    if (/^(?:hola|buenas(?: tardes| noches)?|buenos dias|gracias|ayuda)[!.,\s]*$/.test(normalized)) return false;
+    if (extractArithmeticExpression(message)) return false;
+    if (/^\s*(?:por favor\s+)?(?:resumir|resume|resumen|tarjetas?|flashcards?|preguntas?|quiz|repaso)\b/i.test(message)
+      && extractStudyText(message).length >= 45) return false;
+    if (/(?:plan|organiza|primero|priori)/.test(normalized) && /\bmis tareas\b|\bmis actividades\b/.test(normalized)) return false;
+    return true;
+  }
+
+  async function requestTaskbotOnline() {
+    const controller = new AbortController();
+    app.chatController = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 30000);
+    const system = 'Eres Taskbot, un asistente de IA general que ayuda a estudiantes y responde también preguntas ajenas a TaskPro. Responde en el idioma del usuario con claridad y precisión. Explica paso a paso cuando sea útil. No inventes datos, citas ni fuentes; reconoce cuando no estés seguro y pide contexto si hace falta. No afirmes que has consultado internet ni que puedes ver archivos o imágenes que no se hayan enviado.';
+    const history = app.chatMessages.slice(-8).map(message => ({
+      role: message.user ? 'user' : 'assistant',
+      content: String(message.text).slice(0, 1200)
+    }));
+    try {
+      const response = await fetch('https://text.pollinations.ai/openai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai-fast', messages: [{ role: 'system', content: system }, ...history] }),
+        signal: controller.signal
+      });
+      if (!response.ok) {
+        if (response.status === 402 || response.status === 429) {
+          const retryAfter = Number(response.headers.get('Retry-After'));
+          const retryMessage = Number.isFinite(retryAfter) && retryAfter > 0
+            ? ` Inténtalo de nuevo en unos ${Math.ceil(retryAfter)} segundos.`
+            : ' Espera un poco y vuelve a intentarlo.';
+          throw new TaskbotServiceError(`Se alcanzó el límite gratuito de IA por ahora.${retryMessage}`);
+        }
+        if (response.status === 413) throw new TaskbotServiceError('La conversación es demasiado larga. Cierra y vuelve a abrir Taskbot para iniciar una conversación nueva.');
+        throw new TaskbotServiceError(`El servicio de IA no está disponible ahora (HTTP ${response.status}).`);
+      }
+      const payload = await response.json();
+      if (payload.error) throw new TaskbotServiceError('El servicio de IA rechazó la consulta. Inténtalo con una pregunta más breve.');
+      const answer = payload.choices?.[0]?.message?.content;
+      if (typeof answer !== 'string' || !answer.trim()) throw new TaskbotServiceError('El servicio de IA no devolvió una respuesta de texto.');
+      return answer.trim();
+    } finally {
+      window.clearTimeout(timeout);
+      if (app.chatController === controller) app.chatController = null;
+    }
   }
 
   function normalizeChatText(value) {
@@ -1271,6 +1464,7 @@
     $('#menu-toggle').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
     $('#notification-button').addEventListener('click', enableNotifications);
     $('#sidebar').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
+    $('#mobile-nav').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('change', event => {
       if (event.target.matches('.task-check')) handleAction(event).catch(error => toast(error.message));
