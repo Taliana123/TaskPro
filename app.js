@@ -32,6 +32,7 @@
     sessionSubject: '',
     mode: 'academic',
     chatMessages: [],
+    chatTimeout: null,
     cycles: 0,
     toastTimer: null
   };
@@ -230,6 +231,7 @@
       toast(error.message);
       return;
     }
+    closeChat();
     clearInterval(app.timer);
     app.timer = null;
     clearInterval(app.reminderTimer);
@@ -516,7 +518,7 @@
       }
     });
     const chatNav = $('.nav-item[data-action="chat-toggle"]', $('#sidebar'));
-    if (chatNav) chatNav.innerHTML = `<span>☻</span> ${esc(lang.chat)}`;
+    if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true"></span> ${esc(lang.chat)}`;
     const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, focus: focusView };
     content.innerHTML = (views[app.view] || homeView)();
     $('#task-count').textContent = String(tasks().filter(item => item.status !== 'completed').length);
@@ -898,107 +900,142 @@
 
   function showChat() {
     const existing = $('.chat-panel');
-    if (existing) { existing.remove(); return; }
+    if (existing) { closeChat(existing); return; }
     if (!app.chatMessages.length) {
       app.chatMessages.push({
-        text: '¡Hola! Soy el asistente de TaskPro. Respondo gratis desde este dispositivo, incluso sin conexión. Puedo ayudarte a estudiar o a usar la aplicación.',
-        user: false,
-        createdAt: Date.now()
+        text: `¡Hola${app.user?.firstName ? `, ${app.user.firstName}` : ''}! Soy EDUBOT de TaskPro. ¿En qué puedo ayudarte hoy? Respondo con herramientas locales, incluso sin conexión.`,
+        user: false
       });
     }
     const panel = document.createElement('section');
     panel.className = 'chat-panel';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'false');
-    panel.setAttribute('aria-label', 'Asistente TaskPro');
-    panel.innerHTML = `<div class="chat-head">
-      <div class="chat-identity"><span class="chat-bot-avatar" aria-hidden="true">🤖</span><div><strong>Chat de Ayuda</strong><small><i class="chat-online-dot"></i>Gratis · funciona sin conexión</small></div></div>
-      <div class="chat-head-actions"><label class="sr-only" for="chat-mode">Modo del asistente</label><select id="chat-mode" aria-label="Modo de ayuda"><option value="academic">Asistente académico</option><option value="taskpro">Cómo usar TaskPro</option></select><button class="icon-quiet" data-action="chat-close" aria-label="Cerrar chat">×</button></div>
-    </div>
-    <div class="chat-suggestions" aria-label="Preguntas sugeridas">
-      <button type="button" data-chat-mode="taskpro" data-chat-prompt="¿Cómo agrego una tarea?">Agregar una tarea</button>
-      <button type="button" data-chat-prompt="Ayúdame a organizar mis tareas">Plan de estudio</button>
-      <button type="button" data-chat-prompt="Resumir: ">Resumir un texto</button>
-    </div>
-    <div class="chat-messages" id="chat-messages" aria-live="polite" aria-relevant="additions"></div>
-    <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Escribe tu mensaje</label><textarea id="chat-input" name="message" rows="1" maxlength="5000" placeholder="Escribe o pega tu texto..." autocomplete="off" required></textarea><button id="chat-send" type="submit" aria-label="Enviar mensaje">➤</button></form>
-    <small class="chat-disclaimer">Asistente local gratuito. No envía tus mensajes a una API.</small>`;
+    panel.setAttribute('aria-label', 'EDUBOT de TaskPro');
+    panel.innerHTML = `<header class="chat-head" title="Arrastra este encabezado para mover el chat">
+      <span class="chat-bot-avatar assistant-drone-avatar" role="img" aria-label="Mascota de EDUBOT"></span>
+      <span class="chat-brand"><strong>EDUBOT</strong><small>Asistente local de TaskPro · sin conexión</small></span>
+      <div class="chat-head-actions"><label class="sr-only" for="chat-mode">Modo del asistente</label><select id="chat-mode" aria-label="Modo de ayuda"><option value="academic">Asistente académico</option><option value="taskpro">Cómo usar TaskPro</option></select><button class="chat-close" type="button" aria-label="Cerrar chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
+    </header>
+    <div class="chat-body">
+      <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+      <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Mensaje para EDUBOT</label><textarea id="chat-input" name="message" rows="1" maxlength="1200" placeholder="Mensaje para EDUBOT…" autocomplete="off"></textarea><button id="chat-send" type="submit" aria-label="Enviar pregunta" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Zm8 1 8-9" /></svg></button></form>
+      <p class="chat-status" id="chat-status" aria-live="polite"></p>
+      <small class="chat-disclaimer">Respuestas locales. No se envían mensajes a EDUTURNOS ni a una API.</small>
+    </div>`;
     document.body.append(panel);
     panel.querySelector('#chat-mode').value = app.mode;
     panel.querySelector('#chat-mode').addEventListener('change', event => { app.mode = event.target.value; });
-    panel.querySelector('[data-action="chat-close"]').addEventListener('click', () => panel.remove());
-    panel.querySelectorAll('[data-chat-prompt]').forEach(button => {
-      button.addEventListener('click', () => {
-        if (button.dataset.chatMode) {
-          app.mode = button.dataset.chatMode;
-          panel.querySelector('#chat-mode').value = app.mode;
-        }
-        sendChatMessage(panel, button.dataset.chatPrompt);
-      });
-    });
+    panel.querySelector('.chat-close').addEventListener('click', () => closeChat(panel));
     panel.querySelector('#chat-form').addEventListener('submit', event => {
       event.preventDefault();
       sendChatMessage(panel, event.currentTarget.elements.message.value);
     });
-    panel.querySelector('#chat-input').addEventListener('keydown', event => {
+    const input = panel.querySelector('#chat-input');
+    input.addEventListener('input', () => {
+      input.style.height = 'auto';
+      input.style.height = `${Math.min(input.scrollHeight, 90)}px`;
+      refreshChatSend(panel);
+    });
+    input.addEventListener('keydown', event => {
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
         panel.querySelector('#chat-form').requestSubmit();
       }
     });
     app.chatMessages.forEach(message => appendChatBubble(panel, message));
-    panel.querySelector('#chat-input').focus();
+    refreshChatSend(panel);
+    enableChatDragging(panel);
+  }
+
+  function closeChat(panel = $('.chat-panel')) {
+    if (app.chatTimeout) {
+      window.clearTimeout(app.chatTimeout);
+      app.chatTimeout = null;
+    }
+    panel?.remove();
+    app.chatMessages = [];
+  }
+
+  function enableChatDragging(panel) {
+    const handle = panel.querySelector('.chat-head');
+    let dragState = null;
+    handle.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0 || event.target.closest('button, select')) return;
+      const bounds = panel.getBoundingClientRect();
+      dragState = { pointerId: event.pointerId, offsetX: event.clientX - bounds.left, offsetY: event.clientY - bounds.top };
+      panel.style.left = `${bounds.left}px`;
+      panel.style.top = `${bounds.top}px`;
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+      handle.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    handle.addEventListener('pointermove', event => {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+      const left = Math.max(8, Math.min(window.innerWidth - panel.offsetWidth - 8, event.clientX - dragState.offsetX));
+      const top = Math.max(8, Math.min(window.innerHeight - panel.offsetHeight - 8, event.clientY - dragState.offsetY));
+      panel.style.left = `${left}px`;
+      panel.style.top = `${top}px`;
+    });
+    const stopDragging = event => {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+      dragState = null;
+    };
+    handle.addEventListener('pointerup', stopDragging);
+    handle.addEventListener('pointercancel', stopDragging);
   }
 
   function appendChatBubble(panel, message) {
     const messages = panel.querySelector('#chat-messages');
     const row = document.createElement('div');
     row.className = `chat-message${message.user ? ' user' : ''}`;
-    const avatar = document.createElement('span');
-    avatar.className = `chat-avatar${message.user ? ' user' : ''}`;
-    avatar.textContent = message.user ? (app.user?.firstName || 'T').slice(0, 1).toUpperCase() : '🤖';
-    avatar.setAttribute('aria-hidden', 'true');
-    const content = document.createElement('div');
-    content.className = 'chat-message-content';
-    const bubble = document.createElement('div');
-    bubble.className = 'chat-bubble';
+    if (!message.user) {
+      const avatar = document.createElement('span');
+      avatar.className = 'chat-message-avatar assistant-drone-avatar';
+      avatar.setAttribute('role', 'img');
+      avatar.setAttribute('aria-label', 'EDUBOT');
+      row.append(avatar);
+    }
+    const bubble = document.createElement('p');
+    bubble.className = message.user ? 'assistant-question' : 'assistant-answer';
     bubble.textContent = message.text;
-    const time = document.createElement('small');
-    time.className = 'chat-time';
-    time.textContent = new Date(message.createdAt).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
-    content.append(bubble, time);
-    row.append(avatar, content);
+    row.append(bubble);
     messages.append(row);
     messages.scrollTop = messages.scrollHeight;
   }
 
   function addChatBubble(text, user, panel = $('.chat-panel')) {
-    const message = { text, user, createdAt: Date.now() };
+    const message = { text, user };
     app.chatMessages.push(message);
     if (panel) appendChatBubble(panel, message);
   }
 
-  function sendChatMessage(panel, rawMessage) {
+  function refreshChatSend(panel) {
     const input = panel.querySelector('#chat-input');
     const sendButton = panel.querySelector('#chat-send');
+    sendButton.disabled = input.disabled || !input.value.trim();
+  }
+
+  function sendChatMessage(panel, rawMessage) {
+    const input = panel.querySelector('#chat-input');
     const message = String(rawMessage || '').trim();
-    if (!message || sendButton.disabled) return;
+    if (!message || input.disabled) return;
     input.value = '';
+    input.style.height = '';
     addChatBubble(message, true, panel);
-    panel.querySelector('.chat-suggestions').hidden = true;
     input.disabled = true;
-    sendButton.disabled = true;
+    refreshChatSend(panel);
     const mode = app.mode;
-    const typing = document.createElement('div');
-    typing.className = 'chat-thinking';
-    typing.textContent = 'El asistente está preparando una respuesta…';
-    panel.querySelector('#chat-messages').append(typing);
-    panel.querySelector('#chat-messages').scrollTop = panel.querySelector('#chat-messages').scrollHeight;
-    window.setTimeout(() => {
-      typing.remove();
+    const status = panel.querySelector('#chat-status');
+    status.textContent = 'EDUBOT está preparando una respuesta…';
+    app.chatTimeout = window.setTimeout(() => {
+      app.chatTimeout = null;
+      if (!panel.isConnected) return;
       addChatBubble(answerChat(message, mode));
+      status.textContent = '';
       input.disabled = false;
-      sendButton.disabled = false;
+      refreshChatSend(panel);
       input.focus();
     }, 250);
   }
@@ -1191,7 +1228,7 @@
     if (action === 'download-file') return downloadFile(button);
     if (action === 'delete-file') return trashRecord(button.closest('.file-row').dataset.fileId);
     if (action === 'chat-toggle') return showChat();
-    if (action === 'chat-close') { $('.chat-panel')?.remove(); return; }
+    if (action === 'chat-close') return closeChat();
     if (action === 'timer-toggle') return startTimer();
     if (action === 'timer-reset') { clearInterval(app.timer); app.timer = null; app.isRest = false; app.secondsLeft = 25 * 60; updateTimerDisplay(); return; }
     if (action === 'focus') return focusMode();
@@ -1245,7 +1282,7 @@
     $('#global-search').addEventListener('keydown', event => { if (event.key === 'Escape') { event.target.value = ''; app.query = ''; render(); } });
     document.addEventListener('keydown', event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); $('#global-search').focus(); }
-      if (event.key === 'Escape') { $('#modal-root').replaceChildren(); $('.chat-panel')?.remove(); }
+      if (event.key === 'Escape') { $('#modal-root').replaceChildren(); closeChat(); }
     });
     $('#content').addEventListener('change', event => {
       if (event.target.id === 'library-upload' && event.target.files.length) uploadLibraryFiles(event.target.files);

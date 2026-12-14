@@ -13,6 +13,8 @@ $FileNames = @(
   'manifest.json',
   'icon.svg',
   'sena-logo.png',
+  'drone-directions.webp',
+  'HUMATION-LICENSE.md',
   'sw.js'
 )
 

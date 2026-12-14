@@ -22,7 +22,7 @@ El sitio estático está configurado en `https://taskpro.alwaysdata.net/`. Para 
 powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy-alwaysdata.ps1
 ```
 
-El script transfiere únicamente los archivos necesarios del sitio usando SSH y la clave privada local `~\.ssh\taskpro_alwaysdata_deploy`. La clave pública debe estar registrada para el usuario SSH `taskpro` en Alwaysdata. No copies la clave privada al proyecto ni la compartas. Una vez registrado, el service worker consulta primero la versión publicada y conserva la copia en caché como respaldo offline.
+El script transfiere los archivos del sitio, incluida la mascota local del chatbot y su licencia, usando SSH y la clave privada local `~\.ssh\taskpro_alwaysdata_deploy`. La clave pública debe estar registrada para el usuario SSH `taskpro` en Alwaysdata. No copies la clave privada al proyecto ni la compartas.
 
 ## Esquema de base de datos para XAMPP
 
@@ -39,7 +39,7 @@ Este esquema es una estructura inicial; la PWA publicada todavía guarda datos e
 - Notificaciones 24 horas y 1 hora antes mientras la aplicación está abierta y el navegador permite avisos.
 - Pomodoro 25/5, descanso largo cada cuatro ciclos, historial por materia y vista de concentración.
 - Promedios del periodo de cuatro meses, calculadora de notas, CSV compatible con Excel, documento Word e impresión/guardar como PDF.
-- Asistente local gratuito de estudio y de uso de TaskPro: resuelve operaciones aritméticas básicas paso a paso, extrae ideas de un texto para resumir, crea preguntas y tarjetas desde apuntes, y ordena tareas pendientes. No es una IA general, no analiza imágenes ni inventa respuestas cuando falta contexto; los mensajes no se envían a una API.
+- Chat local de TaskPro con el personaje EDUBOT incluido en el proyecto: no carga el backend ni el chatbot de Eduturnos y funciona sin conexión después de instalar la PWA. Sus herramientas locales resuelven operaciones aritméticas básicas paso a paso, extraen ideas para resúmenes, crean preguntas y tarjetas desde apuntes y ordenan tareas. No es una IA general ni analiza imágenes; los mensajes no salen de este navegador. El personaje se distribuye bajo la licencia MIT incluida en `HUMATION-LICENSE.md`.
 - Preferencias de idioma, tema claro/oscuro y tamaño de letra, búsqueda, copia de seguridad JSON y diseño adaptable.
 
 El selector de idioma cambia los nombres de navegación, el breadcrumb y el formato de fechas; el resto de esta primera interfaz aún está en español.
