@@ -4,8 +4,7 @@
   const DB_NAME = 'taskpro-local-v1';
   const AUTH_STORAGE_KEY = 'taskpro-user';
   const MAX_FILE_SIZE = 8 * 1024 * 1024;
-  const MAX_PROFILE_IMAGE_SIZE = 3 * 1024 * 1024;
-  const PROFILE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  const MAX_PROFILE_IMAGE_SIZE = 10 * 1024 * 1024;
   const ALLOWED_TYPES = new Set([
     'application/pdf', 'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -29,6 +28,7 @@
     month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     timer: null,
     secondsLeft: 25 * 60,
+    activeStudyMinutes: null,
     isRest: false,
     reminderTimer: null,
     sessionSubject: '',
@@ -36,6 +36,8 @@
     chatMessages: [],
     chatTimeout: null,
     chatRecognition: null,
+    voiceConversation: false,
+    voiceAwaitingReply: false,
     chatController: null,
     cycles: 0,
     toastTimer: null
@@ -151,6 +153,50 @@
     node.textContent = (user.firstName || 'E').slice(0, 1).toUpperCase();
   }
 
+  function initMascotGaze() {
+    const directions = ['up-left', 'up', 'up-right', 'left', 'center', 'right', 'down-left', 'down', 'down-right'];
+    const clockwise = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
+    const sectorSize = Math.PI * 2 / clockwise.length;
+    const hysteresis = 0.12;
+    const states = new WeakMap();
+    let pointer = null;
+    const mascots = () => $$('.assistant-drone-avatar, .assist-launcher');
+    const setDirection = (mascot, state, name) => {
+      if (state.direction === name) return;
+      const index = directions.indexOf(name);
+      mascot.style.backgroundPosition = `${index % 3 * 50}% ${Math.floor(index / 3) * 50}%`;
+      state.direction = name;
+    };
+    const aim = mascot => {
+      if (!pointer) return;
+      const bounds = mascot.getBoundingClientRect();
+      if (pointer.x >= bounds.left && pointer.x <= bounds.right && pointer.y >= bounds.top && pointer.y <= bounds.bottom) return;
+      const dx = pointer.x - (bounds.left + bounds.width / 2);
+      const dy = pointer.y - (bounds.top + bounds.height / 2);
+      const state = states.get(mascot) || { sector: -1, direction: 'center' };
+      if (Math.hypot(dx, dy) < 70) {
+        state.sector = -1;
+        setDirection(mascot, state, 'center');
+        states.set(mascot, state);
+        return;
+      }
+      const angle = Math.atan2(dy, dx);
+      const heldAngle = state.sector * sectorSize;
+      const difference = Math.atan2(Math.sin(angle - heldAngle), Math.cos(angle - heldAngle));
+      if (state.sector !== -1 && Math.abs(difference) < sectorSize / 2 + hysteresis) return;
+      state.sector = (Math.round(angle / sectorSize) + clockwise.length) % clockwise.length;
+      setDirection(mascot, state, clockwise[state.sector]);
+      states.set(mascot, state);
+    };
+    const updatePointer = event => {
+      pointer = { x: event.clientX, y: event.clientY };
+      mascots().forEach(aim);
+    };
+    window.addEventListener('pointermove', updatePointer, { passive: true });
+    window.addEventListener('pointerdown', updatePointer, { passive: true });
+    window.addEventListener('scroll', () => mascots().forEach(aim), { passive: true });
+  }
+
   function clearLoginSession() {
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
@@ -229,6 +275,9 @@
     $('#profile-name').textContent = `${app.user.firstName} ${app.user.lastName}`;
     updateAvatar($('#avatar'), app.user);
     updateAvatar($('#top-avatar'), app.user);
+    app.activeStudyMinutes = configuredStudyMinutes();
+    app.secondsLeft = app.activeStudyMinutes * 60;
+    app.isRest = false;
     $('#top-profile-name').textContent = (app.user.firstName || 'Estudiante').split(' ')[0];
     $('#current-section').textContent = STRINGS[app.user.settings?.language || 'es'].home;
     await refreshRecords();
@@ -448,9 +497,10 @@
   function studyView() {
     const sessions = active('study');
     const recent = sessions.slice(0, 8);
+    const studyDuration = configuredStudyMinutes();
     return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div><button class="button button-quiet" data-action="focus">◎ Enfocarme en una tarea</button></div>
       <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
-      <section class="panel"><div class="panel-heading"><div><h2>Tu historial</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Materia para la siguiente sesión<input id="study-subject" maxlength="60" placeholder="Ej. Matemáticas"></label>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
+      <section class="panel"><div class="panel-heading"><div><h2>Tu historial</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><button class="button button-soft" style="margin-top:10px" data-action="save-study-duration">Guardar duración</button><label class="settings-field">Materia para la siguiente sesión<input id="study-subject" maxlength="60" placeholder="Ej. Matemáticas"></label>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
       <div class="panel-heading" style="margin-top:20px"><div><h2>Modo concentración</h2><p>Deja solo una tarea en pantalla y trabaja sin distracciones.</p></div></div><button class="button button-soft" data-action="focus">Elegir tarea →</button></section></div>`;
   }
 
@@ -494,7 +544,7 @@
       ? `<img src="${esc(app.user.profileImage)}" alt="">`
       : esc(initial);
     return `<div class="page-heading"><div><span class="eyebrow">TU ESPACIO PERSONAL</span><h1>Mi perfil</h1><p>Tu información y preferencias de estudio.</p></div><button class="button button-primary" data-view="settings">Editar perfil</button></div>
-      <div class="profile-layout"><div class="profile-column"><section class="panel profile-hero"><div class="profile-avatar-area"><span class="avatar profile-avatar">${avatar}</span><button class="profile-image-picker" type="button" data-action="pick-profile-image">📷 Cambiar foto</button><input id="profile-image-input" class="hidden" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Seleccionar foto de perfil"></div><div><span class="tag">Estudiante TaskPro</span><h2>${esc(fullName)}</h2><p>${esc(app.user.email)}</p></div></section>
+      <div class="profile-layout"><div class="profile-column"><section class="panel profile-hero"><div class="profile-avatar-area"><span class="avatar profile-avatar">${avatar}</span><div class="profile-image-actions"><button class="profile-image-picker" type="button" data-action="pick-profile-image">Elegir de galería</button><button class="profile-image-picker" type="button" data-action="take-profile-photo">Tomar foto</button></div><input id="profile-image-input" class="hidden" type="file" accept="image/*" aria-label="Elegir foto de perfil de la galería"><input id="profile-camera-input" class="hidden" type="file" accept="image/*" capture="user" aria-label="Tomar foto de perfil"></div><div><span class="tag">Estudiante TaskPro</span><h2>${esc(fullName)}</h2><p>${esc(app.user.email)}</p></div></section>
       <section class="panel profile-details"><h2>Datos de cuenta</h2><div class="session-row"><span>Tipo de documento</span><strong>${esc(app.user.documentType)}</strong></div><div class="session-row"><span>Número de documento</span><strong>${esc(app.user.document)}</strong></div><div class="session-row"><span>Celular</span><strong>${esc(app.user.phone || 'Sin registrar')}</strong></div><div class="session-row"><span>Edad</span><strong>${app.user.ageGroup === 'minor' ? 'Menor de 18' : 'Mayor de 18'}</strong></div><div class="session-row"><span>Tareas completadas</span><strong>${completedTasks().length}</strong></div></section></div>
       <div class="profile-column"><section class="panel"><h2>Configuración</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
       <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:12px 0;color:var(--muted);font-size:11px;line-height:1.6">¿Necesitas ayuda? Escríbenos y te orientaremos.</p><a class="text-button" href="mailto:cardozo.15guzman.07@gmail.com">cardozo.15guzman.07@gmail.com</a></section></div></div>`;
@@ -548,6 +598,7 @@
     content.innerHTML = (views[app.view] || homeView)();
     $('#task-count').textContent = String(tasks().filter(item => item.status !== 'completed').length);
     setStatus(navigator.onLine ? '● Guardado en este dispositivo' : '● Sin conexión · guardado local');
+    updateTimerDisplay();
   }
 
   function showModal(templateId, fill) {
@@ -734,6 +785,21 @@
     toast('Preferencia guardada.');
   }
 
+  async function saveStudyDuration() {
+    const minutes = Number($('#study-duration').value);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return toast('Elige una duración entre 1 y 1440 minutos.');
+    app.user.settings = { ...(app.user.settings || {}), studyMinutes: minutes };
+    await storeRequest('users', 'put', app.user);
+    if (!app.timer && !app.isRest) {
+      app.activeStudyMinutes = minutes;
+      app.secondsLeft = minutes * 60;
+    }
+    updateTimerDisplay();
+    toast(app.timer || app.isRest
+      ? 'Duración guardada para el próximo bloque de estudio.'
+      : 'Duración guardada y aplicada al temporizador.');
+  }
+
   async function profileSave() {
     const firstName = $('#profile-first').value.trim();
     const lastName = $('#profile-last').value.trim();
@@ -749,8 +815,8 @@
   }
 
   async function saveProfileImage(file) {
-    if (!PROFILE_IMAGE_TYPES.has(file.type)) return toast('Usa una imagen PNG, JPG o WebP.');
-    if (file.size > MAX_PROFILE_IMAGE_SIZE) return toast('La foto no puede superar 3 MB.');
+    if (!file.type.startsWith('image/') || file.type.toLowerCase() === 'image/svg+xml') return toast('Selecciona una imagen compatible desde la galería o la cámara.');
+    if (file.size > MAX_PROFILE_IMAGE_SIZE) return toast('La foto no puede superar 10 MB.');
     const dataUrl = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('No se pudo leer la imagen.'));
@@ -760,7 +826,7 @@
     const source = await new Promise((resolve, reject) => {
       const image = new Image();
       image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('El archivo no contiene una imagen válida.'));
+      image.onerror = () => reject(new Error('Este formato de imagen no es compatible con el navegador.'));
       image.src = dataUrl;
     });
     if (!source.naturalWidth || !source.naturalHeight) return toast('El archivo no contiene una imagen válida.');
@@ -886,6 +952,15 @@
     await saveRecord({ id: newId(), type: 'study', userId: app.user.document, subject: app.sessionSubject, minutes, createdAt: nowIso(), deleted: false });
   }
 
+  function configuredStudyMinutes() {
+    const minutes = Number(app.user?.settings?.studyMinutes);
+    return Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440 ? minutes : 25;
+  }
+
+  function breakMinutes() {
+    return app.cycles % 4 === 0 ? 15 : 5;
+  }
+
   function formatTimer(seconds) {
     const safe = Math.max(0, seconds);
     return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
@@ -895,12 +970,14 @@
     const display = $('#timer-display');
     if (display) display.textContent = formatTimer(app.secondsLeft);
     const mode = $('#timer-mode');
-    if (mode) mode.textContent = app.isRest ? (app.cycles % 4 === 0 ? 'Descanso largo · 15 minutos' : 'Descanso · 5 minutos') : `Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4`;
+    if (mode) mode.textContent = app.isRest
+      ? `${app.cycles % 4 === 0 ? 'Descanso largo' : 'Descanso'} · ${breakMinutes()} minutos`
+      : `Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4 · ${app.activeStudyMinutes || configuredStudyMinutes()} min`;
     const toggle = $('#timer-toggle');
     if (toggle) toggle.textContent = app.timer ? 'Pausar' : 'Iniciar';
     const ring = $('.timer-ring');
     if (ring) {
-      const duration = app.isRest ? (app.cycles % 4 === 0 ? 15 : 5) * 60 : 25 * 60;
+      const duration = app.isRest ? breakMinutes() * 60 : (app.activeStudyMinutes || configuredStudyMinutes()) * 60;
       const progress = 1 - app.secondsLeft / duration;
       ring.style.setProperty('--timer-progress', `${Math.max(0, Math.min(1, progress)) * 360}deg`);
     }
@@ -913,6 +990,7 @@
       updateTimerDisplay();
       return;
     }
+    if (!app.isRest && !app.activeStudyMinutes) app.activeStudyMinutes = configuredStudyMinutes();
     app.sessionSubject = $('#study-subject')?.value.trim() || app.sessionSubject;
     app.timer = setInterval(async () => {
       app.secondsLeft -= 1;
@@ -922,12 +1000,14 @@
         app.timer = null;
         if (!app.isRest) {
           app.cycles += 1;
-          await saveStudySession(25);
+          await saveStudySession(app.activeStudyMinutes || configuredStudyMinutes());
           app.isRest = true;
-          app.secondsLeft = app.cycles % 4 === 0 ? 15 * 60 : 5 * 60;
+          app.activeStudyMinutes = null;
+          app.secondsLeft = breakMinutes() * 60;
         } else {
           app.isRest = false;
-          app.secondsLeft = 25 * 60;
+          app.activeStudyMinutes = configuredStudyMinutes();
+          app.secondsLeft = app.activeStudyMinutes * 60;
         }
         if (app.view === 'study') render();
         updateTimerDisplay();
@@ -990,7 +1070,7 @@
     </header>
     <div class="chat-body">
       <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
-      <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Mensaje para Taskbot</label><textarea id="chat-input" name="message" rows="1" maxlength="1200" placeholder="Escribe tu pregunta…" autocomplete="off"></textarea><button id="chat-voice" class="chat-voice" type="button" aria-label="Dictar pregunta" aria-pressed="false" title="Dictar pregunta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 16v4m-4 0h8" /></svg></button><button id="chat-send" type="submit" aria-label="Enviar pregunta" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Zm8 1 8-9" /></svg></button></form>
+      <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Mensaje para Taskbot</label><textarea id="chat-input" name="message" rows="1" maxlength="1200" placeholder="Escribe tu pregunta…" autocomplete="off"></textarea><button id="chat-voice" class="chat-voice" type="button" aria-label="Iniciar conversación por voz" aria-pressed="false" title="Iniciar conversación por voz"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 16v4m-4 0h8" /></svg></button><button id="chat-send" type="submit" aria-label="Enviar pregunta" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Zm8 1 8-9" /></svg></button></form>
       <label class="chat-ai-consent"><input id="chat-ai-consent" type="checkbox"><span>Enviar esta pregunta y el contexto reciente a Pollinations AI (externo)</span></label>
       <p class="chat-status" id="chat-status" aria-live="polite"></p>
       <small class="chat-disclaimer">IA gratis con límites por IP; no incluyas datos privados y verifica datos importantes. <a href="https://pollinations.ai/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>. El dictado puede usar servicios externos del navegador.</small>
@@ -1033,6 +1113,8 @@
       window.clearTimeout(app.chatTimeout);
       app.chatTimeout = null;
     }
+    app.voiceConversation = false;
+    app.voiceAwaitingReply = false;
     app.chatRecognition?.abort();
     app.chatRecognition = null;
     app.chatController?.abort();
@@ -1105,33 +1187,55 @@
     messages.scrollTop = messages.scrollHeight;
   }
 
-  function toggleChatVoice(panel) {
-    if (app.chatRecognition) {
-      app.chatRecognition.stop();
-      return;
-    }
+  function setVoiceButton(panel, active) {
+    const button = panel.querySelector('#chat-voice');
+    button.classList.toggle('voice-active', active);
+    button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-label', active ? 'Detener conversación por voz' : 'Iniciar conversación por voz');
+    button.title = active ? 'Detener conversación por voz' : 'Iniciar conversación por voz';
+  }
+
+  function stopVoiceConversation(panel, message) {
+    app.voiceConversation = false;
+    app.voiceAwaitingReply = false;
+    const recognition = app.chatRecognition;
+    app.chatRecognition = null;
+    recognition?.abort();
+    window.speechSynthesis?.cancel();
+    if (!panel.isConnected) return;
+    panel.querySelector('#chat-voice').classList.remove('listening');
+    setVoiceButton(panel, false);
+    panel.querySelector('#chat-status').textContent = message;
+  }
+
+  function startChatRecognition(panel) {
+    if (!app.voiceConversation || !panel.isConnected) return;
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const status = panel.querySelector('#chat-status');
     if (!Recognition) {
-      status.textContent = 'El dictado no está disponible en este navegador. Escribe tu pregunta.';
+      stopVoiceConversation(panel, 'El micrófono no está disponible en este navegador. Escribe tu pregunta.');
       return;
     }
     const recognition = new Recognition();
     const input = panel.querySelector('#chat-input');
     const voiceButton = panel.querySelector('#chat-voice');
     recognition.lang = app.user?.settings?.language === 'en' ? 'en-US' : 'es-CO';
-    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.interimResults = true;
     recognition.maxAlternatives = 1;
     app.chatRecognition = recognition;
-    voiceButton.classList.add('listening');
-    voiceButton.setAttribute('aria-pressed', 'true');
-    status.textContent = 'Escuchando…';
+    status.textContent = 'Solicitando acceso al micrófono…';
+    recognition.onstart = () => {
+      voiceButton.classList.add('listening');
+      status.textContent = 'Escuchando…';
+    };
     recognition.onresult = event => {
-      const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-      if (!transcript) {
-        status.textContent = 'No se detectó una pregunta. Inténtalo de nuevo o escríbela.';
-        return;
-      }
+      const results = Array.from(event.results).slice(event.resultIndex || 0);
+      const interim = results.filter(result => !result.isFinal).map(result => result[0]?.transcript || '').join(' ').trim();
+      if (interim) status.textContent = 'Te escucho…';
+      const transcript = results.filter(result => result.isFinal).map(result => result[0]?.transcript || '').join(' ').trim();
+      if (!transcript) return;
+      app.voiceAwaitingReply = true;
       input.value = transcript;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       panel.querySelector('#chat-form').requestSubmit();
@@ -1144,34 +1248,73 @@
         network: 'El dictado requiere conexión en este navegador.',
         aborted: 'Se canceló el dictado.'
       };
-      status.textContent = errors[event.error] || 'No se pudo reconocer la voz. Puedes escribir tu pregunta.';
+      const message = errors[event.error] || 'No se pudo reconocer la voz. Puedes escribir tu pregunta.';
+      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(event.error)) {
+        stopVoiceConversation(panel, message);
+      } else if (event.error !== 'aborted') {
+        status.textContent = message;
+      }
     };
     recognition.onend = () => {
       if (app.chatRecognition === recognition) app.chatRecognition = null;
       voiceButton.classList.remove('listening');
-      voiceButton.setAttribute('aria-pressed', 'false');
-      if (status.textContent === 'Escuchando…') status.textContent = '';
+      if (app.voiceConversation && !app.voiceAwaitingReply && panel.isConnected) {
+        window.setTimeout(() => startChatRecognition(panel), 400);
+      }
     };
     try {
       recognition.start();
     } catch (error) {
-      app.chatRecognition = null;
-      voiceButton.classList.remove('listening');
-      voiceButton.setAttribute('aria-pressed', 'false');
-      status.textContent = `No se pudo iniciar el dictado: ${error.message}`;
+      stopVoiceConversation(panel, `No se pudo iniciar el micrófono: ${error.message}`);
     }
   }
 
-  function speakChatMessage(text, panel) {
+  function toggleChatVoice(panel) {
+    if (app.voiceConversation) {
+      stopVoiceConversation(panel, 'Conversación por voz pausada.');
+      return;
+    }
+    app.voiceConversation = true;
+    app.voiceAwaitingReply = false;
+    setVoiceButton(panel, true);
+    startChatRecognition(panel);
+  }
+
+  function selectTaskbotVoice(language) {
+    const voices = window.speechSynthesis?.getVoices() || [];
+    const prefix = language === 'en' ? /^en[-_]/i : /^es[-_]/i;
+    const locale = language === 'en' ? /^en[-_]US$/i : /^es[-_]CO$/i;
+    const preferred = voices.filter(voice => prefix.test(voice.lang));
+    const femaleVoice = /female|femenina|mujer|sabina|helena|laura|elena|m[oó]nica|paulina|luc[ií]a|isabella|zira|samantha|[#_]f\d/i;
+    return preferred.find(voice => locale.test(voice.lang) && femaleVoice.test(voice.name))
+      || preferred.find(voice => femaleVoice.test(voice.name))
+      || preferred.find(voice => locale.test(voice.lang))
+      || preferred[0]
+      || null;
+  }
+
+  function speakChatMessage(text, panel, onComplete) {
     if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
       panel.querySelector('#chat-status').textContent = 'La lectura en voz alta no está disponible en este navegador.';
+      onComplete?.();
       return;
     }
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = app.user?.settings?.language === 'en' ? 'en-US' : 'es-CO';
+    const language = app.user?.settings?.language === 'en' ? 'en' : 'es';
+    utterance.lang = language === 'en' ? 'en-US' : 'es-CO';
+    utterance.voice = selectTaskbotVoice(language);
+    utterance.rate = 0.94;
+    utterance.pitch = 1.04;
+    utterance.volume = 1;
     utterance.onstart = () => { panel.querySelector('#chat-status').textContent = 'Taskbot está leyendo la respuesta…'; };
-    utterance.onend = () => { panel.querySelector('#chat-status').textContent = ''; };
-    utterance.onerror = () => { panel.querySelector('#chat-status').textContent = 'No se pudo reproducir la respuesta en voz alta.'; };
+    utterance.onend = () => {
+      if (panel.isConnected) panel.querySelector('#chat-status').textContent = '';
+      onComplete?.();
+    };
+    utterance.onerror = () => {
+      if (panel.isConnected) panel.querySelector('#chat-status').textContent = 'No se pudo reproducir la respuesta en voz alta.';
+      onComplete?.();
+    };
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utterance);
   }
@@ -1199,8 +1342,10 @@
     const useOnlineAI = shouldUseOnlineAI(message, mode);
     if (useOnlineAI && !panel.querySelector('#chat-ai-consent').checked) {
       panel.querySelector('#chat-status').textContent = 'Para preguntas generales, activa el permiso de IA online. No compartas datos privados.';
+      if (app.voiceAwaitingReply) stopVoiceConversation(panel, 'Activa el permiso para IA online o cambia al modo TaskPro antes de preguntar.');
       return;
     }
+    const voiceReply = app.voiceConversation && app.voiceAwaitingReply;
     input.value = '';
     input.style.height = '';
     addChatBubble(message, true, panel);
@@ -1211,24 +1356,33 @@
     app.chatTimeout = window.setTimeout(async () => {
       app.chatTimeout = null;
       if (!panel.isConnected) return;
+      let spokenText = '';
       try {
         const answer = useOnlineAI ? await requestTaskbotOnline() : answerChat(message, mode);
+        spokenText = answer;
         if (panel.isConnected) addChatBubble(answer, false, panel);
       } catch (error) {
         if (!panel.isConnected) return;
         console.error('Taskbot request failed.', error);
-        const userMessage = error instanceof TaskbotServiceError
+        spokenText = error instanceof TaskbotServiceError
           ? error.message
           : error.name === 'AbortError'
             ? 'La consulta tardó demasiado. Inténtalo de nuevo.'
             : 'No pude conectar con la IA online. Revisa internet; las herramientas locales siguen disponibles.';
-        addChatBubble(userMessage, false, panel);
+        addChatBubble(spokenText, false, panel);
       } finally {
         if (panel.isConnected) {
-          status.textContent = '';
           input.disabled = false;
           refreshChatSend(panel);
-          input.focus();
+          if (voiceReply && spokenText) {
+            speakChatMessage(spokenText, panel, () => {
+              app.voiceAwaitingReply = false;
+              if (app.voiceConversation && panel.isConnected) startChatRecognition(panel);
+            });
+          } else {
+            status.textContent = '';
+            input.focus();
+          }
         }
       }
     }, 250);
@@ -1363,13 +1517,13 @@
       if (/tarea|actividad|entrega|recordatorio/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa el título, materia y fecha de entrega; también puedes definir importancia, avance, tiempo estimado y recordatorios de 24 y 1 hora.';
       if (/nota|apunte/.test(lower)) return 'Abre “Notas” y elige “Nueva nota”. Se guarda automáticamente en este navegador mientras escribes. También puedes marcarla como importante.';
       if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” ves las entregas por mes; en “Inicio” aparece el resumen semanal. Usa las flechas del calendario para cambiar de mes.';
-      if (/(foto|imagen|avatar).*(perfil)|(perfil).*(foto|imagen|avatar)/.test(lower)) return 'Abre “Perfil” y pulsa “Cambiar foto”. Elige una imagen PNG, JPG o WebP de hasta 3 MB; se optimiza y se guarda en este dispositivo.';
+      if (/(foto|imagen|avatar).*(perfil)|(perfil).*(foto|imagen|avatar)/.test(lower)) return 'Abre “Perfil” y elige una foto de la galería o pulsa “Tomar foto” para usar la cámara. Se aceptan imágenes compatibles de hasta 10 MB y se guardan optimizadas en este dispositivo.';
       if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes guardar documentos e imágenes permitidos de hasta 8 MB. Al crear una tarea, también puedes adjuntar archivos. Se guardan en este dispositivo.';
-      if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para iniciar 25 minutos de concentración y 5 de descanso. Cada cuatro ciclos hay una pausa larga y se registra el tiempo por materia.';
+      if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para elegir entre 1 y 1440 minutos por bloque. El temporizador registra la duración completada por materia, alterna con descansos de 5 minutos y ofrece uno largo cada cuatro ciclos.';
       if (/perfil|configur|idioma|tema|oscuro|letra|seguridad/.test(lower)) return 'En “Perfil” puedes cambiar tu foto y preferencias. En “Configuración” puedes cambiar idioma, tema y tamaño de letra, activar avisos o descargar una copia de seguridad.';
       if (/sin conex|offline|internet|sincron/.test(lower)) return 'La app y sus datos locales pueden usarse sin conexión después de cargarla. Esta versión no sincroniza entre dispositivos ni envía datos a un servidor.';
       if (/correo|soporte|ayuda/.test(lower)) return 'Para soporte, abre “Configuración” y pulsa “Enviar correo”. Se abrirá un mensaje dirigido al correo de ayuda configurado.';
-      if (/bot|gratis|ia|inteligencia artificial/.test(lower)) return 'Este asistente funciona gratis en el dispositivo y no usa una API de pago. Responde sobre TaskPro y ofrece herramientas sencillas de estudio; no es una IA general.';
+      if (/bot|gratis|ia|inteligencia artificial/.test(lower)) return 'Taskbot incluye herramientas locales gratuitas y, si activas el consentimiento, puede enviar preguntas generales a un servicio de IA online gratuito. El dictado y la lectura en voz alta dependen del navegador.';
       return 'No estoy seguro de cómo resolver esa pregunta sobre TaskPro todavía. Prueba preguntar por tareas, calendario, notas, archivos, Pomodoro, reportes o funcionamiento sin conexión.';
     }
     const expression = extractArithmeticExpression(text);
@@ -1459,6 +1613,7 @@
     if (action === 'check-task' && event.type === 'click') return;
     const recordId = button.dataset.id || button.closest('[data-id]')?.dataset.id;
     if (action === 'pick-profile-image') return $('#profile-image-input').click();
+    if (action === 'take-profile-photo') return $('#profile-camera-input').click();
     if (action === 'new-task') return newTask();
     if (action === 'new-note') return newNote();
     if (action === 'edit-task') return editTask(recordId);
@@ -1475,7 +1630,7 @@
     if (action === 'chat-toggle') return showChat();
     if (action === 'chat-close') return closeChat();
     if (action === 'timer-toggle') return startTimer();
-    if (action === 'timer-reset') { clearInterval(app.timer); app.timer = null; app.isRest = false; app.secondsLeft = 25 * 60; updateTimerDisplay(); return; }
+    if (action === 'timer-reset') { clearInterval(app.timer); app.timer = null; app.isRest = false; app.activeStudyMinutes = configuredStudyMinutes(); app.secondsLeft = app.activeStudyMinutes * 60; updateTimerDisplay(); return; }
     if (action === 'focus') return focusMode();
     if (action === 'calculate-grade') {
       const current = Number($('#calc-current').value);
@@ -1495,11 +1650,13 @@
     if (action === 'purge-record') return restoreRecord(button.dataset.id, true);
     if (action === 'save-settings') return saveSettings();
     if (action === 'save-profile') return profileSave();
+    if (action === 'save-study-duration') return saveStudyDuration();
     if (action === 'enable-notifications') return enableNotifications();
     if (action === 'help-email') { location.href = 'mailto:cardozo.15guzman.07@gmail.com?subject=Ayuda%20con%20TaskPro'; return; }
   }
 
   async function init() {
+    initMascotGaze();
     try {
       app.db = await openDatabase();
     } catch (error) {
@@ -1534,7 +1691,7 @@
     $('#content').addEventListener('change', event => {
       if (event.target.id === 'library-upload' && event.target.files.length) uploadLibraryFiles(event.target.files);
       if (event.target.id === 'backup-input' && event.target.files[0]) importBackup(event.target.files[0]);
-      if (event.target.id === 'profile-image-input' && event.target.files[0]) {
+      if (['profile-image-input', 'profile-camera-input'].includes(event.target.id) && event.target.files[0]) {
         const input = event.target;
         saveProfileImage(input.files[0]).catch(error => toast(`No se guardó la foto: ${error.message}`)).finally(() => { input.value = ''; });
       }

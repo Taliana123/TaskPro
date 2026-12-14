@@ -1,4 +1,4 @@
-const CACHE = 'taskpro-shell-v26';
+const CACHE = 'taskpro-shell-v27';
 const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon.svg', './sena-logo.png', './drone-directions.webp'];
 
 self.addEventListener('install', event => {
