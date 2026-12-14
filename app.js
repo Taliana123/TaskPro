@@ -30,6 +30,7 @@
     reminderTimer: null,
     sessionSubject: '',
     mode: 'academic',
+    chatMessages: [],
     cycles: 0,
     toastTimer: null
   };
@@ -859,67 +860,251 @@
   function showChat() {
     const existing = $('.chat-panel');
     if (existing) { existing.remove(); return; }
+    if (!app.chatMessages.length) {
+      app.chatMessages.push({
+        text: '¡Hola! Soy el asistente de TaskPro. Respondo gratis desde este dispositivo, incluso sin conexión. Puedo ayudarte a estudiar o a usar la aplicación.',
+        user: false,
+        createdAt: Date.now()
+      });
+    }
     const panel = document.createElement('section');
     panel.className = 'chat-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'false');
     panel.setAttribute('aria-label', 'Asistente TaskPro');
-    panel.innerHTML = `<div class="chat-head"><div><strong>Asistente de estudio</strong><small>Ayuda local · sin conexión</small></div><div><select id="chat-mode" aria-label="Modo de ayuda" style="border:0;background:transparent;color:inherit;font-size:10px"><option value="academic">Académico</option><option value="taskpro">Cómo usar TaskPro</option></select><button class="icon-quiet" data-action="chat-close" aria-label="Cerrar chat">×</button></div></div><div class="chat-messages" id="chat-messages"><div class="chat-bubble">¡Hola! Puedo ayudarte a organizar tareas, crear preguntas de repaso o resumir el texto que pegues aquí. Soy una ayuda local sencilla, no una IA general. ¿Qué necesitas?</div></div><form class="chat-form" id="chat-form"><input name="message" maxlength="1500" placeholder="Escribe o pega texto..." autocomplete="off" required><button type="submit" aria-label="Enviar mensaje">→</button></form>`;
+    panel.innerHTML = `<div class="chat-head">
+      <div class="chat-identity"><span class="chat-bot-avatar" aria-hidden="true">🤖</span><div><strong>Chat de Ayuda</strong><small><i class="chat-online-dot"></i>Gratis · funciona sin conexión</small></div></div>
+      <div class="chat-head-actions"><label class="sr-only" for="chat-mode">Modo del asistente</label><select id="chat-mode" aria-label="Modo de ayuda"><option value="academic">Asistente académico</option><option value="taskpro">Cómo usar TaskPro</option></select><button class="icon-quiet" data-action="chat-close" aria-label="Cerrar chat">×</button></div>
+    </div>
+    <div class="chat-suggestions" aria-label="Preguntas sugeridas">
+      <button type="button" data-chat-mode="taskpro" data-chat-prompt="¿Cómo agrego una tarea?">Agregar una tarea</button>
+      <button type="button" data-chat-prompt="Ayúdame a organizar mis tareas">Plan de estudio</button>
+      <button type="button" data-chat-prompt="Resumir: ">Resumir un texto</button>
+    </div>
+    <div class="chat-messages" id="chat-messages" aria-live="polite" aria-relevant="additions"></div>
+    <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Escribe tu mensaje</label><textarea id="chat-input" name="message" rows="1" maxlength="5000" placeholder="Escribe o pega tu texto..." autocomplete="off" required></textarea><button id="chat-send" type="submit" aria-label="Enviar mensaje">➤</button></form>
+    <small class="chat-disclaimer">Asistente local gratuito. No envía tus mensajes a una API.</small>`;
     document.body.append(panel);
     panel.querySelector('#chat-mode').value = app.mode;
     panel.querySelector('#chat-mode').addEventListener('change', event => { app.mode = event.target.value; });
     panel.querySelector('[data-action="chat-close"]').addEventListener('click', () => panel.remove());
+    panel.querySelectorAll('[data-chat-prompt]').forEach(button => {
+      button.addEventListener('click', () => {
+        if (button.dataset.chatMode) {
+          app.mode = button.dataset.chatMode;
+          panel.querySelector('#chat-mode').value = app.mode;
+        }
+        sendChatMessage(panel, button.dataset.chatPrompt);
+      });
+    });
     panel.querySelector('#chat-form').addEventListener('submit', event => {
       event.preventDefault();
-      const input = event.currentTarget.elements.message;
-      const message = input.value.trim();
-      if (!message) return;
-      addChatBubble(message, true);
-      input.value = '';
-      setTimeout(() => addChatBubble(answerChat(message, app.mode), false), 180);
+      sendChatMessage(panel, event.currentTarget.elements.message.value);
     });
-    panel.querySelector('input').focus();
+    panel.querySelector('#chat-input').addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        panel.querySelector('#chat-form').requestSubmit();
+      }
+    });
+    app.chatMessages.forEach(message => appendChatBubble(panel, message));
+    panel.querySelector('#chat-input').focus();
   }
 
-  function addChatBubble(text, user) {
-    const messages = $('#chat-messages');
+  function appendChatBubble(panel, message) {
+    const messages = panel.querySelector('#chat-messages');
+    const row = document.createElement('div');
+    row.className = `chat-message${message.user ? ' user' : ''}`;
+    const avatar = document.createElement('span');
+    avatar.className = `chat-avatar${message.user ? ' user' : ''}`;
+    avatar.textContent = message.user ? (app.user?.firstName || 'T').slice(0, 1).toUpperCase() : '🤖';
+    avatar.setAttribute('aria-hidden', 'true');
+    const content = document.createElement('div');
+    content.className = 'chat-message-content';
     const bubble = document.createElement('div');
-    bubble.className = `chat-bubble${user ? ' user' : ''}`;
-    bubble.textContent = text;
-    messages.append(bubble);
+    bubble.className = 'chat-bubble';
+    bubble.textContent = message.text;
+    const time = document.createElement('small');
+    time.className = 'chat-time';
+    time.textContent = new Date(message.createdAt).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+    content.append(bubble, time);
+    row.append(avatar, content);
+    messages.append(row);
     messages.scrollTop = messages.scrollHeight;
+  }
+
+  function addChatBubble(text, user, panel = $('.chat-panel')) {
+    const message = { text, user, createdAt: Date.now() };
+    app.chatMessages.push(message);
+    if (panel) appendChatBubble(panel, message);
+  }
+
+  function sendChatMessage(panel, rawMessage) {
+    const input = panel.querySelector('#chat-input');
+    const sendButton = panel.querySelector('#chat-send');
+    const message = String(rawMessage || '').trim();
+    if (!message || sendButton.disabled) return;
+    input.value = '';
+    addChatBubble(message, true, panel);
+    panel.querySelector('.chat-suggestions').hidden = true;
+    input.disabled = true;
+    sendButton.disabled = true;
+    const mode = app.mode;
+    const typing = document.createElement('div');
+    typing.className = 'chat-thinking';
+    typing.textContent = 'El asistente está preparando una respuesta…';
+    panel.querySelector('#chat-messages').append(typing);
+    panel.querySelector('#chat-messages').scrollTop = panel.querySelector('#chat-messages').scrollHeight;
+    window.setTimeout(() => {
+      typing.remove();
+      addChatBubble(answerChat(message, mode));
+      input.disabled = false;
+      sendButton.disabled = false;
+      input.focus();
+    }, 250);
+  }
+
+  function normalizeChatText(value) {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+  }
+
+  function extractStudyText(text) {
+    const colon = text.indexOf(':');
+    if (colon >= 0) return text.slice(colon + 1).trim();
+    return text.replace(/^\s*(?:por favor\s+)?(?:resumir|resume|resumen|preguntas?|quiz|repaso|tarjetas|flashcards)\b\s*(?:de|sobre)?\s*/i, '').trim();
+  }
+
+  function extractArithmeticExpression(text) {
+    const command = text.match(/(?:resuelve|calcula|cu[aá]nto\s+es|resultado\s+de|operaci[oó]n|explica\s+paso\s+a\s+paso)\s*[:=]?\s*([0-9\s()+\-*/×÷−.,]+)/i);
+    if (command) return command[1].trim().replace(/[?=]+$/, '');
+    const expression = text.trim().replace(/[?=]+$/, '');
+    return /^[0-9\s()+\-*/×÷−.,]+$/.test(expression) ? expression : null;
+  }
+
+  function solveArithmetic(expression) {
+    if (expression.length > 100) return { error: 'La operación es demasiado larga. Divide el ejercicio en partes.' };
+    const normalized = expression.replace(/,/g, '.').replace(/[×]/g, '*').replace(/[÷]/g, '/').replace(/[−]/g, '-').replace(/\s+/g, '');
+    const tokens = normalized.match(/(?:\d+(?:\.\d*)?|\.\d+|[()+\-*/])/g);
+    if (!tokens || tokens.join('') !== normalized) return { error: 'Usa solo números, paréntesis y los signos +, −, × o ÷.' };
+    let position = 0;
+    const steps = [];
+    function parseExpression() {
+      let value = parseTerm();
+      while (tokens[position] === '+' || tokens[position] === '-') {
+        const operator = tokens[position++];
+        const left = value;
+        const right = parseTerm();
+        value = operator === '+' ? left + right : left - right;
+        steps.push(`${left} ${operator} ${right} = ${value}`);
+      }
+      return value;
+    }
+    function parseTerm() {
+      let value = parseFactor();
+      while (tokens[position] === '*' || tokens[position] === '/') {
+        const operator = tokens[position++];
+        const left = value;
+        const right = parseFactor();
+        if (operator === '/' && right === 0) throw new Error('No se puede dividir por cero.');
+        value = operator === '*' ? left * right : left / right;
+        steps.push(`${left} ${operator === '*' ? '×' : '÷'} ${right} = ${value}`);
+      }
+      return value;
+    }
+    function parseFactor() {
+      const token = tokens[position++];
+      if (token === '+' || token === '-') return token === '-' ? -parseFactor() : parseFactor();
+      if (token === '(') {
+        const value = parseExpression();
+        if (tokens[position++] !== ')') throw new Error('Falta cerrar un paréntesis.');
+        return value;
+      }
+      if (!token || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(token)) throw new Error('Revisa el orden de los números y signos.');
+      return Number(token);
+    }
+    try {
+      const value = parseExpression();
+      if (position !== tokens.length || !Number.isFinite(value)) return { error: 'No pude interpretar esa operación.' };
+      return { value, steps };
+    } catch (error) {
+      return { error: error.message };
+    }
   }
 
   function answerChat(input, mode) {
     const text = input.trim();
-    const lower = text.toLocaleLowerCase();
+    const lower = normalizeChatText(text);
+    if (/^(?:hola|buenas(?: tardes| noches)?|buenos dias|gracias|ayuda)[!.,\s]*$/.test(lower)) {
+      return mode === 'taskpro'
+        ? '¡Hola! Soy el asistente de TaskPro. Pregúntame cómo usar tareas, notas, calendario, biblioteca, reportes o Pomodoro.'
+        : '¡Hola! Puedo trabajar con operaciones aritméticas básicas, resumir o convertir en preguntas el texto que compartas, y ayudarte a priorizar tus tareas.';
+    }
     if (mode === 'taskpro') {
-      if (/tarea|actividad/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa materia, entrega, importancia y tiempo estimado. Puedes adjuntar archivos y marcar avances de 0 a 100%.';
-      if (/nota/.test(lower)) return 'Abre “Notas” y selecciona “Nueva nota”. La nota se guarda automáticamente en este dispositivo mientras escribes.';
-      if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” encontrarás las entregas pendientes por mes. La pantalla de inicio muestra un resumen semanal.';
-      if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” sube PDF, documentos, presentaciones, hojas de cálculo, texto o imágenes de hasta 8 MB. Los archivos permanecen en este dispositivo.';
-      if (/pomodoro|tiempo|estudio/.test(lower)) return 'En “Tiempo de estudio” inicia un bloque Pomodoro de 25 minutos, seguido por 5 de descanso. Cada cuarto ciclo ofrece 15 minutos de pausa.';
-      if (/promed|nota|reporte|excel|word|pdf/.test(lower)) return 'En “Notas y reportes” registra notas al finalizar tareas, revisa el promedio del periodo de 4 meses y exporta CSV/Word o imprime para guardar como PDF.';
-      if (/sin conex|offline|internet|sincron/.test(lower)) return 'TaskPro guarda datos localmente y sus funciones principales trabajan sin conexión una vez cargada. Esta versión no sincroniza entre dispositivos ni tiene servidor.';
+      if (/promed|calific|reporte|excel|word|pdf/.test(lower)) return 'En “Notas y reportes” revisa el promedio del periodo de cuatro meses, calcula una nota objetivo y exporta CSV/Word o imprime para guardar como PDF.';
+      if (/tarea|actividad|entrega|recordatorio/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa el título, materia y fecha de entrega; también puedes definir importancia, avance, tiempo estimado y recordatorios de 24 y 1 hora.';
+      if (/nota|apunte/.test(lower)) return 'Abre “Notas” y elige “Nueva nota”. Se guarda automáticamente en este navegador mientras escribes. También puedes marcarla como importante.';
+      if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” ves las entregas por mes; en “Inicio” aparece el resumen semanal. Usa las flechas del calendario para cambiar de mes.';
+      if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes guardar documentos e imágenes permitidos de hasta 8 MB. Al crear una tarea, también puedes adjuntar archivos. Se guardan en este dispositivo.';
+      if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para iniciar 25 minutos de concentración y 5 de descanso. Cada cuatro ciclos hay una pausa larga y se registra el tiempo por materia.';
+      if (/perfil|configur|idioma|tema|oscuro|letra|seguridad/.test(lower)) return 'En “Perfil” personaliza tus datos. En “Configuración” puedes cambiar idioma, tema y tamaño de letra, activar avisos o descargar una copia de seguridad.';
+      if (/sin conex|offline|internet|sincron/.test(lower)) return 'La app y sus datos locales pueden usarse sin conexión después de cargarla. Esta versión no sincroniza entre dispositivos ni envía datos a un servidor.';
+      if (/correo|soporte|ayuda/.test(lower)) return 'Para soporte, abre “Configuración” y pulsa “Enviar correo”. Se abrirá un mensaje dirigido al correo de ayuda configurado.';
+      if (/bot|gratis|ia|inteligencia artificial/.test(lower)) return 'Este asistente funciona gratis en el dispositivo y no usa una API de pago. Responde sobre TaskPro y ofrece herramientas sencillas de estudio; no es una IA general.';
       return 'No estoy seguro de cómo resolver esa pregunta sobre TaskPro todavía. Prueba preguntar por tareas, calendario, notas, archivos, Pomodoro, reportes o funcionamiento sin conexión.';
     }
-    if (/resum|resume|resumen/.test(lower)) {
-      const content = text.replace(/.*?(?:resumen|resume|resumir)\s*[:\-]?\s*/i, '').trim();
-      if (content.length < 45) return 'Pega el texto que quieres resumir (al menos unas cuantas oraciones). Este resumen se genera localmente y puede omitir matices; revisa la fuente original.';
-      const sentences = content.split(/(?<=[.!?])\s+/).filter(Boolean);
-      return `Resumen local orientativo: ${sentences.slice(0, Math.max(1, Math.ceil(sentences.length / 3))).join(' ')}${sentences.length > 3 ? `\n\nTexto recibido: ${sentences.length} oraciones. Comprueba los detalles en el original.` : ''}`;
+    const expression = extractArithmeticExpression(text);
+    if (expression) {
+      const solution = solveArithmetic(expression);
+      if (solution.error) return `No pude resolver esa operación: ${solution.error}`;
+      const steps = solution.steps.length ? solution.steps.map((step, index) => `${index + 1}. ${step}`).join('\n') : 'La operación contiene un solo número.';
+      return `Solución local paso a paso:\n${steps}\nResultado: ${Number(solution.value.toFixed(8))}`;
     }
-    if (/tarjeta|flashcard/.test(lower)) return 'Para crear tarjetas de memoria, pega conceptos separados por líneas con el formato “Concepto: explicación”. Puedo ayudarte a estructurarlos, pero no guardaré ni generaré tarjetas automáticamente.';
+    if (/resum|resume|resumen/.test(lower)) {
+      const content = extractStudyText(text);
+      if (content.length < 45) return 'Pega el texto después de “Resumir:”. Necesito un fragmento de varias oraciones y solo resumiré la información que compartas.';
+      const sentences = content.split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(Boolean);
+      const stopWords = new Set(['para', 'como', 'este', 'esta', 'estos', 'estas', 'desde', 'hasta', 'sobre', 'entre', 'cuando', 'donde', 'porque', 'tambien', 'tiene', 'tienen', 'puede', 'pueden', 'pero', 'por', 'con', 'sin', 'una', 'uno', 'unos', 'unas', 'del', 'las', 'los', 'que', 'sus', 'son', 'ser', 'hay', 'muy', 'más', 'mas', 'the', 'and', 'for', 'with', 'this', 'that']);
+      const frequency = new Map();
+      for (const word of normalizeChatText(content).match(/[a-z0-9]{3,}/g) || []) {
+        if (!stopWords.has(word)) frequency.set(word, (frequency.get(word) || 0) + 1);
+      }
+      const ranked = sentences.map((sentence, index) => {
+        const words = normalizeChatText(sentence).match(/[a-z0-9]{3,}/g) || [];
+        const score = words.reduce((sum, word) => sum + (frequency.get(word) || 0), 0) / Math.sqrt(Math.max(words.length, 1));
+        return { sentence, index, score };
+      }).sort((a, b) => b.score - a.score || a.index - b.index);
+      const limit = Math.min(3, Math.max(1, Math.ceil(sentences.length / 2)));
+      const chosen = [ranked.find(item => item.index === 0), ...ranked.filter(item => item.index !== 0)].slice(0, limit).sort((a, b) => a.index - b.index);
+      return `Resumen extractivo local (selecciona ideas del texto, no añade información externa):\n${chosen.map(item => `• ${item.sentence}`).join('\n')}\n\nRevisa la fuente para conservar todos los matices.`;
+    }
+    if (/tarjeta|flashcard/.test(lower)) {
+      const content = extractStudyText(text);
+      const cards = content.split(/\n+|(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ])/).map(line => {
+        const separator = line.indexOf(':');
+        return separator > 0 ? { front: line.slice(0, separator).trim(), back: line.slice(separator + 1).trim().replace(/[.!?]+$/, '') } : null;
+      }).filter(card => card && card.front && card.back).slice(0, 8);
+      return cards.length
+        ? `Tarjetas de memoria creadas localmente:\n${cards.map((card, index) => `${index + 1}. Frente: ${card.front}\n   Reverso: ${card.back}`).join('\n')}\n\nComprueba que cada definición coincida con tus apuntes.`
+        : 'Pega tus conceptos en líneas separadas con este formato:\nFotosíntesis: proceso por el que las plantas producen alimento usando luz.\n\nCrearé una tarjeta por cada línea válida.';
+    }
     if (/pregunta|quiz|repaso/.test(lower)) {
-      const content = text.replace(/.*?(?:preguntas?|quiz|repaso)\s*[:\-]?\s*/i, '').trim();
-      if (content.length < 50) return 'Comparte un fragmento de tus apuntes y puedo convertir algunas frases en preguntas de práctica. Revisa las respuestas con tu material de clase.';
+      const content = extractStudyText(text);
+      if (content.length < 50) return 'Pega tus apuntes después de “Preguntas:”. Crearé preguntas de repaso basadas únicamente en ese texto.';
       const topics = content.split(/[.!?\n]+/).map(part => part.trim()).filter(part => part.length > 12).slice(0, 5);
-      return `Preguntas para estudiar (basadas solo en tu texto):\n${topics.map((part, index) => `${index + 1}. ¿Qué significa o por qué es importante: “${part.slice(0, 100)}”?`).join('\n')}\n\nSon preguntas de repaso, no respuestas verificadas.`;
+      return topics.length
+        ? `Preguntas de repaso basadas en tu texto:\n${topics.map((part, index) => `${index + 1}. ¿Qué idea expresa esta frase: “${part.slice(0, 140)}”?`).join('\n')}\n\nSon preguntas, no respuestas verificadas.`
+        : 'No encontré suficiente texto para formar preguntas. Pega algunas oraciones de tus apuntes.';
     }
     if (/plan|organiza|primero|priori/.test(lower)) {
-      const priority = tasks().filter(task => task.status !== 'completed').sort((a, b) => (a.priority === 'high' ? -1 : 0) - (b.priority === 'high' ? -1 : 0) || new Date(a.dueAt) - new Date(b.dueAt)).slice(0, 3);
-      return priority.length ? `Plan sugerido según urgencia e importancia:\n${priority.map((task, index) => `${index + 1}. ${task.title} (${task.estimate || 0} min · entrega ${fmtDue(task.dueAt)})`).join('\n')}\n\nAjusta el plan a tu energía y compromisos.` : 'No tienes tareas pendientes registradas. Añade actividades con una fecha de entrega y puedo sugerir un orden.';
+      const priority = tasks().filter(task => task.status !== 'completed').sort((a, b) =>
+        new Date(a.dueAt) - new Date(b.dueAt) ||
+        ({ high: 0, medium: 1, low: 2 }[a.priority] ?? 1) - ({ high: 0, medium: 1, low: 2 }[b.priority] ?? 1)
+      ).slice(0, 3);
+      return priority.length ? `Plan sugerido según las entregas más próximas:\n${priority.map((task, index) => `${index + 1}. ${task.title} · ${task.subject || 'Sin materia'} · ${task.estimate || 0} min · ${fmtDue(task.dueAt)} · prioridad ${task.priority || 'media'}`).join('\n')}\n\nEs una sugerencia local; ajústala a tu horario.` : 'No hay tareas pendientes guardadas. Añade tareas con fecha de entrega y podré ordenarlas.';
     }
-    if (/foto|imagen|fotograf/.test(lower)) return 'Esta versión no puede analizar imágenes ni ejercicios fotografiados: no incluye un modelo visual. Puedes transcribir el enunciado y te ayudaré con lo que pueda, indicando cuando no tenga información suficiente.';
-    if (/ejercicio|ecuaci|matem|paso a paso/.test(lower)) return 'Puedo ayudarte a estructurar una solución si pegas el enunciado completo. Sin el contexto o conocimientos suficientes no inventaré los pasos; verifica siempre el procedimiento con tu docente o material de clase.';
+    if (/foto|imagen|fotograf/.test(lower)) return 'No puedo analizar fotografías: este asistente no usa un modelo visual ni sube imágenes. Transcribe el ejercicio y puedo ayudar con operaciones aritméticas básicas.';
+    if (/ejercicio|ecuaci|matem|paso a paso|calcula|resuelve/.test(lower)) return 'Puedo resolver operaciones aritméticas con +, −, ×, ÷ y paréntesis, mostrando sus pasos. Para otros ejercicios, pega el enunciado o tus apuntes; no inventaré una respuesta que no pueda verificar.';
+    if (/concepto|explica|significa|definicion/.test(lower)) return 'Para evitar inventar una definición, pega el fragmento de tu libro o tus apuntes y te ayudo a resumirlo o convertirlo en preguntas de estudio.';
     return 'No tengo información suficiente para responder con confianza y no quiero inventar. Pega el enunciado o tus apuntes y dime la materia; también puedo ayudarte a resumir, crear preguntas de estudio o planear tus tareas.';
   }
 

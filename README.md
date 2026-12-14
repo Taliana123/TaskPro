@@ -39,7 +39,7 @@ Este esquema es una estructura inicial; la PWA publicada todavía guarda datos e
 - Notificaciones 24 horas y 1 hora antes mientras la aplicación está abierta y el navegador permite avisos.
 - Pomodoro 25/5, descanso largo cada cuatro ciclos, historial por materia y vista de concentración.
 - Promedios del periodo de cuatro meses, calculadora de notas, CSV compatible con Excel, documento Word e impresión/guardar como PDF.
-- Asistente local de estudio y de uso de TaskPro. No es una IA general: declara sus límites, no analiza imágenes y no inventa respuestas cuando no tiene suficiente información.
+- Asistente local gratuito de estudio y de uso de TaskPro: resuelve operaciones aritméticas básicas paso a paso, extrae ideas de un texto para resumir, crea preguntas y tarjetas desde apuntes, y ordena tareas pendientes. No es una IA general, no analiza imágenes ni inventa respuestas cuando falta contexto; los mensajes no se envían a una API.
 - Preferencias de idioma, tema claro/oscuro y tamaño de letra, búsqueda, copia de seguridad JSON y diseño adaptable.
 
 El selector de idioma cambia los nombres de navegación, el breadcrumb y el formato de fechas; el resto de esta primera interfaz aún está en español.
