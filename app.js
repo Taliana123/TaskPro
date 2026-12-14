@@ -920,11 +920,12 @@
     if (existing) { closeChat(existing); return; }
     if (!app.chatMessages.length) {
       app.chatMessages.push({
-        text: `¡Hola${app.user?.firstName ? `, ${app.user.firstName}` : ''}! Soy Taskbot, el asistente de TaskPro. Puedo ayudarte con herramientas locales de estudio y con el uso de la app.`,
+        text: `¡Hola${app.user?.firstName ? `, ${app.user.firstName}` : ''}! Soy Taskbot, tu asistente de estudio. Pregúntame sobre tus tareas, tus materias o cualquier tema. ¿En qué te ayudo?`,
         user: false
       });
     }
     document.body.classList.add('chat-open');
+    $('#sidebar').classList.remove('open');
     const mobileChatTab = $('.mobile-tab[data-action="chat-toggle"]');
     mobileChatTab?.classList.add('active');
     mobileChatTab?.setAttribute('aria-pressed', 'true');
@@ -933,10 +934,10 @@
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'false');
     panel.setAttribute('aria-label', 'Taskbot de TaskPro');
-    panel.innerHTML = `<header class="chat-head" title="Arrastra este encabezado para mover el chat">
+    panel.innerHTML = `<header class="chat-head" title="Taskbot, asistente de estudio">
       <span class="chat-bot-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot"></span>
-      <span class="chat-brand"><strong>Taskbot</strong><small>IA general online · ayuda de TaskPro local</small></span>
-      <div class="chat-head-actions"><label class="sr-only" for="chat-mode">Modo del asistente</label><select id="chat-mode" aria-label="Modo de ayuda"><option value="academic">Preguntas generales</option><option value="taskpro">Ayuda de TaskPro</option></select><button class="chat-close" type="button" aria-label="Cerrar chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
+      <span class="chat-brand"><strong>Taskbot</strong><small>Tu asistente de estudio · aquí para ayudarte</small></span>
+      <div class="chat-head-actions"><label class="sr-only" for="chat-mode">Modo del asistente</label><select id="chat-mode" aria-label="Modo de ayuda"><option value="academic">General</option><option value="taskpro">TaskPro</option></select><button class="chat-close" type="button" aria-label="Cerrar chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
     </header>
     <div class="chat-body">
       <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
