@@ -57,13 +57,25 @@ El dominio Gmail se valida al registrarse, pero no se verifica la propiedad de l
 
 El sitio debe estar configurado como **PHP**, no como sitio estático, antes de subir los archivos de `api/` y `scripts/`. El frontend continúa guardando tareas, notas y archivos en el navegador; el backend push conserva únicamente el identificador aleatorio del dispositivo, la suscripción del navegador y la fecha/opciones necesarias para programar avisos.
 
-1. En Alwaysdata, cambia el tipo del sitio a PHP y crea una base de datos MySQL.
-2. Instala `minishlink/web-push` con Composer para que sus dependencias queden fuera del directorio público. La opción `-DeployPushBackend` copia `composer.json`, `composer.lock` y `schema-push.sql` a `/home/taskpro/taskpro-push-deps/` y ejecuta allí `composer install --no-dev --optimize-autoloader`. El backend espera `vendor/autoload.php` en esa carpeta; `TASKPRO_PUSH_AUTOLOAD` permite cambiar esa ubicación.
-3. Configura `TASKPRO_PUSH_DB_DSN`, `TASKPRO_PUSH_DB_USER` y `TASKPRO_PUSH_DB_PASSWORD` en el entorno privado de Alwaysdata. No los incluyas en Git ni los compartas en el chat.
-4. Ejecuta `php scripts/create-push-config.php` en el servidor para validar la conexión y crear las claves VAPID en `~/taskpro-push-config.php`, fuera de `www`. Si cambias la ubicación, configura `TASKPRO_PUSH_CONFIG` tanto para PHP como para la tarea programada.
-5. Ejecuta `php scripts/install-push-schema.php` para crear las tablas de suscripciones y recordatorios.
-6. Configura una tarea cron de Alwaysdata para ejecutar cada minuto `php /home/taskpro/www/scripts/send-push-reminders.php`.
-7. Publica el frontend y los endpoints solo después de comprobar en el panel que el sitio ejecuta PHP. En la app, inicia sesión y pulsa **Activar avisos push** en Configuración; se solicitará permiso del navegador.
+1. En Alwaysdata, configura el sitio como PHP y crea una base MySQL. Para este despliegue la base se llama `taskpro_reminders` y el host MySQL es `mysql-taskpro.alwaysdata.net`.
+2. Crea un usuario MySQL exclusivo y concédele permisos solo sobre `taskpro_reminders`. Define su contraseña directamente en Alwaysdata; no la compartas por el chat.
+3. La opción de despliegue `-DeployPushBackend` instala `minishlink/web-push` con Composer fuera del directorio público, en `/home/taskpro/taskpro-push-deps/`, y copia ahí el manifiesto, el lockfile y el esquema privado.
+4. En una terminal SSH de Alwaysdata, ejecuta el siguiente bloque. La contraseña se solicita sin mostrarse ni guardarse en el historial:
+
+   ```sh
+   cd /home/taskpro/www
+   export TASKPRO_PUSH_DB_DSN='mysql:host=mysql-taskpro.alwaysdata.net;dbname=taskpro_reminders;charset=utf8mb4'
+   read -r -p 'Usuario MySQL dedicado: ' TASKPRO_PUSH_DB_USER
+   read -r -s -p 'Contraseña MySQL: ' TASKPRO_PUSH_DB_PASSWORD
+   printf '\n'
+   export TASKPRO_PUSH_DB_USER TASKPRO_PUSH_DB_PASSWORD
+   php scripts/create-push-config.php && php scripts/install-push-schema.php
+   unset TASKPRO_PUSH_DB_DSN TASKPRO_PUSH_DB_USER TASKPRO_PUSH_DB_PASSWORD
+   ```
+
+   Esto guarda la configuración de base de datos y VAPID en `~/taskpro-push-config.php`, fuera de `www`. No copies ese archivo a Git.
+5. Configura una tarea cron de Alwaysdata para ejecutar cada minuto `php /home/taskpro/www/scripts/send-push-reminders.php`.
+6. Después de verificar que PHP responde, inicia sesión en TaskPro y pulsa **Activar avisos push** en Configuración; se solicitará permiso del navegador.
 
 `schema-push.sql` crea solo las tablas de avisos; `schema-xampp.sql` también incluye esas tablas para quien prepare la base desde phpMyAdmin. La tarea programada no envía contenido de tareas en las notificaciones. Los avisos push no sustituyen respaldos de tus datos locales ni sincronizan tareas entre dispositivos.
 
