@@ -16,13 +16,13 @@ Abre `http://localhost:8080`. Para detener el servidor, usa `Ctrl+C`. El service
 
 ## Publicar y actualizar en Alwaysdata
 
-El sitio estático está configurado en `https://taskpro.alwaysdata.net/`. Para publicar los archivos actuales o subir cambios posteriores, ejecuta desde esta carpeta:
+El sitio `https://taskpro.alwaysdata.net/` está configurado como PHP en Alwaysdata. Para publicar los archivos actuales o subir cambios posteriores, ejecuta desde esta carpeta:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy-alwaysdata.ps1
 ```
 
-El script transfiere los archivos del sitio, incluida la mascota local del chatbot y su licencia, usando SSH y la clave privada local `~\.ssh\taskpro_alwaysdata_deploy`. La clave pública debe estar registrada para el usuario SSH `taskpro` en Alwaysdata. No copies la clave privada al proyecto ni la compartas.
+El script transfiere los archivos estáticos, incluida la mascota local del chatbot y su licencia, usando SSH y la clave privada local `~\.ssh\taskpro_alwaysdata_deploy`. Para incluir el backend PHP, usa `.\deploy-alwaysdata.ps1 -DeployPushBackend` únicamente si confirmaste que el sitio está configurado como PHP; PHP sin procesar no debe publicarse en un sitio de archivos estáticos. Esa opción instala Composer fuera de `www`, copia el esquema a la carpeta privada y valida el runtime. La clave pública debe estar registrada para el usuario SSH `taskpro` en Alwaysdata. No copies la clave privada al proyecto ni la compartas.
 
 ## Esquema de base de datos para XAMPP
 
@@ -36,7 +36,7 @@ Este esquema es una estructura inicial; la PWA publicada todavía guarda datos e
 - Tareas con materia, importancia, vencimiento, avance, estimación, calificación y archivos adjuntos.
 - Calendario mensual, vista semanal, notas con guardado automático, biblioteca local y papelera recuperable.
 - Panel de inicio con calendario compacto, acceso destacado a Taskbot y perfil independiente.
-- Notificaciones 24 horas y 1 hora antes mientras TaskPro está abierta y el navegador permite avisos. Los avisos con la app completamente cerrada requieren un backend de notificaciones push y sincronizar las tareas; esta publicación estática aún no cuenta con ese servicio.
+- Avisos push 24 horas y 1 hora antes. Requieren permiso del navegador, conexión a internet y el backend PHP/MySQL configurado; solo se sincronizan identificadores aleatorios, fechas y opciones de aviso, no títulos, materias ni archivos. Si el backend no está disponible, los avisos locales funcionan mientras la app está abierta.
 - Temporizador de estudio configurable entre 1 y 1440 minutos, descansos de 5 minutos y descanso largo de 15 minutos cada cuatro ciclos; historial por materia y vista de concentración.
 - Promedios del periodo de cuatro meses, calculadora de notas, CSV compatible con Excel, documento Word e impresión/guardar como PDF.
 - Chat Taskbot con el mismo personaje incluido en la portada: no carga el chatbot de Eduturnos. Sus herramientas sin conexión resuelven operaciones aritméticas en lenguaje natural, extraen ideas para resúmenes, crean preguntas y tarjetas desde apuntes, y ordenan tareas. Para otras preguntas ofrece IA gratuita de Pollinations con consentimiento recordado en este dispositivo; se envían la pregunta y hasta ocho mensajes recientes. Si la ruta principal falla, prueba una ruta de texto alternativa del mismo servicio. El servicio gratuito tiene límites por IP y no garantiza disponibilidad; si está caído o bloquea las solicitudes, Taskbot lo indicará sin inventar una respuesta. No incluyas datos privados; verifica respuestas importantes. Consulta sus [documentos](https://github.com/pollinations/pollinations/blob/master/APIDOCS.md) y [política de privacidad](https://pollinations.ai/privacy). En modo TaskPro, responde sobre las funciones documentadas de la app y pregunta a la IA solo si la guía local no cubre la consulta. Tocar Taskbot abre la conversación y activa el dictado automáticamente; en navegadores compatibles, escucha la pregunta, la envía, lee la respuesta y vuelve a escuchar. Si no hay micrófono, permiso o soporte, muestra el cuadro de texto como alternativa. El reconocimiento puede depender de servicios externos y requerir internet. La lectura individual de respuestas también está disponible. Los recursos del personaje y sus reacciones conservan sus avisos MIT en `HUMATION-LICENSE.md` y `PAGE-MASCOT-LICENSE.md`.
@@ -51,8 +51,20 @@ El selector de idioma cambia los nombres de navegación, el breadcrumb y el form
 
 Esta entrega es una aplicación de navegador, no un servicio multiusuario desplegado. IndexedDB es la base de datos local; los perfiles y registros no se sincronizan entre equipos ni se envían a un servidor de TaskPro, y no quedan protegidos frente a alguien con acceso al mismo perfil del navegador o al dispositivo. La sesión se conserva automáticamente en este navegador hasta que cierres sesión o borres sus datos; cierra sesión en equipos compartidos. TaskPro conserva localmente el número de documento para reabrir la sesión, pero nunca guarda la contraseña en texto legible. Las contraseñas se derivan con PBKDF2; el inicio de sesión local no sustituye autenticación de servidor. Excepción: si activas el consentimiento de IA online, Taskbot envía la pregunta actual y hasta ocho mensajes recientes del chat a Pollinations AI; no incluyas información privada. El dictado también puede depender de servicios externos del navegador.
 
-El dominio Gmail se valida al registrarse, pero no se verifica la propiedad de la dirección: no hay backend SMTP ni se envía un código. La edad se selecciona como mayor/menor de 18, no se comprueba identidad. Las notificaciones actuales se revisan mientras TaskPro está abierta y dependen de permisos del navegador. La entrega con TaskPro cerrada no puede garantizarse en una PWA estática: necesita un servicio push del lado del servidor, almacenamiento remoto de la programación y una tarea periódica de envío.
+El dominio Gmail se valida al registrarse, pero no se verifica la propiedad de la dirección: no hay backend SMTP ni se envía un código. La edad se selecciona como mayor/menor de 18, no se comprueba identidad. Los avisos push con la app cerrada dependen de que Alwaysdata ejecute PHP, tenga configurada la base MySQL y las claves VAPID, y ejecute la tarea programada cada minuto. El navegador y el sistema operativo también pueden limitar la entrega.
 
-Alwaysdata sirve esta entrega como sitio estático. No hay base de datos remota, correo, copias de seguridad de servidor ni sincronización multi-dispositivo. Para producción con sincronización segura entre dispositivos se necesita un backend HTTPS con autenticación, verificación de correo, almacenamiento privado de archivos y políticas de respaldo. No introduzcas datos sensibles en esta versión local.
+## Activar avisos push en Alwaysdata
+
+El sitio debe estar configurado como **PHP**, no como sitio estático, antes de subir los archivos de `api/` y `scripts/`. El frontend continúa guardando tareas, notas y archivos en el navegador; el backend push conserva únicamente el identificador aleatorio del dispositivo, la suscripción del navegador y la fecha/opciones necesarias para programar avisos.
+
+1. En Alwaysdata, cambia el tipo del sitio a PHP y crea una base de datos MySQL.
+2. Instala `minishlink/web-push` con Composer para que sus dependencias queden fuera del directorio público. La opción `-DeployPushBackend` copia `composer.json`, `composer.lock` y `schema-push.sql` a `/home/taskpro/taskpro-push-deps/` y ejecuta allí `composer install --no-dev --optimize-autoloader`. El backend espera `vendor/autoload.php` en esa carpeta; `TASKPRO_PUSH_AUTOLOAD` permite cambiar esa ubicación.
+3. Configura `TASKPRO_PUSH_DB_DSN`, `TASKPRO_PUSH_DB_USER` y `TASKPRO_PUSH_DB_PASSWORD` en el entorno privado de Alwaysdata. No los incluyas en Git ni los compartas en el chat.
+4. Ejecuta `php scripts/create-push-config.php` en el servidor para validar la conexión y crear las claves VAPID en `~/taskpro-push-config.php`, fuera de `www`. Si cambias la ubicación, configura `TASKPRO_PUSH_CONFIG` tanto para PHP como para la tarea programada.
+5. Ejecuta `php scripts/install-push-schema.php` para crear las tablas de suscripciones y recordatorios.
+6. Configura una tarea cron de Alwaysdata para ejecutar cada minuto `php /home/taskpro/www/scripts/send-push-reminders.php`.
+7. Publica el frontend y los endpoints solo después de comprobar en el panel que el sitio ejecuta PHP. En la app, inicia sesión y pulsa **Activar avisos push** en Configuración; se solicitará permiso del navegador.
+
+`schema-push.sql` crea solo las tablas de avisos; `schema-xampp.sql` también incluye esas tablas para quien prepare la base desde phpMyAdmin. La tarea programada no envía contenido de tareas en las notificaciones. Los avisos push no sustituyen respaldos de tus datos locales ni sincronizan tareas entre dispositivos.
 
 El logotipo SENA visible en la interfaz es el archivo proporcionado por el usuario.

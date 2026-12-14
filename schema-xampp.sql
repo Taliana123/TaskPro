@@ -140,9 +140,7 @@ CREATE TABLE IF NOT EXISTS `library_files` (
     ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Optional background-push metadata. These tables intentionally use a
--- random per-installation token hash instead of a document number or email.
--- Do not put task titles, subjects, descriptions, notes, or file contents here.
+-- Push stores a random per-device token and reminder times only, not task content.
 CREATE TABLE IF NOT EXISTS `push_devices` (
   `device_token_hash` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `endpoint_hash` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

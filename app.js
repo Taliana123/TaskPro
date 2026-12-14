@@ -4,6 +4,7 @@
   const DB_NAME = 'taskpro-local-v1';
   const AUTH_STORAGE_KEY = 'taskpro-user';
   const AI_CONSENT_KEY = 'taskpro-taskbot-ai-consent';
+  const PUSH_TOKEN_KEY = 'taskpro-push-device-token';
   const MAX_FILE_SIZE = 8 * 1024 * 1024;
   const MAX_PROFILE_IMAGE_SIZE = 10 * 1024 * 1024;
   const ALLOWED_TYPES = new Set([
@@ -33,6 +34,7 @@
     activeStudyMinutes: null,
     isRest: false,
     reminderTimer: null,
+    pushReady: false,
     sessionSubject: '',
     mode: 'academic',
     chatMessages: [],
@@ -56,7 +58,12 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const nowIso = () => new Date().toISOString();
-  const newId = () => crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const newId = () => crypto.randomUUID
+    ? crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+      const random = crypto.getRandomValues(new Uint8Array(1))[0] % 16;
+      return (character === 'x' ? random : (random & 0x3) | 0x8).toString(16);
+    });
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const fmtDate = (value, options = { month: 'short', day: 'numeric' }) => {
     if (!value) return '';
@@ -433,22 +440,28 @@
     app.isRest = false;
     $('#top-profile-name').textContent = (app.user.firstName || 'Estudiante').split(' ')[0];
     $('#current-section').textContent = STRINGS[app.user.settings?.language || 'es'].home;
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      try {
+        await navigator.serviceWorker.register('./sw.js');
+      } catch {
+        setStatus('Sin conexión · la instalación offline no está disponible en este origen');
+      }
+    }
     await refreshRecords();
     render();
+    if (readPushToken()) await syncPushRemindersWithNotice();
     checkReminders();
     if (!app.reminderTimer) app.reminderTimer = window.setInterval(checkReminders, 60000);
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      navigator.serviceWorker.register('./sw.js').catch(() => setStatus('Sin conexión · la instalación offline no está disponible en este origen'));
-    }
   }
 
-  function signOut() {
+  async function signOut() {
     try {
       clearLoginSession();
     } catch (error) {
       toast(error.message);
       return;
     }
+    await clearPushScheduleOnSignOut();
     closeChat();
     clearInterval(app.timer);
     app.timer = null;
@@ -693,7 +706,7 @@
     return `<div class="page-heading"><div><span class="eyebrow">A TU MANERA</span><h1>Configuración</h1><p>Personaliza TaskPro y administra tus datos locales.</p></div></div>
       <div class="settings-grid"><section class="panel"><h2>Mi perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><button class="button button-soft" style="margin-top:14px" data-action="save-profile">Guardar perfil</button></section>
       <section class="panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
-      <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Las cuentas, contraseñas y datos viven en este navegador. La contraseña se deriva con PBKDF2. No hay servidor ni correo de verificación; no uses la misma contraseña que en otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos del navegador</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos actuales requieren que TaskPro esté abierta. Para recibirlos con la app cerrada se necesita configurar el servidor push y sincronizar las tareas.</small></section>
+      <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Las cuentas, contraseñas y datos viven en este navegador. La contraseña se deriva con PBKDF2. No hay servidor de cuentas ni correo de verificación; no uses la misma contraseña que en otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
       <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><div class="panel-heading" style="margin-top:19px"><h2>Papelera (${trash.length})</h2></div>${trash.length ? trash.map(item => `<div class="session-row"><span>${esc(item.title || item.name || 'Elemento')} · ${esc(item.type)}</span><span><button class="text-button" data-action="restore-record" data-id="${esc(item.id)}">Recuperar</button> <button class="text-button" data-action="purge-record" data-id="${esc(item.id)}">Eliminar</button></span></div>`).join('') : '<small style="color:var(--muted)">No hay elementos en la papelera.</small>'}</section>
       <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" style="margin-left:7px" data-action="help-email">Enviar correo de ayuda</button></section></div>`;
   }
@@ -845,14 +858,17 @@
     catch (error) { return toast(error.message); }
     const progress = Number(values.progress);
     const complete = progress === 100 || values.result === 'approved' || values.result === 'not-approved';
+    const dueAt = dueDate.toISOString();
+    const dueChanged = Boolean(existing && existing.dueAt !== dueAt);
     const item = {
       ...(existing || {}), id: existing?.id || newId(), type: 'task', userId: app.user.document,
-      title: values.title.trim(), subject: values.subject.trim(), priority: values.priority, dueAt: dueDate.toISOString(),
+      title: values.title.trim(), subject: values.subject.trim(), priority: values.priority, dueAt,
       estimate: Number(values.estimate || 0), progress: complete ? 100 : progress, description: values.description.trim(),
       result: values.result, grade: values.grade === '' ? '' : Number(values.grade), term: periodFor(dueDate),
       status: complete ? 'completed' : 'pending', attachments, deleted: false, createdAt: existing?.createdAt || nowIso(),
       reminder24: form.elements.reminder24.checked, reminder1: form.elements.reminder1.checked,
-      reminded24: existing?.reminded24 || false, reminded1: existing?.reminded1 || false
+      reminded24: dueChanged ? false : existing?.reminded24 || false,
+      reminded1: dueChanged ? false : existing?.reminded1 || false
     };
     await saveRecord(item);
     if (app.view === 'calendar') app.month = new Date(dueDate.getFullYear(), dueDate.getMonth(), 1);
@@ -860,7 +876,8 @@
     render();
     toast(existing
       ? 'Tarea actualizada; la fecha también se refleja en el calendario.'
-      : 'Tarea guardada y añadida al calendario. Los recordatorios requieren que la app esté abierta.');
+      : 'Tarea guardada y añadida al calendario. Activa los avisos push para recibir recordatorios con la app cerrada.');
+    await syncPushRemindersWithNotice();
   }
 
   function newNote(existing) {
@@ -909,6 +926,7 @@
     await saveRecord(item);
     render();
     toast(completed ? '¡Tarea completada! Registra su resultado o nota cuando quieras.' : 'Tarea marcada como pendiente.');
+    await syncPushRemindersWithNotice();
   }
 
   async function trashRecord(id) {
@@ -918,6 +936,7 @@
     await saveRecord(record);
     render();
     toast('Se movió a la papelera. Puedes recuperarlo en Configuración.');
+    if (record.type === 'task') await syncPushRemindersWithNotice();
   }
 
   async function uploadLibraryFiles(files) {
@@ -1119,12 +1138,15 @@
       await storeRequest('records', 'delete', id);
       app.records = app.records.filter(item => item.id !== id);
       render();
-      return toast('Elemento eliminado.');
+      toast('Elemento eliminado.');
+      if (record.type === 'task') await syncPushRemindersWithNotice();
+      return;
     }
     record.deleted = false;
     await saveRecord(record);
     render();
     toast('Elemento recuperado.');
+    if (record.type === 'task') await syncPushRemindersWithNotice();
   }
 
   async function saveStudySession(minutes) {
@@ -1196,17 +1218,197 @@
     updateTimerDisplay();
   }
 
+  function readPushToken() {
+    try {
+      const token = localStorage.getItem(PUSH_TOKEN_KEY);
+      return token && /^[a-f0-9]{64}$/i.test(token) ? token.toLowerCase() : null;
+    } catch (error) {
+      console.warn('No se pudo leer la suscripción push guardada.', error);
+      return null;
+    }
+  }
+
+  function createPushToken() {
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+    try {
+      localStorage.setItem(PUSH_TOKEN_KEY, token);
+    } catch (error) {
+      throw new Error(`No se pudo guardar la suscripción segura en este dispositivo: ${error.message}`);
+    }
+    return token;
+  }
+
+  function decodePushKey(value) {
+    const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
+    return Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+  }
+
+  async function pushApiRequest(endpoint, { token, method = 'GET', body } = {}) {
+    const headers = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    let response;
+    try {
+      response = await fetch(`./api/${endpoint}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        cache: 'no-store',
+        signal: controller.signal
+      });
+    } catch (error) {
+      if (error.name === 'AbortError') throw new Error('El servidor de avisos tardó demasiado en responder.');
+      throw new Error('No se pudo conectar con el servidor de avisos.');
+    } finally {
+      window.clearTimeout(timeout);
+    }
+
+    let payload;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new Error('El servidor de avisos no devolvió JSON. Verifica que Alwaysdata esté configurado para ejecutar PHP.');
+    }
+    if (!response.ok) throw new Error(typeof payload?.error === 'string'
+      ? payload.error
+      : `El servidor de avisos respondió HTTP ${response.status}.`);
+    return payload;
+  }
+
+  async function syncPushReminders(subscriptionOverride) {
+    const token = readPushToken();
+    if (!token || !app.user || !('Notification' in window) || Notification.permission !== 'granted'
+      || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      app.pushReady = false;
+      return false;
+    }
+
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = subscriptionOverride || await registration.pushManager.getSubscription();
+    if (!subscription) {
+      app.pushReady = false;
+      throw new Error('No hay una suscripción de este dispositivo. Vuelve a activar los avisos push.');
+    }
+
+    await pushApiRequest('push-subscription.php', {
+      token,
+      method: 'POST',
+      body: { subscription: subscription.toJSON() }
+    });
+    const reminders = tasks().filter(task => task.id && task.dueAt && task.status !== 'completed'
+      && (task.reminder24 !== false || task.reminder1 !== false)).map(task => ({
+      taskId: task.id,
+      dueAt: task.dueAt,
+      completed: false,
+      reminder24: task.reminder24 !== false && !task.reminded24,
+      reminder1: task.reminder1 !== false && !task.reminded1
+    }));
+    await pushApiRequest('push-reminders.php', {
+      token,
+      method: 'PUT',
+      body: { reminders }
+    });
+    app.pushReady = true;
+    return true;
+  }
+
+  async function syncPushRemindersWithNotice() {
+    if (!readPushToken()) return;
+    try {
+      await syncPushReminders();
+    } catch (error) {
+      app.pushReady = false;
+      console.error('TaskPro push reminder sync failed.', error);
+      toast(`Los datos se guardaron en este dispositivo, pero no se sincronizaron los avisos: ${error.message}`);
+    }
+  }
+
+  async function clearPushScheduleOnSignOut() {
+    const token = readPushToken();
+    if (!token) return;
+    try {
+      await pushApiRequest('push-reminders.php', { token, method: 'PUT', body: { reminders: [] } });
+    } catch (error) {
+      console.error('TaskPro could not clear reminders at sign-out.', error);
+      toast(`Se cerrará la sesión, pero no se pudieron quitar los avisos del servidor: ${error.message}`);
+    }
+    app.pushReady = false;
+  }
+
   async function enableNotifications() {
-    if (!('Notification' in window)) return toast('Este navegador no admite notificaciones.');
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') return toast('No se activaron los avisos. Revisa los permisos del navegador.');
-    $('#notification-dot').style.background = '#79b08c';
-    toast('Avisos activados. En esta versión se comprueban mientras TaskPro está abierta.');
-    checkReminders();
+    try {
+      if (!app.user) throw new Error('Inicia sesión para activar los avisos de tus tareas.');
+      if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+        throw new Error('Este navegador no admite notificaciones push.');
+      }
+      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      if (permission !== 'granted') throw new Error('No se concedió permiso para mostrar notificaciones.');
+      const config = await pushApiRequest('push-config.php');
+      if (!config || typeof config.publicKey !== 'string' || !config.publicKey) {
+        throw new Error('El servidor no tiene una clave pública push configurada.');
+      }
+
+      await navigator.serviceWorker.register('./sw.js');
+      const registration = await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodePushKey(config.publicKey)
+        });
+      }
+
+      if (!readPushToken()) createPushToken();
+      app.pushReady = false;
+      if (!await syncPushReminders(subscription)) {
+        throw new Error('No se pudo sincronizar la programación de avisos de esta cuenta.');
+      }
+      $('#notification-dot').style.background = '#79b08c';
+      toast('Avisos push activados. Llegarán aunque cierres TaskPro, si el dispositivo está conectado y permite notificaciones.');
+      checkReminders();
+    } catch (error) {
+      app.pushReady = false;
+      console.error('TaskPro push activation failed.', error);
+      toast(`No se pudieron activar los avisos push: ${error.message}`);
+    }
+  }
+
+  async function disableNotifications() {
+    const token = readPushToken();
+    if (!token) return toast('No hay avisos push activados en este dispositivo.');
+    let serverRemoved = false;
+    try {
+      await pushApiRequest('push-subscription.php', { token, method: 'DELETE' });
+      serverRemoved = true;
+    } catch (error) {
+      console.error('TaskPro could not remove the server push subscription.', error);
+    }
+
+    let browserRemoved = false;
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = registration ? await registration.pushManager.getSubscription() : null;
+      browserRemoved = subscription ? await subscription.unsubscribe() : true;
+    } catch (error) {
+      console.error('TaskPro could not remove the browser push subscription.', error);
+    }
+
+    try {
+      localStorage.removeItem(PUSH_TOKEN_KEY);
+    } catch (error) {
+      console.error('TaskPro could not clear the local push token.', error);
+    }
+    app.pushReady = false;
+    $('#notification-dot').style.background = '#e69680';
+    toast(serverRemoved && browserRemoved
+      ? 'Avisos push desactivados en este dispositivo.'
+      : 'Se intentó desactivar los avisos, pero no se pudo confirmar la limpieza completa. Conéctate y vuelve a intentarlo.');
   }
 
   async function checkReminders() {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (app.pushReady || !('Notification' in window) || Notification.permission !== 'granted') return;
     const current = Date.now();
     for (const task of tasks()) {
       if (task.status === 'completed' || !task.dueAt) continue;
@@ -1609,7 +1811,7 @@ Guía fiable de TaskPro:
 - Hay calendario mensual y resumen semanal, búsqueda, papelera, perfil, preferencias de idioma/tema/tamaño de letra, calculadora de notas, promedios por periodo y exportación CSV/Word/impresión PDF.
 - El temporizador Pomodoro permite configurar de 1 a 1440 minutos, hace pausas de 5 minutos y una pausa larga de 15 minutos cada cuatro ciclos; registra sesiones por materia.
 - Taskbot tiene herramientas sin conexión para operaciones aritméticas, resúmenes extractivos, preguntas/tarjetas basadas en el texto pegado y organización de tareas. Las preguntas generales usan IA externa cuando el permiso está marcado.
-- El reconocimiento de voz depende del navegador y puede requerir internet. Los avisos de entrega actuales solo se comprueban mientras TaskPro está abierta; no afirmes que los envía con la app cerrada.
+- El reconocimiento de voz depende del navegador y puede requerir internet. Los avisos push pueden llegar con la app cerrada si el servidor está configurado, el usuario los activa y el dispositivo tiene conexión y permiso; se sincronizan identificadores, fechas y opciones de aviso, no títulos ni contenidos.
 - No afirmes que TaskPro verifica el correo, sincroniza datos entre equipos o analiza fotografías.
 
 ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la aplicación basándote únicamente en esta guía. Si una función no aparece aquí, dilo con claridad.' : 'En modo General, responde también temas que no sean de TaskPro. Si una pregunta se refiere a TaskPro, usa la guía anterior y no supongas capacidades adicionales.'}`;
@@ -1776,14 +1978,14 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
           ? `Tienes ${pending.length} tarea${pending.length === 1 ? '' : 's'} pendiente${pending.length === 1 ? '' : 's'}: ${pending.slice(0, 5).map(task => `${task.title}${task.subject ? ` (${task.subject})` : ''}, entrega ${fmtDue(task.dueAt)}`).join('; ')}.`
           : 'No tienes tareas pendientes guardadas en este dispositivo.';
       }
-      if (/tarea|actividad|entrega|recordatorio/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa título, materia y fecha de entrega; también puedes definir prioridad, avance, tiempo estimado, calificación, archivos y avisos de 24 y 1 hora. Al guardar, la fecha aparece en el calendario. En esta versión los avisos se revisan mientras TaskPro está abierta; cerrada requiere un servicio push del servidor que aún no está configurado.';
+      if (/tarea|actividad|entrega|recordatorio/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa título, materia y fecha de entrega; también puedes definir prioridad, avance, tiempo estimado, calificación, archivos y avisos de 24 y 1 hora. Al guardar, la fecha aparece en el calendario. Si activas los avisos push, el servidor puede enviarlos con la app cerrada; se requiere permiso del navegador, conexión y que el servicio esté configurado.';
       if (/nota|apunte/.test(lower)) return 'Abre “Notas” para crear una nota. Se guarda automáticamente en este navegador mientras escribes; puedes marcarla como importante, editarla y recuperarla desde la Papelera si la eliminas.';
       if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” ves las entregas por mes; en “Inicio” aparece el resumen semanal. Usa las flechas del calendario para cambiar de mes.';
       if (/(foto|imagen|avatar).*(perfil)|(perfil).*(foto|imagen|avatar)/.test(lower)) return 'Abre “Perfil” y elige una foto de la galería o pulsa “Tomar foto” para usar la cámara. Se aceptan imágenes compatibles de hasta 10 MB y se guardan optimizadas en este dispositivo.';
       if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes guardar documentos e imágenes permitidos de hasta 8 MB, descargarlos o enviarlos a la Papelera. Al crear o editar una tarea también puedes adjuntar archivos. Todo queda guardado en este dispositivo; Taskbot no puede leer archivos que no pegues como texto.';
       if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para elegir entre 1 y 1440 minutos por bloque. El temporizador registra la duración completada por materia, alterna con descansos de 5 minutos y ofrece uno largo cada cuatro ciclos.';
       if (/perfil|configur|idioma|tema|oscuro|letra|seguridad/.test(lower)) return 'En “Perfil” puedes cambiar tu foto y preferencias. En “Configuración” puedes cambiar idioma, tema y tamaño de letra, activar avisos o descargar una copia de seguridad.';
-      if (/sin conex|offline|internet|sincron/.test(lower)) return 'La app y sus datos locales pueden usarse sin conexión después de cargarla. Esta versión no sincroniza entre dispositivos ni envía datos a un servidor.';
+      if (/sin conex|offline|internet|sincron/.test(lower)) return 'La app y sus datos locales pueden usarse sin conexión después de cargarla. Las tareas se sincronizan con el servidor únicamente para programar avisos push cuando has activado esa función; el título y el contenido no se envían. No hay sincronización de tareas entre dispositivos.';
       if (/correo|soporte|ayuda/.test(lower)) return 'Para soporte, abre “Configuración” y pulsa “Enviar correo”. Se abrirá un mensaje dirigido al correo de ayuda configurado.';
       if (/bot|gratis|ia|inteligencia artificial/.test(lower)) return 'Taskbot responde preguntas sobre la app con la guía de funciones disponible. Para preguntas que requieren conocimiento general, usa la IA online gratuita si el permiso está marcado; el servicio puede tener límites o estar temporalmente fuera de servicio. El dictado y la lectura en voz alta dependen del navegador.';
       if (/contrase|iniciar sesion|registr|cuenta|documento/.test(lower)) return 'Puedes crear una cuenta e iniciar sesión con tu documento en este navegador. La contraseña se guarda como hash, pero no hay recuperación de cuenta, verificación de correo ni acceso a tu cuenta desde otros dispositivos.';
@@ -1924,6 +2126,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'save-profile') return profileSave();
     if (action === 'save-study-duration') return saveStudyDuration();
     if (action === 'enable-notifications') return enableNotifications();
+    if (action === 'disable-notifications') return disableNotifications();
     if (action === 'help-email') { location.href = 'mailto:cardozo.15guzman.07@gmail.com?subject=Ayuda%20con%20TaskPro'; return; }
   }
 
@@ -1939,7 +2142,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#register-tab').addEventListener('click', () => switchAuth('register'));
     $('#login-form').addEventListener('submit', event => login(event).catch(error => showAuthMessage(`No se pudo iniciar sesión: ${error.message}`)));
     $('#register-form').addEventListener('submit', event => register(event).catch(error => showAuthMessage(`No se pudo crear la cuenta: ${error.message}`)));
-    $('#logout').addEventListener('click', signOut);
+    $('#logout').addEventListener('click', () => signOut().catch(error => toast(`No se pudo cerrar la sesión correctamente: ${error.message}`)));
     $('#profile-button').addEventListener('click', () => setView('settings'));
     $('#top-profile-button').addEventListener('click', () => setView('profile'));
     $('#menu-toggle').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
@@ -1968,7 +2171,10 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
         saveProfileImage(input.files[0]).catch(error => toast(`No se guardó la foto: ${error.message}`)).finally(() => { input.value = ''; });
       }
     });
-    window.addEventListener('online', () => setStatus('● Conectado · datos guardados localmente'));
+    window.addEventListener('online', () => {
+      setStatus('● Conectado · datos guardados localmente');
+      syncPushRemindersWithNotice();
+    });
     window.addEventListener('offline', () => setStatus('● Sin conexión · guardado local'));
     if ('serviceWorker' in navigator) window.addEventListener('focus', checkReminders);
     let savedDoc = null;

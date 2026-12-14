@@ -1,0 +1,20 @@
+{
+  "name": "taskpro/push-backend",
+  "description": "Authenticated Web Push reminder service for TaskPro",
+  "type": "project",
+  "require": {
+    "php": ">=8.2",
+    "ext-curl": "*",
+    "ext-mbstring": "*",
+    "ext-openssl": "*",
+    "ext-pdo": "*",
+    "ext-pdo_mysql": "*",
+    "minishlink/web-push": "^11.0"
+  },
+  "config": {
+    "sort-packages": true,
+    "allow-plugins": {
+      "php-http/discovery": true
+    }
+  }
+}
