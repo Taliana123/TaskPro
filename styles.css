@@ -48,9 +48,10 @@ h1, h2, h3, p { margin-top: 0; }
 .auth-decoration span:nth-child(2) { background: #f0eafa; color: #886fb4; transform: rotate(7deg); }
 .auth-decoration span:nth-child(3) { background: #fff3dc; color: #bd8a38; transform: rotate(-6deg); }
 .auth-footer { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; color: #7d8b82; font-size: 12px; }
-.auth-robot { position: absolute; right: 7%; bottom: 6%; width: min(40%, 250px); aspect-ratio: 1; animation: taskbot-float 4s ease-in-out infinite; filter: drop-shadow(0 12px 18px rgba(103,76,171,.2)); }
-@keyframes taskbot-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-@media (prefers-reduced-motion: reduce) { .auth-robot { animation: none; } }
+.auth-robot { position: absolute; z-index: 1; right: 7%; bottom: 6%; display: block; width: min(40%, 250px); aspect-ratio: 1; border: 0; padding: 0; background: transparent; cursor: pointer; filter: drop-shadow(0 12px 18px rgba(103,76,171,.2)); }
+.auth-robot .taskbot-mascot__frame { animation: taskbot-idle 5.2s ease-in-out infinite; transform-origin: 50% 78%; }
+@keyframes taskbot-idle { 0%, 100% { transform: translateY(0) rotate(-1deg); } 24% { transform: translateY(-4px) rotate(.6deg); } 52% { transform: translateY(-9px) rotate(1deg); } 78% { transform: translateY(-3px) rotate(-.5deg); } }
+@media (prefers-reduced-motion: reduce) { .auth-robot .taskbot-mascot__frame { animation: none; } }
 .brand-stack { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-start; gap: 16px; }
 .sena-logo { width: 88px; height: 82px; object-fit: contain; }
 .side-brand { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 0 2px 37px; }

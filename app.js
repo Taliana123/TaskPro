@@ -765,7 +765,7 @@
   }
 
   function addPageBack(content, force = false) {
-    if (!force && ['home', 'focus'].includes(app.view)) return;
+    if (!force && ['home', 'focus', 'notes', 'library', 'study', 'grades', 'settings'].includes(app.view)) return;
     const heading = $('.page-heading', content);
     if (!heading) return;
     const button = document.createElement('button');
@@ -1212,7 +1212,7 @@
         if (!enabled) continue;
         const start = due - hours * 3600000;
         if (!task[field] && current >= start && current < start + 3600000) {
-          new Notification(`Entrega en ${hours} h`, { body: `${task.title}${task.subject ? ` · ${task.subject}` : ''}`, icon: './icon.svg', tag: `${task.id}-${field}` });
+          new Notification(`Entrega en ${hours} h`, { body: `${task.title}${task.subject ? ` · ${task.subject}` : ''}`, icon: './taskpro-icon-192.png', tag: `${task.id}-${field}` });
           task[field] = true;
           await saveRecord(task);
         }
@@ -1255,11 +1255,11 @@
     const modeSelect = panel.querySelector('#chat-mode');
     const aiConsent = panel.querySelector('#chat-ai-consent');
     modeSelect.value = app.mode;
-    aiConsent.disabled = app.mode === 'taskpro';
+    aiConsent.checked = app.user.settings?.aiExternalConsent === true;
+    aiConsent.addEventListener('change', () => persistChatConsent(panel, aiConsent));
     modeSelect.addEventListener('change', event => {
       app.mode = event.target.value;
-      if (app.mode === 'taskpro') aiConsent.checked = false;
-      aiConsent.disabled = app.mode === 'taskpro';
+      aiConsent.disabled = false;
     });
     panel.querySelector('.chat-close').addEventListener('click', () => closeChat(panel));
     panel.querySelector('#chat-voice').addEventListener('click', () => toggleChatVoice(panel));
@@ -1283,6 +1283,20 @@
     refreshChatSend(panel);
     enableChatDragging(panel);
     toggleChatVoice(panel);
+  }
+
+  function persistChatConsent(panel, checkbox) {
+    const previous = app.user.settings?.aiExternalConsent === true;
+    app.user.settings = { ...(app.user.settings || {}), aiExternalConsent: checkbox.checked };
+    panel.querySelector('#chat-status').textContent = 'Guardando tu preferencia…';
+    storeRequest('users', 'put', app.user).then(() => {
+      if (panel.isConnected) panel.querySelector('#chat-status').textContent = 'Preferencia de IA externa guardada en este dispositivo.';
+    }).catch(error => {
+      app.user.settings = { ...(app.user.settings || {}), aiExternalConsent: previous };
+      checkbox.checked = previous;
+      console.error('Could not save Taskbot AI consent.', error);
+      if (panel.isConnected) panel.querySelector('#chat-status').textContent = `No se guardó la preferencia de IA externa: ${error.message}`;
+    });
   }
 
   function closeChat(panel = $('.chat-panel')) {
@@ -1510,7 +1524,7 @@
     sendButton.disabled = input.disabled || !input.value.trim();
     panel.querySelector('#chat-voice').disabled = input.disabled;
     panel.querySelector('#chat-mode').disabled = input.disabled;
-    panel.querySelector('#chat-ai-consent').disabled = input.disabled || app.mode === 'taskpro';
+    panel.querySelector('#chat-ai-consent').disabled = input.disabled;
   }
 
   function sendChatMessage(panel, rawMessage) {
@@ -1520,8 +1534,8 @@
     const mode = app.mode;
     const useOnlineAI = shouldUseOnlineAI(message, mode);
     if (useOnlineAI && !panel.querySelector('#chat-ai-consent').checked) {
-      panel.querySelector('#chat-status').textContent = 'Para preguntas generales, activa el permiso de IA online. No compartas datos privados.';
-      if (app.voiceAwaitingReply) stopVoiceConversation(panel, 'Activa el permiso para IA online o cambia al modo TaskPro antes de preguntar.');
+      panel.querySelector('#chat-status').textContent = 'Activa la casilla de IA externa para responder esta pregunta. No compartas datos privados.';
+      if (app.voiceAwaitingReply) stopVoiceConversation(panel, 'Activa la casilla de IA externa o pregunta algo que Taskbot pueda resolver sin conexión.');
       return;
     }
     const voiceReply = app.voiceConversation && app.voiceAwaitingReply;
@@ -1537,7 +1551,7 @@
       if (!panel.isConnected) return;
       let spokenText = '';
       try {
-        const answer = useOnlineAI ? await requestTaskbotOnline() : answerChat(message, mode);
+        const answer = useOnlineAI ? await requestTaskbotOnline(mode) : answerChat(message, mode);
         spokenText = answer;
         if (panel.isConnected) addChatBubble(answer, false, panel);
       } catch (error) {
@@ -1568,48 +1582,80 @@
   }
 
   function shouldUseOnlineAI(message, mode) {
-    if (mode === 'taskpro') return false;
     const normalized = normalizeChatText(message);
     if (/^(?:hola|buenas(?: tardes| noches)?|buenos dias|gracias|ayuda)[!.,\s]*$/.test(normalized)) return false;
     if (extractArithmeticExpression(message)) return false;
     if (/^\s*(?:por favor\s+)?(?:resumir|resume|resumen|tarjetas?|flashcards?|preguntas?|quiz|repaso)\b/i.test(message)
       && extractStudyText(message).length >= 45) return false;
     if (/(?:plan|organiza|primero|priori)/.test(normalized) && /\bmis tareas\b|\bmis actividades\b/.test(normalized)) return false;
+    if (mode === 'taskpro') {
+      return answerChat(message, mode).startsWith('No estoy seguro de cómo resolver esa pregunta');
+    }
     return true;
   }
 
-  async function requestTaskbotOnline() {
+  async function requestTaskbotOnline(mode = app.mode) {
     const controller = new AbortController();
     app.chatController = controller;
     const timeout = window.setTimeout(() => controller.abort(), 30000);
-    const system = 'Eres Taskbot, un asistente de IA general que ayuda a estudiantes y responde también preguntas ajenas a TaskPro. Responde en el idioma del usuario con claridad y precisión. Explica paso a paso cuando sea útil. No inventes datos, citas ni fuentes; reconoce cuando no estés seguro y pide contexto si hace falta. No afirmes que has consultado internet ni que puedes ver archivos o imágenes que no se hayan enviado.';
+    const system = `Eres Taskbot, un asistente académico que también puede responder preguntas generales. Contesta en el idioma del usuario, directo y con tono amable. No uses encabezados como “Solución local paso a paso”; explica los cálculos con frases naturales y muestra solo los pasos útiles. No inventes datos, citas, fuentes ni funciones; reconoce la incertidumbre y pide el contexto necesario. No afirmes que consultaste internet ni que viste archivos o imágenes que no se hayan enviado.
+
+Guía fiable de TaskPro:
+- Es una PWA local-first. Las cuentas, tareas, notas, archivos y preferencias se guardan en IndexedDB de este navegador; no hay sincronización entre dispositivos ni una base de datos remota.
+- Las tareas guardan materia, prioridad, vencimiento, avance, estimación de tiempo, calificación, resultado, archivos adjuntos y opciones de aviso. Al guardar una tarea aparece en el calendario.
+- Las notas se guardan localmente; la biblioteca reúne archivos permitidos de hasta 8 MB y las fotos de perfil pueden ser de hasta 10 MB.
+- Hay calendario mensual y resumen semanal, búsqueda, papelera, perfil, preferencias de idioma/tema/tamaño de letra, calculadora de notas, promedios por periodo y exportación CSV/Word/impresión PDF.
+- El temporizador Pomodoro permite configurar de 1 a 1440 minutos, hace pausas de 5 minutos y una pausa larga de 15 minutos cada cuatro ciclos; registra sesiones por materia.
+- Taskbot tiene herramientas sin conexión para operaciones aritméticas, resúmenes extractivos, preguntas/tarjetas basadas en el texto pegado y organización de tareas. Las preguntas generales usan IA externa solo con el consentimiento marcado.
+- El reconocimiento de voz depende del navegador y puede requerir internet. No afirmes que TaskPro verifica el correo, sincroniza datos, analiza imágenes o envía avisos con la app cerrada.
+
+${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la aplicación basándote únicamente en esta guía. Si una función no aparece aquí, dilo con claridad.' : 'En modo General, responde también temas que no sean de TaskPro. Si una pregunta se refiere a TaskPro, usa la guía anterior y no supongas capacidades adicionales.'}`;
     const history = app.chatMessages.slice(-8).map(message => ({
       role: message.user ? 'user' : 'assistant',
       content: String(message.text).slice(0, 1200)
     }));
     try {
-      const response = await fetch('https://text.pollinations.ai/openai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'openai-fast', messages: [{ role: 'system', content: system }, ...history] }),
-        signal: controller.signal
-      });
-      if (!response.ok) {
-        if (response.status === 402 || response.status === 429) {
-          const retryAfter = Number(response.headers.get('Retry-After'));
-          const retryMessage = Number.isFinite(retryAfter) && retryAfter > 0
-            ? ` Inténtalo de nuevo en unos ${Math.ceil(retryAfter)} segundos.`
-            : ' Espera un poco y vuelve a intentarlo.';
-          throw new TaskbotServiceError(`Se alcanzó el límite gratuito de IA por ahora.${retryMessage}`);
+      let lastError = 'el proveedor no respondió';
+      for (const endpoint of ['https://text.pollinations.ai/openai', 'https://text.pollinations.ai/']) {
+        try {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: 'openai-fast', messages: [{ role: 'system', content: system }, ...history] }),
+            signal: controller.signal
+          });
+          if (!response.ok) {
+            if (response.status === 402 || response.status === 429) {
+              const retryAfter = Number(response.headers.get('Retry-After'));
+              const retryMessage = Number.isFinite(retryAfter) && retryAfter > 0
+                ? ` Inténtalo de nuevo en unos ${Math.ceil(retryAfter)} segundos.`
+                : ' Espera un poco y vuelve a intentarlo.';
+              throw new TaskbotServiceError(`Se alcanzó el límite gratuito de IA por ahora.${retryMessage}`);
+            }
+            if (response.status === 413) throw new TaskbotServiceError('La conversación es demasiado larga. Cierra y vuelve a abrir Taskbot para iniciar una conversación nueva.');
+            lastError = response.status >= 500 ? 'el servicio está temporalmente ocupado' : 'la primera ruta de consulta falló';
+            continue;
+          }
+          const contentType = response.headers.get('Content-Type') || '';
+          let answer = '';
+          if (endpoint.endsWith('/openai') || contentType.includes('application/json')) {
+            const payload = await response.json();
+            if (payload.error) {
+              lastError = 'el servicio rechazó la consulta';
+              continue;
+            }
+            answer = payload.choices?.[0]?.message?.content || '';
+          } else {
+            answer = await response.text();
+          }
+          if (typeof answer === 'string' && answer.trim()) return answer.trim();
+          lastError = 'el servicio devolvió una respuesta vacía';
+        } catch (error) {
+          if (error.name === 'AbortError' || error instanceof TaskbotServiceError) throw error;
+          lastError = error.name === 'TypeError' ? 'falló la conexión' : 'hubo un problema de comunicación';
         }
-        if (response.status === 413) throw new TaskbotServiceError('La conversación es demasiado larga. Cierra y vuelve a abrir Taskbot para iniciar una conversación nueva.');
-        throw new TaskbotServiceError(`El servicio de IA no está disponible ahora (HTTP ${response.status}).`);
       }
-      const payload = await response.json();
-      if (payload.error) throw new TaskbotServiceError('El servicio de IA rechazó la consulta. Inténtalo con una pregunta más breve.');
-      const answer = payload.choices?.[0]?.message?.content;
-      if (typeof answer !== 'string' || !answer.trim()) throw new TaskbotServiceError('El servicio de IA no devolvió una respuesta de texto.');
-      return answer.trim();
+      throw new TaskbotServiceError(`La IA externa no está disponible por ahora: ${lastError}. Inténtalo de nuevo más tarde; las herramientas sin conexión siguen disponibles.`);
     } finally {
       window.clearTimeout(timeout);
       if (app.chatController === controller) app.chatController = null;
@@ -1691,6 +1737,13 @@
         ? '¡Hola! Soy el asistente de TaskPro. Pregúntame cómo usar tareas, notas, calendario, biblioteca, reportes o Pomodoro.'
         : '¡Hola! Puedo trabajar con operaciones aritméticas básicas, resumir o convertir en preguntas el texto que compartas, y ayudarte a priorizar tus tareas.';
     }
+    const expression = extractArithmeticExpression(text);
+    if (expression) {
+      const solution = solveArithmetic(expression);
+      if (solution.error) return `No pude resolver esa operación: ${solution.error}`;
+      const steps = solution.steps.map((step, index) => `${index === 0 ? 'Primero' : 'Luego'}, ${step.replace(/\*/g, '×').replace(/\//g, '÷')}`).join('. ');
+      return `${steps ? `${steps}. ` : ''}Así que la respuesta es ${Number(solution.value.toFixed(8))}.`;
+    }
     if (mode === 'taskpro') {
       if (/promed|calific|reporte|excel|word|pdf/.test(lower)) return 'En “Notas y reportes” revisa el promedio del periodo de cuatro meses, calcula una nota objetivo y exporta CSV/Word o imprime para guardar como PDF.';
       if (/tarea|actividad|entrega|recordatorio/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa el título, materia y fecha de entrega; también puedes definir importancia, avance, tiempo estimado y recordatorios de 24 y 1 hora.';
@@ -1698,19 +1751,12 @@
       if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” ves las entregas por mes; en “Inicio” aparece el resumen semanal. Usa las flechas del calendario para cambiar de mes.';
       if (/(foto|imagen|avatar).*(perfil)|(perfil).*(foto|imagen|avatar)/.test(lower)) return 'Abre “Perfil” y elige una foto de la galería o pulsa “Tomar foto” para usar la cámara. Se aceptan imágenes compatibles de hasta 10 MB y se guardan optimizadas en este dispositivo.';
       if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes guardar documentos e imágenes permitidos de hasta 8 MB. Al crear una tarea, también puedes adjuntar archivos. Se guardan en este dispositivo.';
-      if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para elegir entre 1 y 1440 minutos por bloque. El temporizador registra la duración completada por materia, alterna con descansos de 5 minutos y ofrece uno largo cada cuatro ciclos.';
+      if (/pomodoro|temporizador|tiempo de estudio|modo concentraci[oó]n|descanso|pausa/.test(lower)) return 'Abre “Tiempo de estudio” para elegir entre 1 y 1440 minutos por bloque. El temporizador registra la duración completada por materia, alterna con descansos de 5 minutos y ofrece uno largo cada cuatro ciclos.';
       if (/perfil|configur|idioma|tema|oscuro|letra|seguridad/.test(lower)) return 'En “Perfil” puedes cambiar tu foto y preferencias. En “Configuración” puedes cambiar idioma, tema y tamaño de letra, activar avisos o descargar una copia de seguridad.';
       if (/sin conex|offline|internet|sincron/.test(lower)) return 'La app y sus datos locales pueden usarse sin conexión después de cargarla. Esta versión no sincroniza entre dispositivos ni envía datos a un servidor.';
       if (/correo|soporte|ayuda/.test(lower)) return 'Para soporte, abre “Configuración” y pulsa “Enviar correo”. Se abrirá un mensaje dirigido al correo de ayuda configurado.';
       if (/bot|gratis|ia|inteligencia artificial/.test(lower)) return 'Taskbot incluye herramientas locales gratuitas y, si activas el consentimiento, puede enviar preguntas generales a un servicio de IA online gratuito. El dictado y la lectura en voz alta dependen del navegador.';
       return 'No estoy seguro de cómo resolver esa pregunta sobre TaskPro todavía. Prueba preguntar por tareas, calendario, notas, archivos, Pomodoro, reportes o funcionamiento sin conexión.';
-    }
-    const expression = extractArithmeticExpression(text);
-    if (expression) {
-      const solution = solveArithmetic(expression);
-      if (solution.error) return `No pude resolver esa operación: ${solution.error}`;
-      const steps = solution.steps.length ? solution.steps.map((step, index) => `${index + 1}. ${step}`).join('\n') : 'La operación contiene un solo número.';
-      return `Solución local paso a paso:\n${steps}\nResultado: ${Number(solution.value.toFixed(8))}`;
     }
     if (/resum|resume|resumen/.test(lower)) {
       const content = extractStudyText(text);
