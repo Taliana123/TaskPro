@@ -1,0 +1,55 @@
+# TaskPro
+
+TaskPro es una PWA local-first para organizar tareas escolares, notas y tiempo de estudio. Está hecha sin dependencias de pago ni API de IA. La información se guarda en IndexedDB del navegador; al iniciar sesión por primera vez se registra el service worker y se prepara la interfaz para uso offline.
+
+La interfaz usa la paleta verde y lavanda de la referencia visual, con tarjetas pastel, navegación lateral y componentes adaptables a móvil.
+
+## Ejecutar en Windows
+
+Desde PowerShell, en esta carpeta:
+
+```powershell
+python -m http.server 8080
+```
+
+Abre `http://localhost:8080`. Para detener el servidor, usa `Ctrl+C`. El service worker y la instalación como PWA requieren `localhost` o HTTPS; abrir `index.html` directamente como archivo limita esas funciones.
+
+## Publicar y actualizar en Alwaysdata
+
+El sitio estático está configurado en `https://taskpro.alwaysdata.net/`. Para publicar los archivos actuales o subir cambios posteriores, ejecuta desde esta carpeta:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy-alwaysdata.ps1
+```
+
+El script transfiere únicamente los archivos necesarios del sitio usando SSH y la clave privada local `~\.ssh\taskpro_alwaysdata_deploy`. La clave pública debe estar registrada para el usuario SSH `taskpro` en Alwaysdata. No copies la clave privada al proyecto ni la compartas. Una vez registrado, el service worker consulta primero la versión publicada y conserva la copia en caché como respaldo offline.
+
+## Esquema de base de datos para XAMPP
+
+El archivo `schema-xampp.sql` crea la base `taskpro` y tablas para cuentas, tareas, notas, sesiones Pomodoro, archivos adjuntos y biblioteca. En XAMPP, abre phpMyAdmin, entra en la pestaña **SQL**, pega el contenido del archivo y ejecútalo. No borra bases ni tablas existentes.
+
+Este esquema es una estructura inicial; la PWA publicada todavía guarda datos en IndexedDB y no se conecta a MySQL. Para sincronizar cuentas y datos hará falta un backend (por ejemplo, PHP) que autentique al usuario, valide cada petición y consulte MySQL. La columna de contraseña almacena campos para hash y salt; nunca guardes contraseñas en texto plano.
+
+## Funciones disponibles
+
+- Registro local y acceso por documento, validación de Gmail y contraseña alfanumérica de 10 a 15 caracteres.
+- Tareas con materia, importancia, vencimiento, avance, estimación, calificación y archivos adjuntos.
+- Calendario mensual, vista semanal, notas con guardado automático, biblioteca local y papelera recuperable.
+- Panel de inicio con calendario compacto, acceso rápido al chat de ayuda y perfil independiente.
+- Notificaciones 24 horas y 1 hora antes mientras la aplicación está abierta y el navegador permite avisos.
+- Pomodoro 25/5, descanso largo cada cuatro ciclos, historial por materia y vista de concentración.
+- Promedios del periodo de cuatro meses, calculadora de notas, CSV compatible con Excel, documento Word e impresión/guardar como PDF.
+- Asistente local de estudio y de uso de TaskPro. No es una IA general: declara sus límites, no analiza imágenes y no inventa respuestas cuando no tiene suficiente información.
+- Preferencias de idioma, tema claro/oscuro y tamaño de letra, búsqueda, copia de seguridad JSON y diseño adaptable.
+
+El selector de idioma cambia los nombres de navegación, el breadcrumb y el formato de fechas; el resto de esta primera interfaz aún está en español.
+
+## Alcance y seguridad
+
+Esta entrega es una aplicación de navegador, no un servicio multiusuario desplegado. IndexedDB es la base de datos local; los perfiles y registros no se sincronizan entre equipos, no se envían a un servidor y no quedan protegidos frente a alguien con acceso al mismo perfil del navegador o al dispositivo. Las contraseñas se derivan con PBKDF2, pero el inicio de sesión local no sustituye autenticación de servidor.
+
+El dominio Gmail se valida al registrarse, pero no se verifica la propiedad de la dirección: no hay backend SMTP ni se envía un código. La edad se selecciona como mayor/menor de 18, no se comprueba identidad. Las notificaciones se revisan mientras TaskPro está abierta y dependen de permisos del navegador.
+
+Alwaysdata sirve esta entrega como sitio estático. No hay base de datos remota, correo, copias de seguridad de servidor ni sincronización multi-dispositivo. Para producción con sincronización segura entre dispositivos se necesita un backend HTTPS con autenticación, verificación de correo, almacenamiento privado de archivos y políticas de respaldo. No introduzcas datos sensibles en esta versión local.
+
+El logotipo SENA visible en la interfaz es el archivo proporcionado por el usuario.

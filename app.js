@@ -1,0 +1,1042 @@
+(() => {
+  'use strict';
+
+  const DB_NAME = 'taskpro-local-v1';
+  const MAX_FILE_SIZE = 8 * 1024 * 1024;
+  const ALLOWED_TYPES = new Set([
+    'application/pdf', 'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'text/plain', 'image/png', 'image/jpeg', 'image/webp'
+  ]);
+  const STRINGS = {
+    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Chat de Ayuda', profile: 'Perfil', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Reportes', settings: 'Configuración' },
+    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Help chat', profile: 'Profile', library: 'Library', study: 'Study time', grades: 'Reports', settings: 'Settings' }
+  };
+  const app = {
+    db: null,
+    user: null,
+    records: [],
+    view: 'home',
+    query: '',
+    taskFilter: 'all',
+    month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+    timer: null,
+    secondsLeft: 25 * 60,
+    isRest: false,
+    reminderTimer: null,
+    sessionSubject: '',
+    mode: 'academic',
+    cycles: 0,
+    toastTimer: null
+  };
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const nowIso = () => new Date().toISOString();
+  const newId = () => crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  const fmtDate = (value, options = { month: 'short', day: 'numeric' }) => {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Intl.DateTimeFormat(app.user?.settings?.language || 'es-CO', options).format(date);
+  };
+  const fmtTime = value => {
+    if (!value) return '';
+    return new Intl.DateTimeFormat(app.user?.settings?.language || 'es-CO', { hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+  };
+  const fmtDue = value => value ? `${fmtDate(value)} · ${fmtTime(value)}` : 'Sin fecha';
+  const toLocalInput = value => {
+    const date = new Date(value);
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    return date.toISOString().slice(0, 16);
+  };
+  const setStatus = message => { $('#online-status').textContent = message; };
+
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('users')) db.createObjectStore('users', { keyPath: 'document' });
+        if (!db.objectStoreNames.contains('records')) {
+          const records = db.createObjectStore('records', { keyPath: 'id' });
+          records.createIndex('userId', 'userId', { unique: false });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('No se pudo abrir la base local.'));
+    });
+  }
+
+  function storeRequest(storeName, method, value) {
+    return new Promise((resolve, reject) => {
+      const transaction = app.db.transaction(storeName, method === 'get' || method === 'getAll' ? 'readonly' : 'readwrite');
+      const store = transaction.objectStore(storeName);
+      let request;
+      if (method === 'getAllByUser') request = store.index('userId').getAll(value);
+      else if (method === 'get') request = store.get(value);
+      else if (method === 'getAll') request = store.getAll();
+      else if (method === 'delete') request = store.delete(value);
+      else request = store[method](value);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Error al guardar datos en el dispositivo.'));
+      transaction.onabort = () => reject(transaction.error || new Error('La transacción local fue cancelada.'));
+    });
+  }
+
+  async function saveRecord(record) {
+    record.updatedAt = nowIso();
+    await storeRequest('records', 'put', record);
+    const index = app.records.findIndex(item => item.id === record.id);
+    if (index >= 0) app.records[index] = record;
+    else app.records.unshift(record);
+    return record;
+  }
+
+  async function refreshRecords() {
+    app.records = (await storeRequest('records', 'getAllByUser', app.user.document)).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  }
+
+  async function hashPassword(password, saltHex) {
+    if (!crypto.subtle) throw new Error('Este navegador no ofrece almacenamiento criptográfico. Abre TaskPro desde localhost o una conexión HTTPS.');
+    const salt = saltHex ? Uint8Array.from(saltHex.match(/.{2}/g), byte => parseInt(byte, 16)) : crypto.getRandomValues(new Uint8Array(16));
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 120000, hash: 'SHA-256' }, key, 256);
+    return { salt: [...salt].map(byte => byte.toString(16).padStart(2, '0')).join(''), hash: [...new Uint8Array(bits)].map(byte => byte.toString(16).padStart(2, '0')).join('') };
+  }
+
+  function showAuthMessage(text, success = false) {
+    const box = $('#auth-message');
+    box.textContent = text;
+    box.classList.remove('hidden', 'success');
+    if (success) box.classList.add('success');
+  }
+
+  function switchAuth(tab) {
+    const login = tab === 'login';
+    $('#login-form').classList.toggle('hidden', !login);
+    $('#register-form').classList.toggle('hidden', login);
+    $('#login-tab').classList.toggle('active', login);
+    $('#register-tab').classList.toggle('active', !login);
+    $('#login-tab').setAttribute('aria-selected', String(login));
+    $('#register-tab').setAttribute('aria-selected', String(!login));
+    $('#auth-message').classList.add('hidden');
+  }
+
+  async function register(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const values = Object.fromEntries(new FormData(form));
+    const doc = values.document.trim();
+    const email = values.email.trim().toLowerCase();
+    if (!/^[0-9]{5,15}$/.test(doc)) return showAuthMessage('El documento debe tener entre 5 y 15 números.');
+    if (!/^[a-z0-9._%+-]+@gmail\.com$/i.test(email)) return showAuthMessage('Usa una dirección que termine en @gmail.com.');
+    if (!/^[A-Za-z0-9]{10,15}$/.test(values.password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres, solo letras y números.');
+    if (await storeRequest('users', 'get', doc)) return showAuthMessage('Ya existe una cuenta con ese número de documento.');
+    const credentials = await hashPassword(values.password);
+    const user = {
+      document: doc, documentType: values.documentType, firstName: values.firstName.trim(), lastName: values.lastName.trim(),
+      email, phone: values.phone.trim(), ageGroup: values.ageGroup, salt: credentials.salt, passwordHash: credentials.hash,
+      emailVerified: false, createdAt: nowIso(), settings: { language: 'es', theme: 'light', largeText: false }
+    };
+    await storeRequest('users', 'put', user);
+    app.user = user;
+    sessionStorage.setItem('taskpro-user', doc);
+    await enterWorkspace();
+    toast('Cuenta creada en este dispositivo. El correo no fue verificado.');
+  }
+
+  async function login(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const values = Object.fromEntries(new FormData(form));
+    const doc = values.document.trim();
+    const user = await storeRequest('users', 'get', doc);
+    if (!user) return showAuthMessage('No encontramos una cuenta con ese documento. Revisa los datos o crea una cuenta.');
+    if (!/^[A-Za-z0-9]{10,15}$/.test(values.password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres alfanuméricos.');
+    const credentials = await hashPassword(values.password, user.salt);
+    if (credentials.hash !== user.passwordHash) return showAuthMessage('La contraseña no coincide. Inténtalo de nuevo.');
+    app.user = user;
+    sessionStorage.setItem('taskpro-user', doc);
+    await enterWorkspace();
+  }
+
+  async function enterWorkspace() {
+    $('#auth').classList.add('hidden');
+    $('#workspace').classList.remove('hidden');
+    document.body.classList.toggle('dark', app.user.settings?.theme === 'dark');
+    document.body.classList.toggle('large-text', Boolean(app.user.settings?.largeText));
+    $('#profile-name').textContent = `${app.user.firstName} ${app.user.lastName}`;
+    const initial = (app.user.firstName || 'E').slice(0, 1).toUpperCase();
+    $('#avatar').textContent = initial;
+    $('#top-avatar').textContent = initial;
+    $('#top-profile-name').textContent = (app.user.firstName || 'Estudiante').split(' ')[0];
+    $('#current-section').textContent = STRINGS[app.user.settings?.language || 'es'].home;
+    await refreshRecords();
+    render();
+    checkReminders();
+    if (!app.reminderTimer) app.reminderTimer = window.setInterval(checkReminders, 60000);
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('./sw.js').catch(() => setStatus('Sin conexión · la instalación offline no está disponible en este origen'));
+    }
+  }
+
+  function signOut() {
+    clearInterval(app.timer);
+    app.timer = null;
+    clearInterval(app.reminderTimer);
+    app.reminderTimer = null;
+    sessionStorage.removeItem('taskpro-user');
+    app.user = null;
+    $('#workspace').classList.add('hidden');
+    $('#auth').classList.remove('hidden');
+    $('#login-form').reset();
+    showAuthMessage('Sesión cerrada. Tus datos permanecen guardados en este dispositivo.', true);
+  }
+
+  const active = type => app.records.filter(item => item.type === type && !item.deleted);
+  const tasks = () => active('task');
+  const notes = () => active('note');
+  const completedTasks = () => tasks().filter(item => item.status === 'completed');
+  const periodFor = date => `${date.getFullYear()}-P${Math.floor(date.getMonth() / 4) + 1}`;
+  const currentTerm = () => periodFor(new Date());
+  const taskAverage = items => {
+    const grades = items.filter(item => item.result && item.grade !== '' && item.grade !== null && Number.isFinite(Number(item.grade))).map(item => Number(item.grade));
+    return grades.length ? grades.reduce((sum, grade) => sum + grade, 0) / grades.length : null;
+  };
+  const termTasks = () => completedTasks().filter(item => item.term === currentTerm());
+  const currentAverage = () => taskAverage(termTasks());
+
+  function toast(message) {
+    const node = $('#toast');
+    node.textContent = message;
+    node.classList.add('visible');
+    clearTimeout(app.toastTimer);
+    app.toastTimer = setTimeout(() => node.classList.remove('visible'), 3000);
+  }
+
+  function dueSoon(item) {
+    const due = new Date(item.dueAt).getTime();
+    if (!due || item.status === 'completed') return 'Sin entregar';
+    const diff = due - Date.now();
+    if (diff < 0) return 'Vencida';
+    if (diff < 86400000) return `En ${Math.max(1, Math.ceil(diff / 3600000))} h`;
+    return fmtDate(item.dueAt);
+  }
+
+  function priorityLabel(value) {
+    return ({ high: 'Alta', medium: 'Media', low: 'Baja' })[value] || 'Media';
+  }
+
+  function filteredTasks(limit = Infinity) {
+    let list = tasks();
+    if (app.taskFilter === 'pending') list = list.filter(item => item.status !== 'completed');
+    if (app.taskFilter === 'completed') list = list.filter(item => item.status === 'completed');
+    if (app.taskFilter === 'high') list = list.filter(item => item.priority === 'high');
+    if (app.query) {
+      const query = app.query.toLocaleLowerCase();
+      list = list.filter(item => `${item.title} ${item.subject} ${item.description}`.toLocaleLowerCase().includes(query));
+    }
+    return list.sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'completed' ? 1 : -1;
+      return new Date(a.dueAt || 0) - new Date(b.dueAt || 0);
+    }).slice(0, limit);
+  }
+
+  function taskRow(item, full = false) {
+    const done = item.status === 'completed';
+    return `<article class="task-row" data-id="${esc(item.id)}">
+      <input class="task-check" type="checkbox" aria-label="Marcar ${esc(item.title)} como ${done ? 'pendiente' : 'completada'}" data-action="check-task" ${done ? 'checked' : ''}>
+      <div class="task-info"><p class="task-title">${esc(item.title)}${done ? ' ✓' : ''}</p>
+        <div class="task-meta"><span>${esc(item.subject || 'Sin materia')}</span><span>·</span><span>${Number(item.progress || 0)} %</span><span class="priority ${esc(item.priority || 'medium')}">${priorityLabel(item.priority)}</span>${item.result ? `<span class="tag">${item.result === 'approved' ? 'Aprobó' : 'No aprobó'}${item.grade !== '' && item.grade != null ? ` · ${esc(item.grade)}` : ''}</span>` : ''}</div>
+        <div class="progress-track" aria-label="Avance ${Number(item.progress || 0)} por ciento"><span style="width:${Math.max(0, Math.min(100, Number(item.progress || 0)))}%"></span></div>
+      </div>
+      <time class="task-due" datetime="${esc(item.dueAt || '')}">${esc(dueSoon(item))}</time>
+      ${full ? `<div class="row-actions"><button title="Editar tarea" aria-label="Editar tarea" data-action="edit-task">✎</button><button title="Enviar a papelera" aria-label="Enviar a papelera" data-action="trash-record">⌫</button></div>` : ''}
+    </article>`;
+  }
+
+  function weekStrip() {
+    const today = new Date();
+    const start = new Date(today);
+    const day = (start.getDay() + 6) % 7;
+    start.setDate(start.getDate() - day);
+    return `<div class="week-strip">${Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      const count = tasks().filter(item => item.status !== 'completed' && new Date(item.dueAt).toDateString() === date.toDateString()).length;
+      return `<div class="week-day ${date.toDateString() === today.toDateString() ? 'today' : ''}"><span>${new Intl.DateTimeFormat('es-CO', { weekday: 'short' }).format(date)}</span><strong>${date.getDate()}</strong>${count ? '<i aria-label="' + count + ' tareas"></i>' : ''}</div>`;
+    }).join('')}</div>`;
+  }
+
+  function miniCalendar() {
+    const year = app.month.getFullYear();
+    const month = app.month.getMonth();
+    const first = new Date(year, month, 1);
+    const start = new Date(year, month, 1 - ((first.getDay() + 6) % 7));
+    const dueDates = new Set(tasks().filter(item => item.status !== 'completed').map(item => new Date(item.dueAt).toDateString()));
+    const labels = ['L','M','M','J','V','S','D'];
+    const days = Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      const classes = [
+        date.getMonth() === month ? '' : 'outside',
+        date.toDateString() === new Date().toDateString() ? 'today' : '',
+        dueDates.has(date.toDateString()) ? 'has-event' : ''
+      ].filter(Boolean).join(' ');
+      return `<span class="mini-day ${classes}" title="${esc(fmtDate(date, { month: 'long', day: 'numeric' }))}${dueDates.has(date.toDateString()) ? ' · tarea pendiente' : ''}">${date.getDate()}</span>`;
+    }).join('');
+    return `<section class="panel mini-calendar"><div class="panel-heading"><div><h2>Calendario</h2><p>${esc(new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' }).format(app.month))}</p></div><button class="text-button" data-view="calendar">Ver calendario →</button></div><div class="mini-calendar-grid">${labels.map(label => `<span class="mini-weekday">${label}</span>`).join('')}${days}</div></section>`;
+  }
+
+  function homeView() {
+    const pending = tasks().filter(item => item.status !== 'completed').length;
+    const completed = completedTasks().length;
+    const thisWeek = tasks().filter(item => {
+      const due = new Date(item.dueAt);
+      const now = new Date();
+      const limit = new Date(now);
+      limit.setDate(now.getDate() + 7);
+      return item.status !== 'completed' && due >= new Date(now.toDateString()) && due <= limit;
+    }).length;
+    const average = currentAverage();
+    const averageText = average === null ? '—' : `${average.toFixed(1)}%`;
+    const first = (app.user.firstName || 'estudiante').split(' ')[0];
+    return `<div class="welcome-row"><div><span class="eyebrow">${esc(fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase())}</span><h1>Hola, ${esc(first)} <span aria-hidden="true">👋</span></h1><p>Organiza tus tareas y alcanza tus metas.</p></div><div class="welcome-side"><div class="welcome-note"><span aria-hidden="true">🌟</span><div><strong>Recuerda:</strong><small>¡Tú puedes!</small></div></div><div class="heading-actions"><button class="button button-quiet" data-action="new-note">＋ Nota rápida</button><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div></div></div>
+      <section class="stat-grid" aria-label="Resumen de estudio">
+        <article class="stat-card" style="--stat-tint:var(--mint)"><div class="stat-top"><span>Tareas completadas</span><span class="stat-icon">✓</span></div><strong>${completed}</strong><small>Un logro a la vez</small></article>
+        <article class="stat-card" style="--stat-tint:var(--lavender)"><div class="stat-top"><span>Pendientes</span><span class="stat-icon">▦</span></div><strong>${pending}</strong><small>${thisWeek} durante los próximos 7 días</small></article>
+        <article class="stat-card" style="--stat-tint:var(--peach)"><div class="stat-top"><span>Promedio actual</span><span class="stat-icon">★</span></div><strong>${averageText}</strong><small>${esc(currentTerm().replace('-', ' · '))}</small></article>
+      </section>
+      <div class="dashboard-grid"><div class="dashboard-main">
+        <section class="panel"><div class="panel-heading"><div><h2>Lo que viene</h2><p>Tus próximas tareas, ordenadas por fecha</p></div><button class="text-button" data-view="tasks">Ver todas →</button></div><div class="task-list">${filteredTasks(5).length ? filteredTasks(5).map(item => taskRow(item)).join('') : emptyState('Todo despejado', 'Agrega una tarea para empezar a planear.', '＋')}</div></section>
+        <section class="panel"><div class="panel-heading"><div><h2>Tu semana</h2><p>Un vistazo de lunes a domingo</p></div><button class="text-button" data-view="calendar">Abrir calendario →</button></div>${weekStrip()}</section>
+      </div><div class="dashboard-side">
+        ${miniCalendar()}
+        <section class="panel insight-card"><span class="insight-emoji">🌱</span><h3>Un consejo amable</h3><p>${pending ? `Empieza por una tarea pequeña de tus ${pending} pendientes. Completarla ayuda a tomar impulso.` : 'Este es un buen momento para revisar tus notas o planear la próxima semana.'}</p><button class="text-button" data-action="focus">Probar modo concentración →</button></section>
+        <section class="panel"><div class="panel-heading"><div><h2>Notas importantes</h2><p>Ideas para tener a mano</p></div><button class="text-button" data-view="notes">Ver notas →</button></div>${notes().filter(note => note.important).slice(0, 3).map(note => `<div class="session-row"><span>✦ ${esc(note.title)}</span><span>${esc(note.subject || 'General')}</span></div>`).join('') || '<div class="empty-state"><p>Tus notas importantes aparecerán aquí.</p></div>'}</section>
+      </div></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+  }
+
+  function taskView() {
+    const list = filteredTasks();
+    return `<div class="page-heading"><div><span class="eyebrow">MANTÉN EL RITMO</span><h1>Mis tareas</h1><p>Todo lo que tienes pendiente, en un solo lugar.</p></div><div class="heading-actions"><button class="button button-primary" data-action="new-task">＋ Agregar tarea</button></div></div>
+      <div class="filters-row" role="group" aria-label="Filtrar tareas">
+        ${[['all','Todas'],['pending','Pendientes'],['high','Prioridad alta'],['completed','Completadas']].map(([value,label]) => `<button class="filter-chip ${app.taskFilter === value ? 'active' : ''}" data-action="filter-tasks" data-filter="${value}">${label}</button>`).join('')}
+        <button class="filter-chip" data-action="focus">◎ Modo concentración</button>
+      </div>
+      <section class="panel"><div class="full-task-list">${list.length ? list.map(item => taskRow(item, true)).join('') : emptyState('No hay tareas en esta vista', 'Cambia el filtro o agrega una nueva tarea.', '▤')}</div></section>
+      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+  }
+
+  function calendarView() {
+    const year = app.month.getFullYear();
+    const month = app.month.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const offset = (firstDay.getDay() + 6) % 7;
+    const start = new Date(year, month, 1 - offset);
+    const count = 42;
+    const events = tasks().filter(item => item.status !== 'completed').map(item => ({ date: new Date(item.dueAt), title: item.title, priority: item.priority, type: 'task' }))
+      .concat(notes().filter(note => note.important && note.remindAt).map(note => ({ date: new Date(note.remindAt), title: note.title, type: 'note' })));
+    const days = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+    const cells = Array.from({ length: count }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      const dayEvents = events.filter(event => !Number.isNaN(event.date.getTime()) && event.date.toDateString() === date.toDateString());
+      const classes = `${date.getMonth() === month ? '' : 'muted'} ${date.toDateString() === new Date().toDateString() ? 'today' : ''}`;
+      return `<div class="calendar-cell ${classes}"><span class="calendar-date">${date.getDate()}</span>${dayEvents.slice(0, 3).map(event => `<div class="calendar-event ${event.type === 'note' ? 'note' : event.priority === 'high' ? 'high' : ''}" title="${esc(event.title)}">${esc(event.title)}</div>`).join('')}</div>`;
+    }).join('');
+    return `<div class="page-heading"><div><span class="eyebrow">PLANEA CON CALMA</span><h1>Calendario</h1><p>Entregas y recordatorios en una vista mensual.</p></div><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div>
+      <section class="panel"><div class="calendar-toolbar"><button class="icon-button" data-action="month-prev" aria-label="Mes anterior">‹</button><h2>${esc(new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' }).format(app.month))}</h2><button class="icon-button" data-action="month-next" aria-label="Mes siguiente">›</button></div><div class="calendar-grid">${days.map(day => `<div class="calendar-cell calendar-weekday">${day}</div>`).join('')}${cells}</div></section>
+      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+  }
+
+  function noteView() {
+    let list = notes();
+    if (app.query) list = list.filter(note => `${note.title} ${note.body} ${note.subject}`.toLowerCase().includes(app.query.toLowerCase()));
+    return `<div class="page-heading"><div><span class="eyebrow">TUS IDEAS, SIEMPRE A MANO</span><h1>Notas</h1><p>Se guardan en este dispositivo mientras escribes.</p></div><button class="button button-primary" data-action="new-note">＋ Nueva nota</button></div>
+      ${list.length ? `<div class="note-grid">${list.map(note => `<article class="note-card" data-id="${esc(note.id)}"><small>${esc(note.subject || 'General')} · ${esc(fmtDate(note.updatedAt))}${note.important ? ' · ✦ Importante' : ''}</small><h3>${esc(note.title)}</h3><p>${esc(note.body || 'Sin contenido todavía.')}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note" aria-label="Editar nota">✎</button><button class="icon-quiet" data-action="trash-record" aria-label="Enviar nota a papelera">⌫</button></div></article>`).join('')}</div>` : `<section class="panel">${emptyState('Una página en blanco', 'Crea una nota para guardar ideas, apuntes o enlaces.', '▧')}</section>`}
+      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+  }
+
+  function attachmentItems() {
+    const files = [];
+    for (const task of tasks()) for (const file of task.attachments || []) files.push({ ...file, taskId: task.id, taskTitle: task.title, subject: task.subject });
+    for (const file of active('file')) files.push(file);
+    return files.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }
+
+  function libraryView() {
+    const files = attachmentItems().filter(file => !app.query || `${file.name} ${file.subject} ${file.taskTitle}`.toLowerCase().includes(app.query.toLowerCase()));
+    return `<div class="page-heading"><div><span class="eyebrow">TUS MATERIALES</span><h1>Biblioteca</h1><p>Archivos guardados en tu dispositivo, organizados por actividad.</p></div><button class="button button-primary" data-action="upload-file">↑ Subir archivo</button></div>
+      <section class="panel"><div class="panel-heading"><div><h2>Archivos y fotografías</h2><p>PDF, Office, texto e imágenes · máximo 8 MB por archivo.</p></div><span class="tag">${files.length} archivos</span></div>
+      ${files.length ? `<div class="file-list">${files.map(file => `<div class="file-row" data-file-id="${esc(file.id || '')}" data-task-id="${esc(file.taskId || '')}"><span class="file-icon">${String(file.mimeType || file.type || '').startsWith('image/') ? '▧' : '▱'}</span><div><strong>${esc(file.name)}</strong><small>${esc(file.subject || 'Sin materia')} · ${esc(file.taskTitle || 'Biblioteca')} · ${esc(fmtDate(file.createdAt))}</small></div><span class="tag">${esc(formatBytes(file.size || file.blob?.size || 0))}</span><div class="row-actions"><button data-action="download-file" aria-label="Descargar ${esc(file.name)}" title="Descargar">↓</button>${file.taskId ? '' : `<button data-action="delete-file" aria-label="Enviar archivo a papelera" title="Enviar a papelera">⌫</button>`}</div></div>`).join('')}</div>` : emptyState('Tu biblioteca está vacía', 'Adjunta archivos a una tarea o sube materiales aquí.', '▱')}
+      </section><input id="library-upload" class="hidden" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp"><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes) return '—';
+    return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function studyMinutes() {
+    return active('study').reduce((total, session) => total + Number(session.minutes || 0), 0);
+  }
+
+  function studyView() {
+    const sessions = active('study');
+    const recent = sessions.slice(0, 8);
+    return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div><button class="button button-quiet" data-action="focus">◎ Enfocarme en una tarea</button></div>
+      <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
+      <section class="panel"><div class="panel-heading"><div><h2>Tu historial</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Materia para la siguiente sesión<input id="study-subject" maxlength="60" placeholder="Ej. Matemáticas"></label>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
+      <div class="panel-heading" style="margin-top:20px"><div><h2>Modo concentración</h2><p>Deja solo una tarea en pantalla y trabaja sin distracciones.</p></div></div><button class="button button-soft" data-action="focus">Elegir tarea →</button></section></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+  }
+
+  function gradeView() {
+    const term = termTasks();
+    const value = taskAverage(term);
+    const grades = term.filter(task => Number.isFinite(Number(task.grade)) && task.grade !== '' && task.grade != null);
+    const groups = {};
+    for (const task of grades) {
+      const key = task.subject || 'Sin materia';
+      groups[key] = groups[key] || [];
+      groups[key].push(Number(task.grade));
+    }
+    const chart = Object.entries(groups).length ? `<div class="bar-chart" role="img" aria-label="Promedio por materia">${Object.entries(groups).map(([subject, values]) => {
+      const score = values.reduce((sum, item) => sum + item, 0) / values.length;
+      return `<div class="bar-column"><strong>${score.toFixed(1)}</strong><i style="height:${Math.max(3, Math.min(100, score))}%"></i><span>${esc(subject)}</span></div>`;
+    }).join('')}</div>` : emptyState('Sin calificaciones todavía', 'Al finalizar una tarea, registra si aprobaste y tu nota.', '⌁');
+    return `<div class="page-heading"><div><span class="eyebrow">REVISA TU PROGRESO</span><h1>Notas y reportes</h1><p>Promedios del periodo de cuatro meses y herramientas para planear.</p></div><div class="heading-actions"><button class="button button-quiet" data-action="export-csv">↓ Excel (CSV)</button><button class="button button-quiet" data-action="export-word">↓ Word</button><button class="button button-primary" data-action="print-report">Imprimir / PDF</button></div></div>
+      <div class="grade-grid"><section class="panel"><div class="panel-heading"><div><h2>Promedio del periodo</h2><p>${esc(currentTerm().replace('-', ' · '))} · escala de 0 a 100</p></div></div><div class="stat-card" style="--stat-tint:var(--mint);border:0;background:var(--surface-soft)"><span>Calificaciones registradas</span><strong>${value === null ? '—' : `${value.toFixed(1)}%`}</strong><small>${grades.length} actividades finalizadas</small></div><p style="margin:15px 0 0;color:var(--muted);font-size:10px">Mejora continua: revisa las actividades que aún no tienen nota y pide retroalimentación cuando la necesites.</p></section>
+      <section class="panel"><div class="panel-heading"><div><h2>Promedio por materia</h2><p>Calificaciones del periodo actual</p></div></div>${chart}</section></div>
+      <section class="panel grade-calculator" style="margin-top:15px"><div class="panel-heading"><div><h2>Calculadora de notas</h2><p>Estima la calificación que necesitas en tu próxima actividad.</p></div></div><div class="form-grid"><label class="settings-field">Promedio actual<input id="calc-current" type="number" min="0" max="100" step="0.1" value="${value === null ? '' : value}" placeholder="Ej. 75"></label><label class="settings-field">Actividades calificadas<input id="calc-count" type="number" min="0" max="100" value="${grades.length || 3}"></label><label class="settings-field">Promedio objetivo<input id="calc-target" type="number" min="0" max="100" step="0.1" value="80"></label><label class="settings-field">Resultado<input id="calc-result" readonly placeholder="Completa los datos"></label></div><button class="button button-soft" style="margin-top:12px" data-action="calculate-grade">Calcular nota necesaria</button></section>
+      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Actividades evaluadas</h2><p>Periodo actual · incluye estado y nota</p></div></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row"><span class="task-icon">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : 'No aprobó'}</div></div><strong>${task.grade === '' || task.grade == null ? '—' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Finaliza una tarea con estado y nota para ver tu periodo.</p></div>'}</section><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+  }
+
+  function settingsView() {
+    const settings = app.user.settings || {};
+    const trash = app.records.filter(item => item.deleted);
+    return `<div class="page-heading"><div><span class="eyebrow">A TU MANERA</span><h1>Configuración</h1><p>Personaliza TaskPro y administra tus datos locales.</p></div></div>
+      <div class="settings-grid"><section class="panel"><h2>Mi perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><button class="button button-soft" style="margin-top:14px" data-action="save-profile">Guardar perfil</button></section>
+      <section class="panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
+      <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Las cuentas, contraseñas y datos viven en este navegador. La contraseña se deriva con PBKDF2. No hay servidor ni correo de verificación; no uses la misma contraseña que en otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos del navegador</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos 24 h y 1 h antes requieren que TaskPro esté abierto.</small></section>
+      <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><div class="panel-heading" style="margin-top:19px"><h2>Papelera (${trash.length})</h2></div>${trash.length ? trash.map(item => `<div class="session-row"><span>${esc(item.title || item.name || 'Elemento')} · ${esc(item.type)}</span><span><button class="text-button" data-action="restore-record" data-id="${esc(item.id)}">Recuperar</button> <button class="text-button" data-action="purge-record" data-id="${esc(item.id)}">Eliminar</button></span></div>`).join('') : '<small style="color:var(--muted)">No hay elementos en la papelera.</small>'}</section>
+      <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">El asistente de TaskPro funciona sin conexión con respuestas y herramientas locales. No es un modelo de IA general ni analiza imágenes. Las preguntas que no pueda resolver se indicarán claramente.</p><button class="button button-soft" data-action="chat-toggle">Abrir asistente ✦</button><button class="button button-quiet button-small" style="margin-left:7px" data-action="help-email">Enviar correo de ayuda</button></section></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir asistente">✦</button>`;
+  }
+
+  function profileView() {
+    const fullName = `${app.user.firstName} ${app.user.lastName}`.trim();
+    const settings = app.user.settings || {};
+    return `<div class="page-heading"><div><span class="eyebrow">TU ESPACIO PERSONAL</span><h1>Mi perfil</h1><p>Tu información y preferencias de estudio.</p></div><button class="button button-primary" data-view="settings">Editar perfil</button></div>
+      <div class="profile-layout"><div class="profile-column"><section class="panel profile-hero"><span class="avatar profile-avatar">${esc((app.user.firstName || 'E').slice(0, 1).toUpperCase())}</span><div><span class="tag">Estudiante TaskPro</span><h2>${esc(fullName)}</h2><p>${esc(app.user.email)}</p></div></section>
+      <section class="panel profile-details"><h2>Datos de cuenta</h2><div class="session-row"><span>Tipo de documento</span><strong>${esc(app.user.documentType)}</strong></div><div class="session-row"><span>Número de documento</span><strong>${esc(app.user.document)}</strong></div><div class="session-row"><span>Celular</span><strong>${esc(app.user.phone || 'Sin registrar')}</strong></div><div class="session-row"><span>Edad</span><strong>${app.user.ageGroup === 'minor' ? 'Menor de 18' : 'Mayor de 18'}</strong></div><div class="session-row"><span>Tareas completadas</span><strong>${completedTasks().length}</strong></div></section></div>
+      <div class="profile-column"><section class="panel"><h2>Configuración</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
+      <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:12px 0;color:var(--muted);font-size:11px;line-height:1.6">¿Necesitas ayuda? Escríbenos y te orientaremos.</p><a class="text-button" href="mailto:cardozo.15guzman.07@gmail.com">cardozo.15guzman.07@gmail.com</a></section></div></div>`;
+  }
+
+  function focusView() {
+    const unfinished = tasks().filter(item => item.status !== 'completed');
+    const task = unfinished.find(item => item.id === app.focusId) || unfinished[0];
+    if (!task) return `<div class="focus-screen"><div class="focus-card"><span class="insight-emoji">🎉</span><h2>No tienes tareas pendientes</h2><p>Agrega una actividad para iniciar una sesión de concentración.</p><button class="button button-primary" data-action="new-task">Crear tarea</button><br><button class="text-button focus-exit" data-view="home">Volver a inicio</button></div></div>`;
+    return `<div class="focus-screen"><div class="focus-card"><span class="eyebrow">MODO CONCENTRACIÓN</span><div class="timer-ring" style="margin:20px auto"><span id="timer-display" class="timer-time">${formatTimer(app.secondsLeft)}</span></div><span class="tag">${esc(task.subject || 'Sin materia')} · ${Number(task.progress || 0)}% de avance</span><h2>${esc(task.title)}</h2><p>${esc(task.description || 'Un paso a la vez. Concéntrate en esta actividad.')}</p><div class="timer-actions" style="justify-content:center"><button id="timer-toggle" class="button button-primary" data-action="timer-toggle">${app.timer ? 'Pausar Pomodoro' : 'Iniciar Pomodoro'}</button><button class="button button-soft" data-action="toggle-task" data-id="${esc(task.id)}">Marcar lista ✓</button></div><button class="text-button focus-exit" data-view="tasks">Salir del modo concentración</button></div></div>`;
+  }
+
+  function emptyState(title, message, icon) {
+    return `<div class="empty-state"><span class="empty-graphic">${icon}</span><strong>${esc(title)}</strong><p>${esc(message)}</p></div>`;
+  }
+
+  function render() {
+    if (!app.user) return;
+    const content = $('#content');
+    const lang = STRINGS[app.user.settings?.language || 'es'];
+    const names = { ...lang, focus: 'Concentración', search: 'Resultados de búsqueda' };
+    if (app.query) {
+      const foundTasks = tasks().filter(item => `${item.title} ${item.subject} ${item.description}`.toLowerCase().includes(app.query.toLowerCase()));
+      const foundNotes = notes().filter(item => `${item.title} ${item.subject} ${item.body}`.toLowerCase().includes(app.query.toLowerCase()));
+      app.view = app.view === 'focus' ? app.view : app.view;
+      $('#current-section').textContent = 'Búsqueda';
+      content.innerHTML = `<div class="page-heading"><div><span class="eyebrow">RESULTADOS</span><h1>Buscar: “${esc(app.query)}”</h1><p>${foundTasks.length} tareas y ${foundNotes.length} notas</p></div></div><section class="panel"><div class="panel-heading"><h2>Tareas</h2></div><div class="task-list">${foundTasks.length ? foundTasks.map(item => taskRow(item, true)).join('') : '<p class="form-footnote">No hay tareas que coincidan.</p>'}</div></section><section class="panel"><div class="panel-heading"><h2>Notas</h2></div>${foundNotes.length ? `<div class="note-grid">${foundNotes.map(note => `<article class="note-card" data-id="${esc(note.id)}"><h3>${esc(note.title)}</h3><p>${esc(note.body)}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note">✎</button></div></article>`).join('')}</div>` : '<p class="form-footnote">No hay notas que coincidan.</p>'}</section>`;
+      return;
+    }
+    if (app.view !== 'focus') $('#current-section').textContent = names[app.view] || 'Inicio';
+    $$('.nav-item[data-view]').forEach(button => {
+      button.classList.toggle('active', button.dataset.view === app.view);
+      const label = lang[button.dataset.view];
+      if (label) {
+        const icon = $('span', button)?.textContent || '';
+        const count = button.dataset.view === 'tasks' ? `<b id="task-count" class="nav-count">${tasks().filter(item => item.status !== 'completed').length}</b>` : '';
+        button.innerHTML = `<span>${esc(icon)}</span> ${esc(label)}${count}`;
+      }
+    });
+    const chatNav = $('.nav-item[data-action="chat-toggle"]', $('#sidebar'));
+    if (chatNav) chatNav.innerHTML = `<span>☻</span> ${esc(lang.chat)}`;
+    const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, focus: focusView };
+    content.innerHTML = (views[app.view] || homeView)();
+    $('#task-count').textContent = String(tasks().filter(item => item.status !== 'completed').length);
+    setStatus(navigator.onLine ? '● Guardado en este dispositivo' : '● Sin conexión · guardado local');
+  }
+
+  function showModal(templateId, fill) {
+    const holder = document.createElement('div');
+    holder.innerHTML = $(`#${templateId}`).innerHTML;
+    const backdrop = holder.firstElementChild;
+    $('#modal-root').replaceChildren(backdrop);
+    const form = $('form', backdrop);
+    if (fill) fill(form);
+    backdrop.addEventListener('click', event => {
+      if (event.target.matches('[data-close]')) {
+        $('#modal-root').replaceChildren();
+        render();
+      }
+    });
+    form?.querySelector('input:not([type=hidden])')?.focus();
+    return { backdrop, form };
+  }
+
+  async function readFiles(fileList) {
+    const files = [];
+    for (const file of fileList) {
+      if (file.size > MAX_FILE_SIZE) throw new Error(`${file.name}: el tamaño máximo es 8 MB.`);
+      const validExtension = /\.(pdf|docx?|pptx?|xlsx?|txt|png|jpe?g|webp)$/i.test(file.name);
+      if (!validExtension || (file.type && !ALLOWED_TYPES.has(file.type))) throw new Error(`${file.name}: tipo de archivo no permitido.`);
+      files.push({ id: newId(), name: file.name, type: file.type || 'application/octet-stream', size: file.size, blob: file.slice(0, file.size, file.type), createdAt: nowIso() });
+    }
+    return files;
+  }
+
+  function editTask(id) {
+    const existing = app.records.find(item => item.id === id);
+    if (!existing) return;
+    const { form } = showModal('task-modal-template', formNode => {
+      $('#modal-title', formNode.closest('.modal-card')).textContent = 'Editar tarea';
+      for (const [key, value] of Object.entries(existing)) {
+        const field = formNode.elements.namedItem(key);
+        if (!field || key === 'attachments' || key === 'dueAt' || key === 'reminder24' || key === 'reminder1') continue;
+        field.value = value ?? '';
+      }
+      formNode.elements.namedItem('dueAt').value = toLocalInput(existing.dueAt);
+      formNode.elements.namedItem('reminder24').checked = existing.reminder24 !== false;
+      formNode.elements.namedItem('reminder1').checked = existing.reminder1 !== false;
+    });
+    form.addEventListener('submit', event => saveTask(event, existing).catch(error => toast(`No se guardó la tarea: ${error.message}`)));
+  }
+
+  function newTask() {
+    const { form } = showModal('task-modal-template', formNode => {
+      formNode.elements.namedItem('dueAt').value = toLocalInput(Date.now() + 86400000);
+    });
+    form.addEventListener('submit', event => saveTask(event, null).catch(error => toast(`No se guardó la tarea: ${error.message}`)));
+  }
+
+  async function saveTask(event, existing) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const values = Object.fromEntries(new FormData(form));
+    const dueDate = new Date(values.dueAt);
+    if (Number.isNaN(dueDate.getTime())) return toast('Selecciona una fecha de entrega válida.');
+    if (dueDate.getTime() <= Date.now() && existing?.status !== 'completed') return toast('La fecha de entrega debe estar en el futuro.');
+    let attachments = existing?.attachments || [];
+    try { attachments = attachments.concat(await readFiles(form.elements.attachment.files)); }
+    catch (error) { return toast(error.message); }
+    const progress = Number(values.progress);
+    const complete = progress === 100 || values.result === 'approved' || values.result === 'not-approved';
+    const item = {
+      ...(existing || {}), id: existing?.id || newId(), type: 'task', userId: app.user.document,
+      title: values.title.trim(), subject: values.subject.trim(), priority: values.priority, dueAt: dueDate.toISOString(),
+      estimate: Number(values.estimate || 0), progress: complete ? 100 : progress, description: values.description.trim(),
+      result: values.result, grade: values.grade === '' ? '' : Number(values.grade), term: periodFor(dueDate),
+      status: complete ? 'completed' : 'pending', attachments, deleted: false, createdAt: existing?.createdAt || nowIso(),
+      reminder24: form.elements.reminder24.checked, reminder1: form.elements.reminder1.checked,
+      reminded24: existing?.reminded24 || false, reminded1: existing?.reminded1 || false
+    };
+    await saveRecord(item);
+    $('#modal-root').replaceChildren();
+    render();
+    toast(existing ? 'Tarea actualizada.' : 'Tarea guardada. Recordatorios 24 h y 1 h listos cuando la app esté abierta.');
+  }
+
+  function newNote(existing) {
+    const { form } = showModal('note-modal-template', formNode => {
+      if (existing) {
+        formNode.elements.namedItem('id').value = existing.id;
+        formNode.elements.namedItem('title').value = existing.title || '';
+        formNode.elements.namedItem('subject').value = existing.subject || '';
+        formNode.elements.namedItem('body').value = existing.body || '';
+        formNode.elements.namedItem('important').checked = Boolean(existing.important);
+        $('#note-modal-title', formNode.closest('.modal-card')).textContent = 'Editar nota';
+      }
+    });
+    const id = existing?.id || newId();
+    const debouncedSave = debounce(async () => {
+      const values = Object.fromEntries(new FormData(form));
+      if (!values.title?.trim()) return;
+      await saveRecord({ ...(existing || {}), id, type: 'note', userId: app.user.document, title: values.title.trim(), subject: values.subject.trim(), body: values.body || '', important: form.elements.important.checked, deleted: false, createdAt: existing?.createdAt || nowIso() });
+      setStatus('● Nota guardada automáticamente');
+    }, 500);
+    form.addEventListener('input', event => { if (event.target.name !== 'important' || form.elements.title.value.trim()) debouncedSave(); });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const values = Object.fromEntries(new FormData(form));
+      if (!values.title.trim()) return toast('Escribe un título para la nota.');
+      await saveRecord({ ...(existing || {}), id, type: 'note', userId: app.user.document, title: values.title.trim(), subject: values.subject.trim(), body: values.body || '', important: form.elements.important.checked, deleted: false, createdAt: existing?.createdAt || nowIso() });
+      $('#modal-root').replaceChildren();
+      render();
+      toast('Nota guardada.');
+    });
+  }
+
+  function debounce(callback, delay) {
+    let timer;
+    return (...args) => { clearTimeout(timer); timer = setTimeout(() => callback(...args).catch(error => toast(error.message)), delay); };
+  }
+
+  async function toggleTask(id) {
+    const item = app.records.find(record => record.id === id);
+    if (!item) return;
+    const completed = item.status !== 'completed';
+    item.status = completed ? 'completed' : 'pending';
+    item.progress = completed ? 100 : Math.min(75, Number(item.progress || 0));
+    if (completed) item.completedAt = nowIso();
+    else delete item.completedAt;
+    await saveRecord(item);
+    render();
+    toast(completed ? '¡Tarea completada! Registra su resultado o nota cuando quieras.' : 'Tarea marcada como pendiente.');
+  }
+
+  async function trashRecord(id) {
+    const record = app.records.find(item => item.id === id);
+    if (!record) return;
+    record.deleted = true;
+    await saveRecord(record);
+    render();
+    toast('Se movió a la papelera. Puedes recuperarlo en Configuración.');
+  }
+
+  async function uploadLibraryFiles(files) {
+    try {
+      const selected = await readFiles(files);
+      for (const file of selected) await saveRecord({ ...file, mimeType: file.type, type: 'file', userId: app.user.document, subject: '', deleted: false });
+      render();
+      toast(`${selected.length} archivo(s) guardado(s) en este dispositivo.`);
+    } catch (error) { toast(error.message); }
+  }
+
+  function downloadBlob(blob, filename, type) {
+    if (!blob) return toast('No se encontró el archivo en este dispositivo.');
+    const url = URL.createObjectURL(blob instanceof Blob ? blob : new Blob([blob], { type }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename || 'archivo';
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+  }
+
+  function fileByIds(fileId, taskId) {
+    const task = app.records.find(item => item.id === taskId);
+    return task?.attachments?.find(file => file.id === fileId) || app.records.find(item => item.id === fileId && item.type === 'file');
+  }
+
+  async function downloadFile(button) {
+    const file = fileByIds(button.closest('.file-row').dataset.fileId, button.closest('.file-row').dataset.taskId);
+    if (!file) return toast('No se encontró el archivo.');
+    downloadBlob(file.blob, file.name, file.mimeType || file.type);
+  }
+
+  async function saveSettings() {
+    app.user.settings = {
+      ...(app.user.settings || {}),
+      language: $('#setting-language').value,
+      theme: $('#setting-theme').value,
+      largeText: $('#setting-text')?.value === 'large'
+    };
+    await storeRequest('users', 'put', app.user);
+    document.body.classList.toggle('dark', app.user.settings.theme === 'dark');
+    document.body.classList.toggle('large-text', Boolean(app.user.settings.largeText));
+    render();
+    toast('Preferencia guardada.');
+  }
+
+  async function profileSave() {
+    const firstName = $('#profile-first').value.trim();
+    const lastName = $('#profile-last').value.trim();
+    if (!firstName || !lastName) return toast('Escribe tu nombre y apellidos.');
+    app.user.firstName = firstName;
+    app.user.lastName = lastName;
+    await storeRequest('users', 'put', app.user);
+    $('#profile-name').textContent = `${firstName} ${lastName}`;
+    const initial = firstName.slice(0, 1).toUpperCase();
+    $('#avatar').textContent = initial;
+    $('#top-avatar').textContent = initial;
+    $('#top-profile-name').textContent = firstName.split(' ')[0];
+    toast('Perfil actualizado.');
+  }
+
+  function reportRows() {
+    const term = termTasks();
+    return [['Actividad','Materia','Entrega','Estado','Avance','Aprobación','Nota','Periodo'], ...term.map(task => [task.title, task.subject || '', task.dueAt, task.status, task.progress, task.result === 'approved' ? 'Aprobó' : 'No aprobó', task.grade ?? '', task.term])];
+  }
+
+  function exportCsv() {
+    const csv = reportRows().map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    downloadBlob(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }), `TaskPro-${currentTerm()}.csv`);
+  }
+
+  function exportWord() {
+    const rows = reportRows().map(row => `<tr>${row.map(cell => `<td>${esc(cell)}</td>`).join('')}</tr>`).join('');
+    const average = currentAverage();
+    const html = `<html><meta charset="utf-8"><h1>Reporte TaskPro · ${esc(currentTerm())}</h1><p>Promedio: ${average === null ? 'Sin notas' : `${average.toFixed(1)}%`}</p><table border="1" cellspacing="0" cellpadding="6">${rows}</table></html>`;
+    downloadBlob(new Blob([html], { type: 'application/msword' }), `TaskPro-${currentTerm()}.doc`);
+  }
+
+  function printReport() {
+    const report = termTasks();
+    const average = currentAverage();
+    const win = window.open('', '_blank');
+    if (!win) return toast('Permite ventanas emergentes para imprimir el reporte.');
+    win.opener = null;
+    const rows = report.map(task => `<tr><td>${esc(task.title)}</td><td>${esc(task.subject || '—')}</td><td>${esc(task.result === 'approved' ? 'Aprobó' : 'No aprobó')}</td><td>${task.grade === '' ? '—' : esc(task.grade)}</td></tr>`).join('');
+    win.document.write(`<html lang="es"><meta charset="utf-8"><title>Reporte TaskPro</title><style>body{font:14px Arial;margin:35px;color:#24352d}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccd7ce;padding:9px;text-align:left}th{background:#eaf3ed}h1{color:#27765d}</style><h1>Reporte académico · TaskPro</h1><p>Periodo: ${esc(currentTerm())} · Promedio: ${average === null ? 'Sin notas' : `${average.toFixed(1)}%`}</p><table><tr><th>Actividad</th><th>Materia</th><th>Resultado</th><th>Nota</th></tr>${rows || '<tr><td colspan="4">No hay calificaciones para este periodo.</td></tr>'}</table><script>window.onload=()=>window.print();</script></html>`);
+    win.document.close();
+  }
+
+  async function exportBackup() {
+    await refreshRecords();
+    const records = [];
+    for (const record of app.records) {
+      const copy = { ...record };
+      if (record.blob instanceof Blob) copy.blob = await blobToBase64(record.blob);
+      if (record.attachments) copy.attachments = await Promise.all(record.attachments.map(async file => ({
+        ...file, blob: file.blob instanceof Blob ? await blobToBase64(file.blob) : ''
+      })));
+      records.push(copy);
+    }
+    const backup = { format: 'taskpro-backup-v1', exportedAt: nowIso(), user: { ...app.user, salt: undefined, passwordHash: undefined }, records };
+    downloadBlob(new Blob([JSON.stringify(backup)], { type: 'application/json' }), `TaskPro-copia-${new Date().toISOString().slice(0, 10)}.json`);
+  }
+
+  async function blobToBase64(blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+    }
+    return btoa(binary);
+  }
+
+  function base64ToBlob(value, type) {
+    const binary = atob(value || '');
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return new Blob([bytes], { type });
+  }
+
+  async function importBackup(file) {
+    try {
+      const backup = JSON.parse(await file.text());
+      if (backup.format !== 'taskpro-backup-v1' || !Array.isArray(backup.records)) throw new Error('El archivo no es una copia válida de TaskPro.');
+      for (const record of backup.records) {
+        if (!record.id || !['task', 'note', 'study', 'file'].includes(record.type)) continue;
+        const restored = { ...record, userId: app.user.document };
+        if (restored.type === 'file' && typeof restored.blob === 'string') restored.blob = base64ToBlob(restored.blob, restored.mimeType);
+        if (restored.attachments) restored.attachments = restored.attachments.map(attachment => ({
+          ...attachment,
+          blob: typeof attachment.blob === 'string' ? base64ToBlob(attachment.blob, attachment.type) : attachment.blob
+        }));
+        await saveRecord(restored);
+      }
+      await refreshRecords();
+      render();
+      toast('Copia restaurada. Los registros existentes no se reemplazaron.');
+    } catch (error) { toast(`No se pudo restaurar: ${error.message}`); }
+  }
+
+  async function restoreRecord(id, purge = false) {
+    const record = app.records.find(item => item.id === id);
+    if (!record) return;
+    if (purge) {
+      if (!window.confirm('¿Eliminar este elemento permanentemente de este dispositivo?')) return;
+      await storeRequest('records', 'delete', id);
+      app.records = app.records.filter(item => item.id !== id);
+      render();
+      return toast('Elemento eliminado.');
+    }
+    record.deleted = false;
+    await saveRecord(record);
+    render();
+    toast('Elemento recuperado.');
+  }
+
+  async function saveStudySession(minutes) {
+    await saveRecord({ id: newId(), type: 'study', userId: app.user.document, subject: app.sessionSubject, minutes, createdAt: nowIso(), deleted: false });
+  }
+
+  function formatTimer(seconds) {
+    const safe = Math.max(0, seconds);
+    return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
+  }
+
+  function updateTimerDisplay() {
+    const display = $('#timer-display');
+    if (display) display.textContent = formatTimer(app.secondsLeft);
+    const mode = $('#timer-mode');
+    if (mode) mode.textContent = app.isRest ? (app.cycles % 4 === 0 ? 'Descanso largo · 15 minutos' : 'Descanso · 5 minutos') : `Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4`;
+    const toggle = $('#timer-toggle');
+    if (toggle) toggle.textContent = app.timer ? 'Pausar' : 'Iniciar';
+    const ring = $('.timer-ring');
+    if (ring) {
+      const duration = app.isRest ? (app.cycles % 4 === 0 ? 15 : 5) * 60 : 25 * 60;
+      const progress = 1 - app.secondsLeft / duration;
+      ring.style.setProperty('--timer-progress', `${Math.max(0, Math.min(1, progress)) * 360}deg`);
+    }
+  }
+
+  function startTimer() {
+    if (app.timer) {
+      clearInterval(app.timer);
+      app.timer = null;
+      updateTimerDisplay();
+      return;
+    }
+    app.sessionSubject = $('#study-subject')?.value.trim() || app.sessionSubject;
+    app.timer = setInterval(async () => {
+      app.secondsLeft -= 1;
+      updateTimerDisplay();
+      if (app.secondsLeft <= 0) {
+        clearInterval(app.timer);
+        app.timer = null;
+        if (!app.isRest) {
+          app.cycles += 1;
+          await saveStudySession(25);
+          app.isRest = true;
+          app.secondsLeft = app.cycles % 4 === 0 ? 15 * 60 : 5 * 60;
+        } else {
+          app.isRest = false;
+          app.secondsLeft = 25 * 60;
+        }
+        if (app.view === 'study') render();
+        updateTimerDisplay();
+        toast(app.isRest ? '¡Bloque completado! Toma un descanso.' : 'Descanso terminado. Puedes iniciar otro bloque.');
+      }
+    }, 1000);
+    updateTimerDisplay();
+  }
+
+  async function enableNotifications() {
+    if (!('Notification' in window)) return toast('Este navegador no admite notificaciones.');
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') return toast('No se activaron los avisos. Revisa los permisos del navegador.');
+    $('#notification-dot').style.background = '#79b08c';
+    toast('Avisos activados. Se comprobarán mientras TaskPro esté abierta.');
+    checkReminders();
+  }
+
+  async function checkReminders() {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const current = Date.now();
+    for (const task of tasks()) {
+      if (task.status === 'completed' || !task.dueAt) continue;
+      const due = new Date(task.dueAt).getTime();
+      for (const [hours, field, enabled] of [[24, 'reminded24', task.reminder24 !== false], [1, 'reminded1', task.reminder1 !== false]]) {
+        if (!enabled) continue;
+        const start = due - hours * 3600000;
+        if (!task[field] && current >= start && current < start + 3600000) {
+          new Notification(`Entrega en ${hours} h`, { body: `${task.title}${task.subject ? ` · ${task.subject}` : ''}`, icon: './icon.svg', tag: `${task.id}-${field}` });
+          task[field] = true;
+          await saveRecord(task);
+        }
+      }
+    }
+  }
+
+  function showChat() {
+    const existing = $('.chat-panel');
+    if (existing) { existing.remove(); return; }
+    const panel = document.createElement('section');
+    panel.className = 'chat-panel';
+    panel.setAttribute('aria-label', 'Asistente TaskPro');
+    panel.innerHTML = `<div class="chat-head"><div><strong>Asistente de estudio</strong><small>Ayuda local · sin conexión</small></div><div><select id="chat-mode" aria-label="Modo de ayuda" style="border:0;background:transparent;color:inherit;font-size:10px"><option value="academic">Académico</option><option value="taskpro">Cómo usar TaskPro</option></select><button class="icon-quiet" data-action="chat-close" aria-label="Cerrar chat">×</button></div></div><div class="chat-messages" id="chat-messages"><div class="chat-bubble">¡Hola! Puedo ayudarte a organizar tareas, crear preguntas de repaso o resumir el texto que pegues aquí. Soy una ayuda local sencilla, no una IA general. ¿Qué necesitas?</div></div><form class="chat-form" id="chat-form"><input name="message" maxlength="1500" placeholder="Escribe o pega texto..." autocomplete="off" required><button type="submit" aria-label="Enviar mensaje">→</button></form>`;
+    document.body.append(panel);
+    panel.querySelector('#chat-mode').value = app.mode;
+    panel.querySelector('#chat-mode').addEventListener('change', event => { app.mode = event.target.value; });
+    panel.querySelector('[data-action="chat-close"]').addEventListener('click', () => panel.remove());
+    panel.querySelector('#chat-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const input = event.currentTarget.elements.message;
+      const message = input.value.trim();
+      if (!message) return;
+      addChatBubble(message, true);
+      input.value = '';
+      setTimeout(() => addChatBubble(answerChat(message, app.mode), false), 180);
+    });
+    panel.querySelector('input').focus();
+  }
+
+  function addChatBubble(text, user) {
+    const messages = $('#chat-messages');
+    const bubble = document.createElement('div');
+    bubble.className = `chat-bubble${user ? ' user' : ''}`;
+    bubble.textContent = text;
+    messages.append(bubble);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function answerChat(input, mode) {
+    const text = input.trim();
+    const lower = text.toLocaleLowerCase();
+    if (mode === 'taskpro') {
+      if (/tarea|actividad/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa materia, entrega, importancia y tiempo estimado. Puedes adjuntar archivos y marcar avances de 0 a 100%.';
+      if (/nota/.test(lower)) return 'Abre “Notas” y selecciona “Nueva nota”. La nota se guarda automáticamente en este dispositivo mientras escribes.';
+      if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” encontrarás las entregas pendientes por mes. La pantalla de inicio muestra un resumen semanal.';
+      if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” sube PDF, documentos, presentaciones, hojas de cálculo, texto o imágenes de hasta 8 MB. Los archivos permanecen en este dispositivo.';
+      if (/pomodoro|tiempo|estudio/.test(lower)) return 'En “Tiempo de estudio” inicia un bloque Pomodoro de 25 minutos, seguido por 5 de descanso. Cada cuarto ciclo ofrece 15 minutos de pausa.';
+      if (/promed|nota|reporte|excel|word|pdf/.test(lower)) return 'En “Notas y reportes” registra notas al finalizar tareas, revisa el promedio del periodo de 4 meses y exporta CSV/Word o imprime para guardar como PDF.';
+      if (/sin conex|offline|internet|sincron/.test(lower)) return 'TaskPro guarda datos localmente y sus funciones principales trabajan sin conexión una vez cargada. Esta versión no sincroniza entre dispositivos ni tiene servidor.';
+      return 'No estoy seguro de cómo resolver esa pregunta sobre TaskPro todavía. Prueba preguntar por tareas, calendario, notas, archivos, Pomodoro, reportes o funcionamiento sin conexión.';
+    }
+    if (/resum|resume|resumen/.test(lower)) {
+      const content = text.replace(/.*?(?:resumen|resume|resumir)\s*[:\-]?\s*/i, '').trim();
+      if (content.length < 45) return 'Pega el texto que quieres resumir (al menos unas cuantas oraciones). Este resumen se genera localmente y puede omitir matices; revisa la fuente original.';
+      const sentences = content.split(/(?<=[.!?])\s+/).filter(Boolean);
+      return `Resumen local orientativo: ${sentences.slice(0, Math.max(1, Math.ceil(sentences.length / 3))).join(' ')}${sentences.length > 3 ? `\n\nTexto recibido: ${sentences.length} oraciones. Comprueba los detalles en el original.` : ''}`;
+    }
+    if (/tarjeta|flashcard/.test(lower)) return 'Para crear tarjetas de memoria, pega conceptos separados por líneas con el formato “Concepto: explicación”. Puedo ayudarte a estructurarlos, pero no guardaré ni generaré tarjetas automáticamente.';
+    if (/pregunta|quiz|repaso/.test(lower)) {
+      const content = text.replace(/.*?(?:preguntas?|quiz|repaso)\s*[:\-]?\s*/i, '').trim();
+      if (content.length < 50) return 'Comparte un fragmento de tus apuntes y puedo convertir algunas frases en preguntas de práctica. Revisa las respuestas con tu material de clase.';
+      const topics = content.split(/[.!?\n]+/).map(part => part.trim()).filter(part => part.length > 12).slice(0, 5);
+      return `Preguntas para estudiar (basadas solo en tu texto):\n${topics.map((part, index) => `${index + 1}. ¿Qué significa o por qué es importante: “${part.slice(0, 100)}”?`).join('\n')}\n\nSon preguntas de repaso, no respuestas verificadas.`;
+    }
+    if (/plan|organiza|primero|priori/.test(lower)) {
+      const priority = tasks().filter(task => task.status !== 'completed').sort((a, b) => (a.priority === 'high' ? -1 : 0) - (b.priority === 'high' ? -1 : 0) || new Date(a.dueAt) - new Date(b.dueAt)).slice(0, 3);
+      return priority.length ? `Plan sugerido según urgencia e importancia:\n${priority.map((task, index) => `${index + 1}. ${task.title} (${task.estimate || 0} min · entrega ${fmtDue(task.dueAt)})`).join('\n')}\n\nAjusta el plan a tu energía y compromisos.` : 'No tienes tareas pendientes registradas. Añade actividades con una fecha de entrega y puedo sugerir un orden.';
+    }
+    if (/foto|imagen|fotograf/.test(lower)) return 'Esta versión no puede analizar imágenes ni ejercicios fotografiados: no incluye un modelo visual. Puedes transcribir el enunciado y te ayudaré con lo que pueda, indicando cuando no tenga información suficiente.';
+    if (/ejercicio|ecuaci|matem|paso a paso/.test(lower)) return 'Puedo ayudarte a estructurar una solución si pegas el enunciado completo. Sin el contexto o conocimientos suficientes no inventaré los pasos; verifica siempre el procedimiento con tu docente o material de clase.';
+    return 'No tengo información suficiente para responder con confianza y no quiero inventar. Pega el enunciado o tus apuntes y dime la materia; también puedo ayudarte a resumir, crear preguntas de estudio o planear tus tareas.';
+  }
+
+  function focusMode() {
+    const pending = tasks().filter(task => task.status !== 'completed');
+    if (!pending.length) { app.view = 'focus'; render(); return; }
+    const options = pending.map((task, index) => `${index + 1}. ${task.title} · ${task.subject || 'Sin materia'}`).join('\n');
+    const selection = window.prompt(`Elige una tarea (escribe el número):\n${options}`, '1');
+    if (selection === null) return;
+    const task = pending[Number(selection) - 1];
+    if (!task) return toast('Elige un número de la lista.');
+    app.focusId = task.id;
+    app.view = 'focus';
+    render();
+  }
+
+  function setView(view) {
+    app.query = '';
+    $('#global-search').value = '';
+    app.view = view;
+    $('#sidebar').classList.remove('open');
+    render();
+    $('#content').focus({ preventScroll: true });
+  }
+
+  async function handleAction(event) {
+    const button = event.target.closest('[data-action], [data-view]');
+    if (!button) return;
+    const action = button.dataset.action;
+    const view = button.dataset.view;
+    if (view) return setView(view);
+    if (action === 'check-task' && event.type === 'click') return;
+    const recordId = button.dataset.id || button.closest('[data-id]')?.dataset.id;
+    if (action === 'new-task') return newTask();
+    if (action === 'new-note') return newNote();
+    if (action === 'edit-task') return editTask(recordId);
+    if (action === 'edit-note') return newNote(app.records.find(item => item.id === recordId));
+    if (action === 'toggle-task') return toggleTask(recordId);
+    if (action === 'check-task') return toggleTask(recordId);
+    if (action === 'trash-record') return trashRecord(recordId);
+    if (action === 'filter-tasks') { app.taskFilter = button.dataset.filter; return render(); }
+    if (action === 'month-prev') { app.month = new Date(app.month.getFullYear(), app.month.getMonth() - 1, 1); return render(); }
+    if (action === 'month-next') { app.month = new Date(app.month.getFullYear(), app.month.getMonth() + 1, 1); return render(); }
+    if (action === 'upload-file') return $('#library-upload').click();
+    if (action === 'download-file') return downloadFile(button);
+    if (action === 'delete-file') return trashRecord(button.closest('.file-row').dataset.fileId);
+    if (action === 'chat-toggle') return showChat();
+    if (action === 'chat-close') { $('.chat-panel')?.remove(); return; }
+    if (action === 'timer-toggle') return startTimer();
+    if (action === 'timer-reset') { clearInterval(app.timer); app.timer = null; app.isRest = false; app.secondsLeft = 25 * 60; updateTimerDisplay(); return; }
+    if (action === 'focus') return focusMode();
+    if (action === 'calculate-grade') {
+      const current = Number($('#calc-current').value);
+      const count = Number($('#calc-count').value);
+      const target = Number($('#calc-target').value);
+      if (![current, count, target].every(Number.isFinite) || count < 0 || target < 0 || target > 100) return toast('Completa números válidos entre 0 y 100.');
+      const needed = target * (count + 1) - current * count;
+      $('#calc-result').value = needed <= 0 ? 'Ya alcanzaste el objetivo.' : needed > 100 ? 'No es posible con una sola actividad.' : `${needed.toFixed(1)} / 100`;
+      return;
+    }
+    if (action === 'export-csv') return exportCsv();
+    if (action === 'export-word') return exportWord();
+    if (action === 'print-report') return printReport();
+    if (action === 'backup-export') return exportBackup();
+    if (action === 'backup-import') return $('#backup-input').click();
+    if (action === 'restore-record') return restoreRecord(button.dataset.id);
+    if (action === 'purge-record') return restoreRecord(button.dataset.id, true);
+    if (action === 'save-settings') return saveSettings();
+    if (action === 'save-profile') return profileSave();
+    if (action === 'enable-notifications') return enableNotifications();
+    if (action === 'help-email') { location.href = 'mailto:cardozo.15guzman.07@gmail.com?subject=Ayuda%20con%20TaskPro'; return; }
+  }
+
+  async function init() {
+    try {
+      app.db = await openDatabase();
+    } catch (error) {
+      showAuthMessage(`No se pudo iniciar el almacenamiento local: ${error.message}`);
+      return;
+    }
+    $('#login-tab').addEventListener('click', () => switchAuth('login'));
+    $('#register-tab').addEventListener('click', () => switchAuth('register'));
+    $('#login-form').addEventListener('submit', event => login(event).catch(error => showAuthMessage(`No se pudo iniciar sesión: ${error.message}`)));
+    $('#register-form').addEventListener('submit', event => register(event).catch(error => showAuthMessage(`No se pudo crear la cuenta: ${error.message}`)));
+    $('#logout').addEventListener('click', signOut);
+    $('#profile-button').addEventListener('click', () => setView('settings'));
+    $('#top-profile-button').addEventListener('click', () => setView('profile'));
+    $('#menu-toggle').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+    $('#notification-button').addEventListener('click', enableNotifications);
+    $('#sidebar').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
+    $('#content').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
+    $('#content').addEventListener('change', event => {
+      if (event.target.matches('.task-check')) handleAction(event).catch(error => toast(error.message));
+    });
+    $('#content').addEventListener('input', event => {
+      if (event.target.id === 'global-search') { app.query = event.target.value.trim(); render(); }
+    });
+    $('#global-search').addEventListener('input', event => { app.query = event.target.value.trim(); render(); });
+    $('#global-search').addEventListener('keydown', event => { if (event.key === 'Escape') { event.target.value = ''; app.query = ''; render(); } });
+    document.addEventListener('keydown', event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); $('#global-search').focus(); }
+      if (event.key === 'Escape') { $('#modal-root').replaceChildren(); $('.chat-panel')?.remove(); }
+    });
+    $('#content').addEventListener('change', event => {
+      if (event.target.id === 'library-upload' && event.target.files.length) uploadLibraryFiles(event.target.files);
+      if (event.target.id === 'backup-input' && event.target.files[0]) importBackup(event.target.files[0]);
+    });
+    window.addEventListener('online', () => setStatus('● Conectado · datos guardados localmente'));
+    window.addEventListener('offline', () => setStatus('● Sin conexión · guardado local'));
+    if ('serviceWorker' in navigator) window.addEventListener('focus', checkReminders);
+    const savedDoc = sessionStorage.getItem('taskpro-user');
+    if (savedDoc) {
+      app.user = await storeRequest('users', 'get', savedDoc);
+      if (app.user) await enterWorkspace();
+      else sessionStorage.removeItem('taskpro-user');
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();

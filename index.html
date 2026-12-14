@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f6ff">
+  <meta name="description" content="TaskPro: organiza tus estudios, tareas y tiempo desde un solo lugar.">
+  <title>TaskPro — organiza tu aprendizaje</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main id="auth" class="auth-screen">
+    <section class="auth-brand">
+      <div class="brand-stack"><img class="sena-logo" src="./sena-logo.png" alt="Logotipo del SENA"></div>
+      <div class="auth-message">
+        <span class="eyebrow">TU ASISTENTE ESCOLAR INTELIGENTE</span>
+        <h1>TaskPro <span class="auth-check" aria-label="completo">✓</span><br><em>Organiza · Cumple · Avanza</em></h1>
+        <p>Organiza tus clases, cumple tus tareas y avanza con confianza.</p>
+        <div class="auth-decoration"><span>✦</span><span>✎</span><span>✓</span></div>
+      </div>
+      <div class="auth-robot" aria-hidden="true">
+        <svg viewBox="0 0 240 220" role="presentation">
+          <ellipse cx="106" cy="197" rx="76" ry="12" fill="#b9ebc8"/>
+          <rect x="163" y="106" width="57" height="73" rx="9" fill="#f3fff4" stroke="#38b965" stroke-width="5"/>
+          <path d="M176 127h31M176 140h27M176 153h22" stroke="#b1d9bb" stroke-width="5" stroke-linecap="round"/>
+          <path d="M91 53v-16M137 53v-16" stroke="#249e53" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="91" cy="33" r="7" fill="#ffb267"/><circle cx="137" cy="33" r="7" fill="#ffb267"/>
+          <rect x="57" y="51" width="114" height="91" rx="32" fill="#f8fff8" stroke="#29ae5c" stroke-width="7"/>
+          <rect x="68" y="67" width="92" height="55" rx="22" fill="#263d34"/>
+          <circle cx="97" cy="91" r="6" fill="#a2f1bd"/><circle cx="131" cy="91" r="6" fill="#a2f1bd"/>
+          <path d="M100 105q14 14 28 0" fill="none" stroke="#a2f1bd" stroke-width="4" stroke-linecap="round"/>
+          <rect x="77" y="137" width="74" height="47" rx="18" fill="#2fbc68"/>
+          <path d="M93 151h42M99 164h30" stroke="#e9fff0" stroke-width="5" stroke-linecap="round"/>
+          <path d="M55 79H39v32h18M173 79h14v32h-14" fill="#c6f4d0" stroke="#29ae5c" stroke-width="6" stroke-linejoin="round"/>
+          <path d="M86 181l-11 13M143 181l11 13" stroke="#249e53" stroke-width="8" stroke-linecap="round"/>
+          <path d="M45 51l-9-9M183 48l10-9M32 132l-11 5" stroke="#9cdcae" stroke-width="5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="auth-footer"><span>Hecho para aprender a tu ritmo</span></div>
+    </section>
+    <section class="auth-panel">
+      <div class="auth-form-wrap">
+        <div class="mobile-brand"><img class="sena-logo-mobile" src="./sena-logo.png" alt="Logotipo del SENA"><span>Task<span class="brand-strong">Pro</span></span></div>
+        <div class="auth-tabs" role="tablist" aria-label="Acceso">
+          <button class="auth-tab active" id="login-tab" type="button" role="tab" aria-selected="true">Iniciar sesión</button>
+          <button class="auth-tab" id="register-tab" type="button" role="tab" aria-selected="false">Crear cuenta</button>
+        </div>
+        <div id="auth-message" class="notice hidden" role="status"></div>
+        <form id="login-form" class="auth-form">
+          <h2>Qué bueno tenerte de vuelta</h2>
+          <p>Ingresa con tu número de documento.</p>
+          <label>Número de documento<input name="document" autocomplete="username" inputmode="numeric" required pattern="[0-9]{5,15}" placeholder="Ej. 1020304050"></label>
+          <label>Contraseña<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" placeholder="10 a 15 letras o números"></label>
+          <button class="button button-primary button-wide" type="submit">Entrar a TaskPro <span>→</span></button>
+          <p class="form-footnote">Tus datos se guardan en este dispositivo.</p>
+        </form>
+        <form id="register-form" class="auth-form hidden">
+          <h2>Empieza a organizarte</h2>
+          <p>Crea tu espacio personal de estudio.</p>
+          <div class="form-grid">
+            <label>Nombre<input name="firstName" required maxlength="60" autocomplete="given-name"></label>
+            <label>Apellidos<input name="lastName" required maxlength="80" autocomplete="family-name"></label>
+            <label>Tipo documento<select name="documentType" required><option value="CC">CC</option><option value="TI">TI</option></select></label>
+            <label>Número de documento<input name="document" required inputmode="numeric" pattern="[0-9]{5,15}" maxlength="15"></label>
+            <label class="span-2">Correo Gmail<input name="email" type="email" required placeholder="tucorreo@gmail.com" autocomplete="email"></label>
+            <label class="span-2">Contraseña<input name="password" type="password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" autocomplete="new-password"><small>Entre 10 y 15 caracteres: solo letras y números.</small></label>
+            <label>Celular<input name="phone" type="tel" inputmode="numeric" required pattern="[0-9]{7,15}" maxlength="15"></label>
+            <label>Edad<select name="ageGroup" required><option value="adult">Mayor de 18</option><option value="minor">Menor de 18</option></select></label>
+          </div>
+          <button class="button button-primary button-wide" type="submit">Crear mi cuenta <span>→</span></button>
+          <p class="form-footnote">La cuenta es local a este navegador. No se envía un correo de verificación.</p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div id="workspace" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-brand"><img class="sena-logo-sidebar" src="./sena-logo.png" alt="Logotipo del SENA"><a class="brand" href="#" data-view="home"><span>Task<span class="brand-strong">Pro</span></span></a></div>
+      <div class="workspace-label">TU ESPACIO</div>
+      <nav class="main-nav" aria-label="Navegación principal">
+        <button data-view="home" class="nav-item active"><span>⌂</span> Inicio</button>
+        <button data-view="tasks" class="nav-item"><span>▤</span> Mis tareas <b id="task-count" class="nav-count">0</b></button>
+        <button data-view="calendar" class="nav-item"><span>▦</span> Calendario</button>
+        <button data-view="notes" class="nav-item"><span>▧</span> Notas</button>
+        <button data-action="chat-toggle" class="nav-item"><span>☻</span> Chat de Ayuda</button>
+        <button data-view="profile" class="nav-item"><span>♙</span> Perfil</button>
+        <button data-view="library" class="nav-item"><span>▱</span> Biblioteca</button>
+        <button data-view="study" class="nav-item"><span>◷</span> Tiempo de estudio</button>
+        <button data-view="grades" class="nav-item"><span>⌁</span> Notas y reportes</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sena-card"><span class="sena-spark" aria-hidden="true">✦</span><span>Aprender<br>transforma</span><span class="sena-dot"></span></div>
+        <button data-view="settings" class="nav-item"><span>⚙</span> Configuración</button>
+        <button id="logout" class="nav-item"><span>↪</span> Cerrar sesión</button>
+        <div class="profile-mini"><span id="avatar" class="avatar">E</span><span><b id="profile-name">Estudiante</b><small>Mi espacio personal</small></span><button id="profile-button" aria-label="Configuración de perfil">···</button></div>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <button id="menu-toggle" class="icon-button mobile-only" aria-label="Abrir menú">☰</button>
+        <div class="breadcrumb"><span>Mi espacio</span><span>/</span><b id="current-section">Inicio</b></div>
+        <label class="search-box"><span>⌕</span><input id="global-search" type="search" placeholder="Buscar tareas, notas..." aria-label="Buscar en TaskPro"><kbd>⌘ K</kbd></label>
+        <button id="notification-button" class="icon-button notification-button" aria-label="Activar recordatorios">♧<i id="notification-dot"></i></button>
+        <button id="top-profile-button" class="top-profile" type="button" aria-label="Abrir perfil"><span id="top-avatar" class="avatar">E</span><b id="top-profile-name">Estudiante</b><span aria-hidden="true">⌄</span></button>
+      </header>
+      <main id="content" class="content" tabindex="-1"></main>
+      <footer class="app-footer"><span>TaskPro · Tu progreso, a tu manera.</span><span id="online-status">● Guardado en este dispositivo</span></footer>
+    </div>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <template id="task-modal-template">
+    <div class="modal-backdrop" data-close>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <button class="modal-close" data-close aria-label="Cerrar">×</button>
+        <span class="eyebrow">PLANEA TU SIGUIENTE PASO</span>
+        <h2 id="modal-title">Nueva tarea</h2>
+        <form id="task-form" class="modal-form">
+          <input type="hidden" name="id">
+          <label>Nombre de la tarea<input name="title" required maxlength="120" placeholder="Ej. Ensayo de ciencias"></label>
+          <div class="form-grid">
+            <label>Materia<input name="subject" maxlength="60" placeholder="Ej. Ciencias"></label>
+            <label>Importancia<select name="priority"><option value="medium">Media</option><option value="high">Alta</option><option value="low">Baja</option></select></label>
+            <label>Fecha de entrega<input name="dueAt" type="datetime-local" required></label>
+            <label>Tiempo estimado (min)<input name="estimate" type="number" min="5" max="1440" value="60"></label>
+            <label>Avance<select name="progress"><option value="0">0 %</option><option value="25">25 %</option><option value="50">50 %</option><option value="75">75 %</option><option value="100">100 %</option></select></label>
+            <label>Estado al terminar<select name="result"><option value="">Sin calificar</option><option value="approved">Aprobó</option><option value="not-approved">No aprobó</option></select></label>
+            <label>Nota (opcional)<input name="grade" type="number" min="0" max="100" step="0.1" placeholder="0 a 100"></label>
+            <label>Archivo o foto<input name="attachment" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp" multiple></label>
+          </div>
+          <fieldset class="reminder-options"><legend>Recordatorios</legend><label class="checkbox-label"><input type="checkbox" name="reminder24" checked> 24 horas antes</label><label class="checkbox-label"><input type="checkbox" name="reminder1" checked> 1 hora antes</label></fieldset>
+          <label>Descripción<textarea name="description" rows="3" maxlength="1200" placeholder="Instrucciones, enlaces o ideas..."></textarea></label>
+          <div class="modal-actions"><button type="button" class="button button-quiet" data-close>Cancelar</button><button type="submit" class="button button-primary">Guardar tarea</button></div>
+        </form>
+      </section>
+    </div>
+  </template>
+  <template id="note-modal-template">
+    <div class="modal-backdrop" data-close>
+      <section class="modal-card note-modal" role="dialog" aria-modal="true" aria-labelledby="note-modal-title">
+        <button class="modal-close" data-close aria-label="Cerrar">×</button>
+        <span class="eyebrow">CAPTURA UNA IDEA</span><h2 id="note-modal-title">Nueva nota</h2>
+        <form id="note-form" class="modal-form">
+          <input type="hidden" name="id">
+          <label>Título<input name="title" required maxlength="120" placeholder="Una idea para recordar"></label>
+          <label>Materia<input name="subject" maxlength="60" placeholder="Opcional"></label>
+          <label>Nota<textarea name="body" rows="9" maxlength="12000" placeholder="Escribe aquí..."></textarea></label>
+          <label class="checkbox-label"><input type="checkbox" name="important"> Marcar como importante</label>
+          <div class="modal-actions"><button type="button" class="button button-quiet" data-close>Cancelar</button><button type="submit" class="button button-primary">Guardar nota</button></div>
+        </form>
+      </section>
+    </div>
+  </template>
+</body>
+</html>
