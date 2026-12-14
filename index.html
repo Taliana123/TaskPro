@@ -42,9 +42,8 @@
           <p>Ingresa con tu número de documento.</p>
           <label>Número de documento<input name="document" autocomplete="username" inputmode="numeric" required pattern="[0-9]{5,15}" placeholder="Ej. 1020304050"></label>
           <label>Contraseña<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" placeholder="10 a 15 letras o números"></label>
-          <label class="remember-choice" for="remember-session"><input id="remember-session" type="checkbox" checked><span><strong>Mantener sesión iniciada</strong><small>En este dispositivo personal; desmárcalo en equipos compartidos.</small></span></label>
           <button class="button button-primary button-wide" type="submit">Entrar a TaskPro <span>→</span></button>
-          <p class="form-footnote">TaskPro no guarda tu contraseña en texto legible. Si el navegador ofrece recordarla, puedes aceptarlo.</p>
+          <p class="form-footnote">Tu sesión se conserva en este dispositivo. TaskPro nunca guarda tu contraseña en texto legible; puedes usar el gestor de contraseñas de tu navegador.</p>
         </form>
         <form id="register-form" class="auth-form hidden">
           <h2>Empieza a organizarte</h2>
@@ -107,6 +106,7 @@
       <button class="mobile-tab" type="button" data-action="chat-toggle" aria-label="Abrir Taskbot" aria-pressed="false"><span class="mobile-tab-avatar assistant-drone-avatar" aria-hidden="true"></span><span class="mobile-tab-label">Taskbot</span></button>
       <button class="mobile-tab" type="button" data-view="profile"><span class="mobile-tab-icon" aria-hidden="true">♙</span><span class="mobile-tab-label">Perfil</span></button>
     </nav>
+    <button id="assist-launcher" class="assist-launcher" type="button" data-action="chat-toggle" aria-label="Abrir Taskbot" title="Abrir Taskbot"></button>
   </div>
   <div id="modal-root"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

@@ -4,6 +4,8 @@
   const DB_NAME = 'taskpro-local-v1';
   const AUTH_STORAGE_KEY = 'taskpro-user';
   const MAX_FILE_SIZE = 8 * 1024 * 1024;
+  const MAX_PROFILE_IMAGE_SIZE = 3 * 1024 * 1024;
+  const PROFILE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
   const ALLOWED_TYPES = new Set([
     'application/pdf', 'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -122,24 +124,31 @@
     return { salt: [...salt].map(byte => byte.toString(16).padStart(2, '0')).join(''), hash: [...new Uint8Array(bits)].map(byte => byte.toString(16).padStart(2, '0')).join('') };
   }
 
-  function saveLoginSession(doc, remember) {
-    if (remember) {
+  function saveLoginSession(doc) {
+    try {
+      localStorage.setItem(AUTH_STORAGE_KEY, doc);
+      return true;
+    } catch (storageError) {
       try {
-        localStorage.setItem(AUTH_STORAGE_KEY, doc);
-        sessionStorage.removeItem(AUTH_STORAGE_KEY);
-        return true;
-      } catch {
         sessionStorage.setItem(AUTH_STORAGE_KEY, doc);
         return false;
+      } catch (sessionError) {
+        throw new Error(`No se pudo guardar la sesión: ${sessionError.message || storageError.message}`);
       }
     }
-    try {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-      sessionStorage.setItem(AUTH_STORAGE_KEY, doc);
-    } catch (error) {
-      throw new Error(`No se pudo guardar la sesión en este navegador: ${error.message}`);
+  }
+
+  function updateAvatar(node, user) {
+    if (!node) return;
+    node.replaceChildren();
+    if (user.profileImage) {
+      const image = document.createElement('img');
+      image.src = user.profileImage;
+      image.alt = '';
+      node.append(image);
+      return;
     }
-    return false;
+    node.textContent = (user.firstName || 'E').slice(0, 1).toUpperCase();
   }
 
   function clearLoginSession() {
@@ -187,7 +196,7 @@
       emailVerified: false, createdAt: nowIso(), settings: { language: 'es', theme: 'light', largeText: false }
     };
     await storeRequest('users', 'put', user);
-    const remembered = saveLoginSession(doc, true);
+    const remembered = saveLoginSession(doc);
     app.user = user;
     await enterWorkspace();
     toast(remembered
@@ -206,11 +215,10 @@
     if (!/^[A-Za-z0-9]{10,15}$/.test(values.password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres alfanuméricos.');
     const credentials = await hashPassword(values.password, user.salt);
     if (credentials.hash !== user.passwordHash) return showAuthMessage('La contraseña no coincide. Inténtalo de nuevo.');
-    const wantsRemember = $('#remember-session').checked;
-    const remembered = saveLoginSession(doc, wantsRemember);
+    const remembered = saveLoginSession(doc);
     app.user = user;
     await enterWorkspace();
-    if (wantsRemember && !remembered) toast('No se pudo guardar la sesión para futuras visitas; seguirá abierta en esta pestaña.');
+    if (!remembered) toast('El navegador no permitió recordar esta sesión; seguirá abierta en esta pestaña.');
   }
 
   async function enterWorkspace() {
@@ -219,9 +227,8 @@
     document.body.classList.toggle('dark', app.user.settings?.theme === 'dark');
     document.body.classList.toggle('large-text', Boolean(app.user.settings?.largeText));
     $('#profile-name').textContent = `${app.user.firstName} ${app.user.lastName}`;
-    const initial = (app.user.firstName || 'E').slice(0, 1).toUpperCase();
-    $('#avatar').textContent = initial;
-    $('#top-avatar').textContent = initial;
+    updateAvatar($('#avatar'), app.user);
+    updateAvatar($('#top-avatar'), app.user);
     $('#top-profile-name').textContent = (app.user.firstName || 'Estudiante').split(' ')[0];
     $('#current-section').textContent = STRINGS[app.user.settings?.language || 'es'].home;
     await refreshRecords();
@@ -373,7 +380,7 @@
         ${miniCalendar()}
         <section class="panel insight-card"><span class="insight-emoji">🌱</span><h3>Un consejo amable</h3><p>${pending ? `Empieza por una tarea pequeña de tus ${pending} pendientes. Completarla ayuda a tomar impulso.` : 'Este es un buen momento para revisar tus notas o planear la próxima semana.'}</p><button class="text-button" data-action="focus">Probar modo concentración →</button></section>
         <section class="panel"><div class="panel-heading"><div><h2>Notas importantes</h2><p>Ideas para tener a mano</p></div><button class="text-button" data-view="notes">Ver notas →</button></div>${notes().filter(note => note.important).slice(0, 3).map(note => `<div class="session-row"><span>✦ ${esc(note.title)}</span><span>${esc(note.subject || 'General')}</span></div>`).join('') || '<div class="empty-state"><p>Tus notas importantes aparecerán aquí.</p></div>'}</section>
-      </div></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
+      </div></div>`;
   }
 
   function taskView() {
@@ -383,8 +390,7 @@
         ${[['all','Todas'],['pending','Pendientes'],['high','Prioridad alta'],['completed','Completadas']].map(([value,label]) => `<button class="filter-chip ${app.taskFilter === value ? 'active' : ''}" data-action="filter-tasks" data-filter="${value}">${label}</button>`).join('')}
         <button class="filter-chip" data-action="focus">◎ Modo concentración</button>
       </div>
-      <section class="panel"><div class="full-task-list">${list.length ? list.map(item => taskRow(item, true)).join('') : emptyState('No hay tareas en esta vista', 'Cambia el filtro o agrega una nueva tarea.', '▤')}</div></section>
-      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
+      <section class="panel"><div class="full-task-list">${list.length ? list.map(item => taskRow(item, true)).join('') : emptyState('No hay tareas en esta vista', 'Cambia el filtro o agrega una nueva tarea.', '▤')}</div></section>`;
   }
 
   function calendarView() {
@@ -405,16 +411,14 @@
       return `<div class="calendar-cell ${classes}"><span class="calendar-date">${date.getDate()}</span>${dayEvents.slice(0, 3).map(event => `<div class="calendar-event ${event.type === 'note' ? 'note' : event.priority === 'high' ? 'high' : ''}" title="${esc(event.title)}">${esc(event.title)}</div>`).join('')}</div>`;
     }).join('');
     return `<div class="page-heading"><div><span class="eyebrow">PLANEA CON CALMA</span><h1>Calendario</h1><p>Entregas y recordatorios en una vista mensual.</p></div><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div>
-      <section class="panel"><div class="calendar-toolbar"><button class="icon-button" data-action="month-prev" aria-label="Mes anterior">‹</button><h2>${esc(new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' }).format(app.month))}</h2><button class="icon-button" data-action="month-next" aria-label="Mes siguiente">›</button></div><div class="calendar-grid">${days.map(day => `<div class="calendar-cell calendar-weekday">${day}</div>`).join('')}${cells}</div></section>
-      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
+      <section class="panel"><div class="calendar-toolbar"><button class="icon-button" data-action="month-prev" aria-label="Mes anterior">‹</button><h2>${esc(new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' }).format(app.month))}</h2><button class="icon-button" data-action="month-next" aria-label="Mes siguiente">›</button></div><div class="calendar-grid">${days.map(day => `<div class="calendar-cell calendar-weekday">${day}</div>`).join('')}${cells}</div></section>`;
   }
 
   function noteView() {
     let list = notes();
     if (app.query) list = list.filter(note => `${note.title} ${note.body} ${note.subject}`.toLowerCase().includes(app.query.toLowerCase()));
     return `<div class="page-heading"><div><span class="eyebrow">TUS IDEAS, SIEMPRE A MANO</span><h1>Notas</h1><p>Se guardan en este dispositivo mientras escribes.</p></div><button class="button button-primary" data-action="new-note">＋ Nueva nota</button></div>
-      ${list.length ? `<div class="note-grid">${list.map(note => `<article class="note-card" data-id="${esc(note.id)}"><small>${esc(note.subject || 'General')} · ${esc(fmtDate(note.updatedAt))}${note.important ? ' · ✦ Importante' : ''}</small><h3>${esc(note.title)}</h3><p>${esc(note.body || 'Sin contenido todavía.')}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note" aria-label="Editar nota">✎</button><button class="icon-quiet" data-action="trash-record" aria-label="Enviar nota a papelera">⌫</button></div></article>`).join('')}</div>` : `<section class="panel">${emptyState('Una página en blanco', 'Crea una nota para guardar ideas, apuntes o enlaces.', '▧')}</section>`}
-      <button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
+      ${list.length ? `<div class="note-grid">${list.map(note => `<article class="note-card" data-id="${esc(note.id)}"><small>${esc(note.subject || 'General')} · ${esc(fmtDate(note.updatedAt))}${note.important ? ' · ✦ Importante' : ''}</small><h3>${esc(note.title)}</h3><p>${esc(note.body || 'Sin contenido todavía.')}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note" aria-label="Editar nota">✎</button><button class="icon-quiet" data-action="trash-record" aria-label="Enviar nota a papelera">⌫</button></div></article>`).join('')}</div>` : `<section class="panel">${emptyState('Una página en blanco', 'Crea una nota para guardar ideas, apuntes o enlaces.', '▧')}</section>`}`;
   }
 
   function attachmentItems() {
@@ -429,7 +433,7 @@
     return `<div class="page-heading"><div><span class="eyebrow">TUS MATERIALES</span><h1>Biblioteca</h1><p>Archivos guardados en tu dispositivo, organizados por actividad.</p></div><button class="button button-primary" data-action="upload-file">↑ Subir archivo</button></div>
       <section class="panel"><div class="panel-heading"><div><h2>Archivos y fotografías</h2><p>PDF, Office, texto e imágenes · máximo 8 MB por archivo.</p></div><span class="tag">${files.length} archivos</span></div>
       ${files.length ? `<div class="file-list">${files.map(file => `<div class="file-row" data-file-id="${esc(file.id || '')}" data-task-id="${esc(file.taskId || '')}"><span class="file-icon">${String(file.mimeType || file.type || '').startsWith('image/') ? '▧' : '▱'}</span><div><strong>${esc(file.name)}</strong><small>${esc(file.subject || 'Sin materia')} · ${esc(file.taskTitle || 'Biblioteca')} · ${esc(fmtDate(file.createdAt))}</small></div><span class="tag">${esc(formatBytes(file.size || file.blob?.size || 0))}</span><div class="row-actions"><button data-action="download-file" aria-label="Descargar ${esc(file.name)}" title="Descargar">↓</button>${file.taskId ? '' : `<button data-action="delete-file" aria-label="Enviar archivo a papelera" title="Enviar a papelera">⌫</button>`}</div></div>`).join('')}</div>` : emptyState('Tu biblioteca está vacía', 'Adjunta archivos a una tarea o sube materiales aquí.', '▱')}
-      </section><input id="library-upload" class="hidden" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp"><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
+      </section><input id="library-upload" class="hidden" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp">`;
   }
 
   function formatBytes(bytes) {
@@ -447,7 +451,7 @@
     return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div><button class="button button-quiet" data-action="focus">◎ Enfocarme en una tarea</button></div>
       <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
       <section class="panel"><div class="panel-heading"><div><h2>Tu historial</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Materia para la siguiente sesión<input id="study-subject" maxlength="60" placeholder="Ej. Matemáticas"></label>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
-      <div class="panel-heading" style="margin-top:20px"><div><h2>Modo concentración</h2><p>Deja solo una tarea en pantalla y trabaja sin distracciones.</p></div></div><button class="button button-soft" data-action="focus">Elegir tarea →</button></section></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
+      <div class="panel-heading" style="margin-top:20px"><div><h2>Modo concentración</h2><p>Deja solo una tarea en pantalla y trabaja sin distracciones.</p></div></div><button class="button button-soft" data-action="focus">Elegir tarea →</button></section></div>`;
   }
 
   function gradeView() {
@@ -468,7 +472,7 @@
       <div class="grade-grid"><section class="panel"><div class="panel-heading"><div><h2>Promedio del periodo</h2><p>${esc(currentTerm().replace('-', ' · '))} · escala de 0 a 100</p></div></div><div class="stat-card" style="--stat-tint:var(--mint);border:0;background:var(--surface-soft)"><span>Calificaciones registradas</span><strong>${value === null ? '—' : `${value.toFixed(1)}%`}</strong><small>${grades.length} actividades finalizadas</small></div><p style="margin:15px 0 0;color:var(--muted);font-size:10px">Mejora continua: revisa las actividades que aún no tienen nota y pide retroalimentación cuando la necesites.</p></section>
       <section class="panel"><div class="panel-heading"><div><h2>Promedio por materia</h2><p>Calificaciones del periodo actual</p></div></div>${chart}</section></div>
       <section class="panel grade-calculator" style="margin-top:15px"><div class="panel-heading"><div><h2>Calculadora de notas</h2><p>Estima la calificación que necesitas en tu próxima actividad.</p></div></div><div class="form-grid"><label class="settings-field">Promedio actual<input id="calc-current" type="number" min="0" max="100" step="0.1" value="${value === null ? '' : value}" placeholder="Ej. 75"></label><label class="settings-field">Actividades calificadas<input id="calc-count" type="number" min="0" max="100" value="${grades.length || 3}"></label><label class="settings-field">Promedio objetivo<input id="calc-target" type="number" min="0" max="100" step="0.1" value="80"></label><label class="settings-field">Resultado<input id="calc-result" readonly placeholder="Completa los datos"></label></div><button class="button button-soft" style="margin-top:12px" data-action="calculate-grade">Calcular nota necesaria</button></section>
-      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Actividades evaluadas</h2><p>Periodo actual · incluye estado y nota</p></div></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row"><span class="task-icon">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : 'No aprobó'}</div></div><strong>${task.grade === '' || task.grade == null ? '—' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Finaliza una tarea con estado y nota para ver tu periodo.</p></div>'}</section><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
+      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Actividades evaluadas</h2><p>Periodo actual · incluye estado y nota</p></div></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row"><span class="task-icon">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : 'No aprobó'}</div></div><strong>${task.grade === '' || task.grade == null ? '—' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Finaliza una tarea con estado y nota para ver tu periodo.</p></div>'}</section>`;
   }
 
   function settingsView() {
@@ -479,14 +483,18 @@
       <section class="panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
       <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Las cuentas, contraseñas y datos viven en este navegador. La contraseña se deriva con PBKDF2. No hay servidor ni correo de verificación; no uses la misma contraseña que en otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos del navegador</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos 24 h y 1 h antes requieren que TaskPro esté abierto.</small></section>
       <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><div class="panel-heading" style="margin-top:19px"><h2>Papelera (${trash.length})</h2></div>${trash.length ? trash.map(item => `<div class="session-row"><span>${esc(item.title || item.name || 'Elemento')} · ${esc(item.type)}</span><span><button class="text-button" data-action="restore-record" data-id="${esc(item.id)}">Recuperar</button> <button class="text-button" data-action="purge-record" data-id="${esc(item.id)}">Eliminar</button></span></div>`).join('') : '<small style="color:var(--muted)">No hay elementos en la papelera.</small>'}</section>
-      <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" style="margin-left:7px" data-action="help-email">Enviar correo de ayuda</button></section></div><button class="assist-launcher" data-action="chat-toggle" aria-label="Abrir Taskbot">✦</button>`;
+      <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" style="margin-left:7px" data-action="help-email">Enviar correo de ayuda</button></section></div>`;
   }
 
   function profileView() {
     const fullName = `${app.user.firstName} ${app.user.lastName}`.trim();
     const settings = app.user.settings || {};
+    const initial = (app.user.firstName || 'E').slice(0, 1).toUpperCase();
+    const avatar = app.user.profileImage
+      ? `<img src="${esc(app.user.profileImage)}" alt="">`
+      : esc(initial);
     return `<div class="page-heading"><div><span class="eyebrow">TU ESPACIO PERSONAL</span><h1>Mi perfil</h1><p>Tu información y preferencias de estudio.</p></div><button class="button button-primary" data-view="settings">Editar perfil</button></div>
-      <div class="profile-layout"><div class="profile-column"><section class="panel profile-hero"><span class="avatar profile-avatar">${esc((app.user.firstName || 'E').slice(0, 1).toUpperCase())}</span><div><span class="tag">Estudiante TaskPro</span><h2>${esc(fullName)}</h2><p>${esc(app.user.email)}</p></div></section>
+      <div class="profile-layout"><div class="profile-column"><section class="panel profile-hero"><div class="profile-avatar-area"><span class="avatar profile-avatar">${avatar}</span><button class="profile-image-picker" type="button" data-action="pick-profile-image">📷 Cambiar foto</button><input id="profile-image-input" class="hidden" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Seleccionar foto de perfil"></div><div><span class="tag">Estudiante TaskPro</span><h2>${esc(fullName)}</h2><p>${esc(app.user.email)}</p></div></section>
       <section class="panel profile-details"><h2>Datos de cuenta</h2><div class="session-row"><span>Tipo de documento</span><strong>${esc(app.user.documentType)}</strong></div><div class="session-row"><span>Número de documento</span><strong>${esc(app.user.document)}</strong></div><div class="session-row"><span>Celular</span><strong>${esc(app.user.phone || 'Sin registrar')}</strong></div><div class="session-row"><span>Edad</span><strong>${app.user.ageGroup === 'minor' ? 'Menor de 18' : 'Mayor de 18'}</strong></div><div class="session-row"><span>Tareas completadas</span><strong>${completedTasks().length}</strong></div></section></div>
       <div class="profile-column"><section class="panel"><h2>Configuración</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
       <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:12px 0;color:var(--muted);font-size:11px;line-height:1.6">¿Necesitas ayuda? Escríbenos y te orientaremos.</p><a class="text-button" href="mailto:cardozo.15guzman.07@gmail.com">cardozo.15guzman.07@gmail.com</a></section></div></div>`;
@@ -617,9 +625,12 @@
       reminded24: existing?.reminded24 || false, reminded1: existing?.reminded1 || false
     };
     await saveRecord(item);
+    if (app.view === 'calendar') app.month = new Date(dueDate.getFullYear(), dueDate.getMonth(), 1);
     $('#modal-root').replaceChildren();
     render();
-    toast(existing ? 'Tarea actualizada.' : 'Tarea guardada. Recordatorios 24 h y 1 h listos cuando la app esté abierta.');
+    toast(existing
+      ? 'Tarea actualizada; la fecha también se refleja en el calendario.'
+      : 'Tarea guardada y añadida al calendario. Los recordatorios requieren que la app esté abierta.');
   }
 
   function newNote(existing) {
@@ -731,11 +742,49 @@
     app.user.lastName = lastName;
     await storeRequest('users', 'put', app.user);
     $('#profile-name').textContent = `${firstName} ${lastName}`;
-    const initial = firstName.slice(0, 1).toUpperCase();
-    $('#avatar').textContent = initial;
-    $('#top-avatar').textContent = initial;
+    updateAvatar($('#avatar'), app.user);
+    updateAvatar($('#top-avatar'), app.user);
     $('#top-profile-name').textContent = firstName.split(' ')[0];
     toast('Perfil actualizado.');
+  }
+
+  async function saveProfileImage(file) {
+    if (!PROFILE_IMAGE_TYPES.has(file.type)) return toast('Usa una imagen PNG, JPG o WebP.');
+    if (file.size > MAX_PROFILE_IMAGE_SIZE) return toast('La foto no puede superar 3 MB.');
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('No se pudo leer la imagen.'));
+      reader.onerror = () => reject(reader.error || new Error('No se pudo leer la imagen.'));
+      reader.readAsDataURL(file);
+    });
+    const source = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('El archivo no contiene una imagen válida.'));
+      image.src = dataUrl;
+    });
+    if (!source.naturalWidth || !source.naturalHeight) return toast('El archivo no contiene una imagen válida.');
+    if (source.naturalWidth > 6000 || source.naturalHeight > 6000 || source.naturalWidth * source.naturalHeight > 24000000) {
+      return toast('La imagen tiene una resolución demasiado grande.');
+    }
+    const scale = Math.min(1, 512 / Math.max(source.naturalWidth, source.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(source.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('No se pudo preparar la foto de perfil.');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    let profileImage = canvas.toDataURL('image/webp', 0.84);
+    if (!profileImage.startsWith('data:image/webp')) profileImage = canvas.toDataURL('image/jpeg', 0.84);
+    const updatedUser = { ...app.user, profileImage };
+    await storeRequest('users', 'put', updatedUser);
+    app.user = updatedUser;
+    updateAvatar($('#avatar'), app.user);
+    updateAvatar($('#top-avatar'), app.user);
+    render();
+    toast('Foto de perfil guardada en este dispositivo.');
   }
 
   function reportRows() {
@@ -1314,9 +1363,10 @@
       if (/tarea|actividad|entrega|recordatorio/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa el título, materia y fecha de entrega; también puedes definir importancia, avance, tiempo estimado y recordatorios de 24 y 1 hora.';
       if (/nota|apunte/.test(lower)) return 'Abre “Notas” y elige “Nueva nota”. Se guarda automáticamente en este navegador mientras escribes. También puedes marcarla como importante.';
       if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” ves las entregas por mes; en “Inicio” aparece el resumen semanal. Usa las flechas del calendario para cambiar de mes.';
+      if (/(foto|imagen|avatar).*(perfil)|(perfil).*(foto|imagen|avatar)/.test(lower)) return 'Abre “Perfil” y pulsa “Cambiar foto”. Elige una imagen PNG, JPG o WebP de hasta 3 MB; se optimiza y se guarda en este dispositivo.';
       if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes guardar documentos e imágenes permitidos de hasta 8 MB. Al crear una tarea, también puedes adjuntar archivos. Se guardan en este dispositivo.';
       if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para iniciar 25 minutos de concentración y 5 de descanso. Cada cuatro ciclos hay una pausa larga y se registra el tiempo por materia.';
-      if (/perfil|configur|idioma|tema|oscuro|letra|seguridad/.test(lower)) return 'En “Perfil” personaliza tus datos. En “Configuración” puedes cambiar idioma, tema y tamaño de letra, activar avisos o descargar una copia de seguridad.';
+      if (/perfil|configur|idioma|tema|oscuro|letra|seguridad/.test(lower)) return 'En “Perfil” puedes cambiar tu foto y preferencias. En “Configuración” puedes cambiar idioma, tema y tamaño de letra, activar avisos o descargar una copia de seguridad.';
       if (/sin conex|offline|internet|sincron/.test(lower)) return 'La app y sus datos locales pueden usarse sin conexión después de cargarla. Esta versión no sincroniza entre dispositivos ni envía datos a un servidor.';
       if (/correo|soporte|ayuda/.test(lower)) return 'Para soporte, abre “Configuración” y pulsa “Enviar correo”. Se abrirá un mensaje dirigido al correo de ayuda configurado.';
       if (/bot|gratis|ia|inteligencia artificial/.test(lower)) return 'Este asistente funciona gratis en el dispositivo y no usa una API de pago. Responde sobre TaskPro y ofrece herramientas sencillas de estudio; no es una IA general.';
@@ -1408,6 +1458,7 @@
     if (view) return setView(view);
     if (action === 'check-task' && event.type === 'click') return;
     const recordId = button.dataset.id || button.closest('[data-id]')?.dataset.id;
+    if (action === 'pick-profile-image') return $('#profile-image-input').click();
     if (action === 'new-task') return newTask();
     if (action === 'new-note') return newNote();
     if (action === 'edit-task') return editTask(recordId);
@@ -1467,6 +1518,7 @@
     $('#sidebar').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#mobile-nav').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
+    $('#assist-launcher').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('change', event => {
       if (event.target.matches('.task-check')) handleAction(event).catch(error => toast(error.message));
     });
@@ -1482,6 +1534,10 @@
     $('#content').addEventListener('change', event => {
       if (event.target.id === 'library-upload' && event.target.files.length) uploadLibraryFiles(event.target.files);
       if (event.target.id === 'backup-input' && event.target.files[0]) importBackup(event.target.files[0]);
+      if (event.target.id === 'profile-image-input' && event.target.files[0]) {
+        const input = event.target;
+        saveProfileImage(input.files[0]).catch(error => toast(`No se guardó la foto: ${error.message}`)).finally(() => { input.value = ''; });
+      }
     });
     window.addEventListener('online', () => setStatus('● Conectado · datos guardados localmente'));
     window.addEventListener('offline', () => setStatus('● Sin conexión · guardado local'));
@@ -1500,11 +1556,13 @@
       }
     }
     if (savedDoc) {
+      $('#login-form').elements.namedItem('document').value = savedDoc;
       app.user = await storeRequest('users', 'get', savedDoc);
       if (app.user) await enterWorkspace();
       else {
         try {
           clearLoginSession();
+          showAuthMessage('No encontramos una cuenta local para esta sesión. Inicia sesión de nuevo.');
         } catch (error) {
           showAuthMessage(error.message);
         }
