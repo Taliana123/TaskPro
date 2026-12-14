@@ -23,6 +23,7 @@
     user: null,
     records: [],
     view: 'home',
+    viewHistory: [],
     query: '',
     taskFilter: 'all',
     month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
@@ -72,6 +73,7 @@
     return date.toISOString().slice(0, 16);
   };
   const setStatus = message => { $('#online-status').textContent = message; };
+  let refreshTaskbotMascots = () => {};
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -156,16 +158,160 @@
   function initMascotGaze() {
     const directions = ['up-left', 'up', 'up-right', 'left', 'center', 'right', 'down-left', 'down', 'down-right'];
     const clockwise = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
+    const reactions = ['blink', 'heart', 'sparkle', 'surprised', 'wink', 'bashful', 'sleepy', 'dizzy', 'delighted'];
+    const payoffReactions = ['heart', 'sparkle', 'delighted'];
     const sectorSize = Math.PI * 2 / clockwise.length;
     const hysteresis = 0.12;
     const states = new WeakMap();
+    const initialized = new WeakSet();
     let pointer = null;
-    const mascots = () => $$('.assistant-drone-avatar, .assist-launcher');
+    const mascots = () => $$('.assistant-drone-avatar, [data-taskbot-mascot]');
+    const setCell = (layer, frames, name) => {
+      if (!layer) return;
+      const index = frames.indexOf(name);
+      layer.style.backgroundPosition = `${index % 3 * 50}% ${Math.floor(index / 3) * 50}%`;
+    };
     const setDirection = (mascot, state, name) => {
       if (state.direction === name) return;
-      const index = directions.indexOf(name);
-      mascot.style.backgroundPosition = `${index % 3 * 50}% ${Math.floor(index / 3) * 50}%`;
+      setCell(mascot.querySelector('[data-mascot-directions]') || mascot, directions, name);
       state.direction = name;
+    };
+    const bindMascot = mascot => {
+      if (!mascot.matches('[data-taskbot-mascot]') || initialized.has(mascot)) return;
+      initialized.add(mascot);
+      const frame = mascot.querySelector('[data-mascot-frame]');
+      const directionsLayer = mascot.querySelector('[data-mascot-directions]');
+      const reactionsLayer = mascot.querySelector('[data-mascot-reactions]');
+      let boopCount = 0;
+      let lastBoopAt = 0;
+      let timers = [];
+      let bounceTimer = 0;
+      let suppressClickTimer = 0;
+      let dragged = false;
+      const showReaction = name => {
+        if (!reactionsLayer || !directionsLayer) return;
+        if (name) {
+          setCell(reactionsLayer, reactions, name);
+          directionsLayer.classList.remove('is-visible');
+          reactionsLayer.classList.add('is-visible');
+          return;
+        }
+        reactionsLayer.classList.remove('is-visible');
+        directionsLayer.classList.add('is-visible');
+      };
+      mascot.addEventListener('click', event => {
+        if (dragged) {
+          dragged = false;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+        timers.forEach(timer => window.clearTimeout(timer));
+        timers = [];
+        const now = Date.now();
+        boopCount = now - lastBoopAt < 1600 ? boopCount + 1 : 1;
+        lastBoopAt = now;
+        if (boopCount >= 4) {
+          boopCount = 0;
+          showReaction('dizzy');
+          timers.push(window.setTimeout(() => showReaction(null), 1100));
+        } else {
+          showReaction('blink');
+          timers.push(window.setTimeout(() => showReaction(payoffReactions[(boopCount - 1) % payoffReactions.length]), 120));
+          timers.push(window.setTimeout(() => showReaction(null), 560));
+        }
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && frame) {
+          window.clearTimeout(bounceTimer);
+          frame.classList.remove('is-booping');
+          void frame.offsetWidth;
+          frame.classList.add('is-booping');
+          bounceTimer = window.setTimeout(() => frame.classList.remove('is-booping'), 420);
+        }
+      });
+      if (!mascot.hasAttribute('data-taskbot-floating')) return;
+
+      let startLeft = 0;
+      let startTop = 0;
+      let dragState = null;
+      const positionKey = 'taskpro.taskbot.position';
+      const clampPosition = (left, top) => {
+        const bounds = mascot.getBoundingClientRect();
+        return {
+          left: Math.min(Math.max(8, left), Math.max(8, window.innerWidth - bounds.width - 8)),
+          top: Math.min(Math.max(8, top), Math.max(8, window.innerHeight - bounds.height - 8))
+        };
+      };
+      const placeAt = (left, top) => {
+        const position = clampPosition(left, top);
+        mascot.style.left = `${position.left}px`;
+        mascot.style.top = `${position.top}px`;
+        mascot.style.right = 'auto';
+        mascot.style.bottom = 'auto';
+      };
+      const savePosition = () => {
+        try {
+          const bounds = mascot.getBoundingClientRect();
+          localStorage.setItem(positionKey, JSON.stringify({ left: bounds.left, top: bounds.top }));
+        } catch (error) {
+          console.warn('No se pudo guardar la posición de Taskbot.', error);
+        }
+      };
+      try {
+        const saved = JSON.parse(localStorage.getItem(positionKey) || 'null');
+        if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) placeAt(saved.left, saved.top);
+      } catch (error) {
+        console.warn('No se pudo restaurar la posición de Taskbot.', error);
+      }
+      mascot.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        const bounds = mascot.getBoundingClientRect();
+        startLeft = bounds.left;
+        startTop = bounds.top;
+        dragState = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
+        mascot.setPointerCapture(event.pointerId);
+        mascot.classList.add('is-dragging');
+        event.preventDefault();
+      });
+      mascot.addEventListener('pointermove', event => {
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
+        const deltaX = event.clientX - dragState.startX;
+        const deltaY = event.clientY - dragState.startY;
+        if (!dragState.moved && Math.hypot(deltaX, deltaY) < 5) return;
+        dragState.moved = true;
+        placeAt(startLeft + deltaX, startTop + deltaY);
+      });
+      const finishDrag = event => {
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
+        dragged = dragState.moved;
+        dragState = null;
+        mascot.classList.remove('is-dragging');
+        if (!dragged) return;
+        savePosition();
+        window.clearTimeout(suppressClickTimer);
+        suppressClickTimer = window.setTimeout(() => { dragged = false; }, 250);
+      };
+      mascot.addEventListener('pointerup', finishDrag);
+      mascot.addEventListener('pointercancel', finishDrag);
+      window.addEventListener('resize', () => {
+        try {
+          const saved = JSON.parse(localStorage.getItem(positionKey) || 'null');
+          if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+            const bounds = mascot.getBoundingClientRect();
+            placeAt(bounds.left, bounds.top);
+            savePosition();
+          }
+        } catch (error) {
+          console.warn('No se pudo ajustar la posición de Taskbot.', error);
+        }
+      });
+      mascot.addEventListener('keydown', event => {
+        const movement = { ArrowUp: [0, -20], ArrowDown: [0, 20], ArrowLeft: [-20, 0], ArrowRight: [20, 0] }[event.key];
+        if (!movement) return;
+        const bounds = mascot.getBoundingClientRect();
+        placeAt(bounds.left + movement[0], bounds.top + movement[1]);
+        savePosition();
+        event.preventDefault();
+      });
     };
     const aim = mascot => {
       if (!pointer) return;
@@ -188,13 +334,18 @@
       setDirection(mascot, state, clockwise[state.sector]);
       states.set(mascot, state);
     };
+    refreshTaskbotMascots = () => mascots().forEach(bindMascot);
     const updatePointer = event => {
       pointer = { x: event.clientX, y: event.clientY };
-      mascots().forEach(aim);
+      mascots().forEach(mascot => {
+        bindMascot(mascot);
+        aim(mascot);
+      });
     };
     window.addEventListener('pointermove', updatePointer, { passive: true });
     window.addEventListener('pointerdown', updatePointer, { passive: true });
-    window.addEventListener('scroll', () => mascots().forEach(aim), { passive: true });
+    window.addEventListener('scroll', () => mascots().forEach(mascot => { bindMascot(mascot); aim(mascot); }), { passive: true });
+    refreshTaskbotMascots();
   }
 
   function clearLoginSession() {
@@ -403,6 +554,14 @@
     return `<section class="panel mini-calendar"><div class="panel-heading"><div><h2>Calendario</h2><p>${esc(new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' }).format(app.month))}</p></div><button class="text-button" data-view="calendar">Ver calendario →</button></div><div class="mini-calendar-grid">${labels.map(label => `<span class="mini-weekday">${label}</span>`).join('')}${days}</div></section>`;
   }
 
+  function taskbotMascotLayers() {
+    return `<span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"><span class="taskbot-mascot__sheet taskbot-mascot__directions is-visible" data-mascot-directions></span><span class="taskbot-mascot__sheet taskbot-mascot__reactions" data-mascot-reactions></span></span>`;
+  }
+
+  function homeTaskbotCard() {
+    return `<section class="home-taskbot-card"><div class="home-taskbot-copy"><span class="eyebrow">TASKBOT · ASISTENTE DE VOZ</span><h2>¿Qué necesitas resolver?</h2><p>Toca a Taskbot y pregúntale por voz. También puedes escribirle si lo prefieres.</p><button class="button button-primary" type="button" data-action="chat-toggle">Hablar con Taskbot <span aria-hidden="true">🎙</span></button></div><button class="home-taskbot-avatar" type="button" data-action="chat-toggle" data-taskbot-mascot aria-label="Hablar con Taskbot" title="Hablar con Taskbot">${taskbotMascotLayers()}</button></section>`;
+  }
+
   function homeView() {
     const pending = tasks().filter(item => item.status !== 'completed').length;
     const completed = completedTasks().length;
@@ -417,6 +576,7 @@
     const averageText = average === null ? '—' : `${average.toFixed(1)}%`;
     const first = (app.user.firstName || 'estudiante').split(' ')[0];
     return `<div class="welcome-row"><div><span class="eyebrow">${esc(fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase())}</span><h1>Hola, ${esc(first)} <span aria-hidden="true">👋</span></h1><p>Organiza tus tareas y alcanza tus metas.</p></div><div class="welcome-side"><div class="welcome-note"><span aria-hidden="true">🌟</span><div><strong>Recuerda:</strong><small>¡Tú puedes!</small></div></div><div class="heading-actions"><button class="button button-quiet" data-action="new-note">＋ Nota rápida</button><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div></div></div>
+      ${homeTaskbotCard()}
       <section class="stat-grid" aria-label="Resumen de estudio">
         <article class="stat-card" style="--stat-tint:var(--mint)"><div class="stat-top"><span>Tareas completadas</span><span class="stat-icon">✓</span></div><strong>${completed}</strong><small>Un logro a la vez</small></article>
         <article class="stat-card" style="--stat-tint:var(--lavender)"><div class="stat-top"><span>Pendientes</span><span class="stat-icon">▦</span></div><strong>${pending}</strong><small>${thisWeek} durante los próximos 7 días</small></article>
@@ -553,8 +713,8 @@
   function focusView() {
     const unfinished = tasks().filter(item => item.status !== 'completed');
     const task = unfinished.find(item => item.id === app.focusId) || unfinished[0];
-    if (!task) return `<div class="focus-screen"><div class="focus-card"><span class="insight-emoji">🎉</span><h2>No tienes tareas pendientes</h2><p>Agrega una actividad para iniciar una sesión de concentración.</p><button class="button button-primary" data-action="new-task">Crear tarea</button><br><button class="text-button focus-exit" data-view="home">Volver a inicio</button></div></div>`;
-    return `<div class="focus-screen"><div class="focus-card"><span class="eyebrow">MODO CONCENTRACIÓN</span><div class="timer-ring" style="margin:20px auto"><span id="timer-display" class="timer-time">${formatTimer(app.secondsLeft)}</span></div><span class="tag">${esc(task.subject || 'Sin materia')} · ${Number(task.progress || 0)}% de avance</span><h2>${esc(task.title)}</h2><p>${esc(task.description || 'Un paso a la vez. Concéntrate en esta actividad.')}</p><div class="timer-actions" style="justify-content:center"><button id="timer-toggle" class="button button-primary" data-action="timer-toggle">${app.timer ? 'Pausar Pomodoro' : 'Iniciar Pomodoro'}</button><button class="button button-soft" data-action="toggle-task" data-id="${esc(task.id)}">Marcar lista ✓</button></div><button class="text-button focus-exit" data-view="tasks">Salir del modo concentración</button></div></div>`;
+    if (!task) return `<div class="focus-screen"><div class="focus-card"><span class="insight-emoji">🎉</span><h2>No tienes tareas pendientes</h2><p>Agrega una actividad para iniciar una sesión de concentración.</p><button class="button button-primary" data-action="new-task">Crear tarea</button><br><button class="text-button focus-exit" data-action="go-back">Volver</button></div></div>`;
+    return `<div class="focus-screen"><div class="focus-card"><span class="eyebrow">MODO CONCENTRACIÓN</span><div class="timer-ring" style="margin:20px auto"><span id="timer-display" class="timer-time">${formatTimer(app.secondsLeft)}</span></div><span class="tag">${esc(task.subject || 'Sin materia')} · ${Number(task.progress || 0)}% de avance</span><h2>${esc(task.title)}</h2><p>${esc(task.description || 'Un paso a la vez. Concéntrate en esta actividad.')}</p><div class="timer-actions" style="justify-content:center"><button id="timer-toggle" class="button button-primary" data-action="timer-toggle">${app.timer ? 'Pausar Pomodoro' : 'Iniciar Pomodoro'}</button><button class="button button-soft" data-action="toggle-task" data-id="${esc(task.id)}">Marcar lista ✓</button></div><button class="text-button focus-exit" data-action="go-back">Salir del modo concentración</button></div></div>`;
   }
 
   function emptyState(title, message, icon) {
@@ -572,6 +732,7 @@
       app.view = app.view === 'focus' ? app.view : app.view;
       $('#current-section').textContent = 'Búsqueda';
       content.innerHTML = `<div class="page-heading"><div><span class="eyebrow">RESULTADOS</span><h1>Buscar: “${esc(app.query)}”</h1><p>${foundTasks.length} tareas y ${foundNotes.length} notas</p></div></div><section class="panel"><div class="panel-heading"><h2>Tareas</h2></div><div class="task-list">${foundTasks.length ? foundTasks.map(item => taskRow(item, true)).join('') : '<p class="form-footnote">No hay tareas que coincidan.</p>'}</div></section><section class="panel"><div class="panel-heading"><h2>Notas</h2></div>${foundNotes.length ? `<div class="note-grid">${foundNotes.map(note => `<article class="note-card" data-id="${esc(note.id)}"><h3>${esc(note.title)}</h3><p>${esc(note.body)}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note">✎</button></div></article>`).join('')}</div>` : '<p class="form-footnote">No hay notas que coincidan.</p>'}</section>`;
+      addPageBack(content, true);
       return;
     }
     if (app.view !== 'focus') $('#current-section').textContent = names[app.view] || 'Inicio';
@@ -596,9 +757,24 @@
     if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true"></span> ${esc(lang.chat)}`;
     const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, focus: focusView };
     content.innerHTML = (views[app.view] || homeView)();
+    addPageBack(content);
+    refreshTaskbotMascots();
     $('#task-count').textContent = String(tasks().filter(item => item.status !== 'completed').length);
     setStatus(navigator.onLine ? '● Guardado en este dispositivo' : '● Sin conexión · guardado local');
     updateTimerDisplay();
+  }
+
+  function addPageBack(content, force = false) {
+    if (!force && ['home', 'focus'].includes(app.view)) return;
+    const heading = $('.page-heading', content);
+    if (!heading) return;
+    const button = document.createElement('button');
+    button.className = 'page-back';
+    button.type = 'button';
+    button.dataset.action = 'go-back';
+    button.setAttribute('aria-label', 'Volver a la vista anterior');
+    button.innerHTML = '<span aria-hidden="true">←</span> Atrás';
+    heading.prepend(button);
   }
 
   function showModal(templateId, fill) {
@@ -1106,6 +1282,7 @@
     app.chatMessages.forEach(message => appendChatBubble(panel, message));
     refreshChatSend(panel);
     enableChatDragging(panel);
+    toggleChatVoice(panel);
   }
 
   function closeChat(panel = $('.chat-panel')) {
@@ -1203,6 +1380,7 @@
     recognition?.abort();
     window.speechSynthesis?.cancel();
     if (!panel.isConnected) return;
+    panel.classList.remove('voice-mode');
     panel.querySelector('#chat-voice').classList.remove('listening');
     setVoiceButton(panel, false);
     panel.querySelector('#chat-status').textContent = message;
@@ -1276,6 +1454,7 @@
     }
     app.voiceConversation = true;
     app.voiceAwaitingReply = false;
+    panel.classList.add('voice-mode');
     setVoiceButton(panel, true);
     startChatRecognition(panel);
   }
@@ -1584,21 +1763,36 @@
 
   function focusMode() {
     const pending = tasks().filter(task => task.status !== 'completed');
-    if (!pending.length) { app.view = 'focus'; render(); return; }
+    if (!pending.length) return setView('focus');
     const options = pending.map((task, index) => `${index + 1}. ${task.title} · ${task.subject || 'Sin materia'}`).join('\n');
     const selection = window.prompt(`Elige una tarea (escribe el número):\n${options}`, '1');
     if (selection === null) return;
     const task = pending[Number(selection) - 1];
     if (!task) return toast('Elige un número de la lista.');
     app.focusId = task.id;
-    app.view = 'focus';
-    render();
+    setView('focus');
   }
 
   function setView(view) {
+    if (view !== app.view) {
+      app.viewHistory.push(app.view);
+      if (app.viewHistory.length > 30) app.viewHistory.shift();
+    }
     app.query = '';
     $('#global-search').value = '';
     app.view = view;
+    $('#sidebar').classList.remove('open');
+    render();
+    $('#content').focus({ preventScroll: true });
+  }
+
+  function goBack() {
+    if (app.query) {
+      app.query = '';
+      $('#global-search').value = '';
+      return render();
+    }
+    app.view = app.viewHistory.pop() || 'home';
     $('#sidebar').classList.remove('open');
     render();
     $('#content').focus({ preventScroll: true });
@@ -1629,6 +1823,7 @@
     if (action === 'delete-file') return trashRecord(button.closest('.file-row').dataset.fileId);
     if (action === 'chat-toggle') return showChat();
     if (action === 'chat-close') return closeChat();
+    if (action === 'go-back') return goBack();
     if (action === 'timer-toggle') return startTimer();
     if (action === 'timer-reset') { clearInterval(app.timer); app.timer = null; app.isRest = false; app.activeStudyMinutes = configuredStudyMinutes(); app.secondsLeft = app.activeStudyMinutes * 60; updateTimerDisplay(); return; }
     if (action === 'focus') return focusMode();

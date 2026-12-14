@@ -12,8 +12,12 @@ $FileNames = @(
   'app.js',
   'manifest.json',
   'icon.svg',
+  'taskpro-icon-192.png',
+  'taskpro-icon-512.png',
   'sena-logo.png',
   'drone-directions.webp',
+  'drone-reactions.webp',
+  'PAGE-MASCOT-LICENSE.md',
   'HUMATION-LICENSE.md',
   'sw.js'
 )
