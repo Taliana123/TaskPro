@@ -46,7 +46,7 @@
         <form id="login-form" class="auth-form">
           <h2>Qué bueno tenerte de vuelta</h2>
           <p>Ingresa con tu número de documento.</p>
-          <label>Número de documento<input name="document" autocomplete="username" inputmode="numeric" required pattern="[0-9]{5,15}" placeholder="Ej. 1020304050"></label>
+          <label>Número de documento<input name="document" type="text" autocomplete="username" inputmode="numeric" required aria-describedby="login-document-hint login-document-error" placeholder="Ej. 1.020.304.050"><small id="login-document-hint" class="field-hint">Puedes escribirlo seguido o con espacios; se agrupa automáticamente.</small><small id="login-document-error" class="field-error" aria-live="polite"></small></label>
           <label>Contraseña<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" placeholder="10 a 15 letras o números"></label>
           <div class="auth-forgot-row"><button id="forgot-password" class="auth-inline-link" type="button">¿Olvidaste tu contraseña?</button></div>
           <button class="button button-primary button-wide" type="submit">Entrar a TaskPro <span>→</span></button>
@@ -76,10 +76,10 @@
             <label>Nombre<input name="firstName" required maxlength="60" autocomplete="given-name"></label>
             <label>Apellidos<input name="lastName" required maxlength="80" autocomplete="family-name"></label>
             <label>Tipo documento<select name="documentType" required><option value="CC">CC</option><option value="TI">TI</option></select></label>
-            <label>Número de documento<input name="document" required inputmode="numeric" pattern="[0-9]{5,15}" maxlength="15"></label>
+            <label>Número de documento<input name="document" type="text" required inputmode="numeric" aria-describedby="register-document-hint register-document-error" placeholder="Ej. 1.020.304.050"><small id="register-document-hint" class="field-hint">Puedes escribirlo seguido o con espacios; se agrupa automáticamente.</small><small id="register-document-error" class="field-error" aria-live="polite"></small></label>
             <label class="span-2">Correo Gmail<input name="email" type="email" required placeholder="tucorreo@gmail.com" autocomplete="email"></label>
             <label class="span-2">Contraseña<input name="password" type="password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" autocomplete="new-password"><small>Entre 10 y 15 caracteres: solo letras y números.</small></label>
-            <label>Celular<input name="phone" type="tel" inputmode="numeric" required pattern="[0-9]{7,15}" maxlength="15"></label>
+            <label>Celular<input id="register-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" required pattern="[0-9]{10}" minlength="10" maxlength="10" aria-describedby="phone-error"><small id="phone-error" class="field-error" aria-live="polite"></small></label>
             <label>Edad<select name="ageGroup" required><option value="adult">Mayor de 18</option><option value="minor">Menor de 18</option></select></label>
           </div>
           <button class="button button-primary button-wide" type="submit">Crear mi cuenta <span>→</span></button>

@@ -180,6 +180,10 @@
     'Escribe el código de 6 dígitos enviado a tu Gmail. Vence en 10 minutos.': 'Enter the 6-digit code sent to your Gmail. It expires in 10 minutes.',
     'Código de verificación': 'Verification code',
     'Reenviar código': 'Resend code',
+    'Puedes escribirlo seguido o con espacios; se agrupa automáticamente.': 'Type it continuously or with spaces; it is grouped automatically.',
+    'El documento debe tener entre 5 y 15 números.': 'The document number must contain 5 to 15 digits.',
+    'Ingresa tu número de documento.': 'Enter your document number.',
+    'El celular debe tener exactamente 10 números.': 'Your phone number must contain exactly 10 digits.',
     'Seguridad y recordatorios': 'Security and reminders',
     'Activar avisos push': 'Enable push notifications',
     'Desactivar avisos push': 'Disable push notifications',
@@ -795,6 +799,78 @@
     if (success) box.classList.add('success');
   }
 
+  function setAuthFieldError(input, message) {
+    const error = input.parentElement.querySelector('.field-error');
+    if (error) error.textContent = message;
+    if (message) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+
+  function formatDocumentInput(input, showEmptyError = false) {
+    const raw = input.value;
+    const caret = input.selectionStart ?? raw.length;
+    const digitsBeforeCaret = raw.slice(0, caret).replace(/\D/g, '').length;
+    const digits = raw.replace(/\D/g, '').slice(0, 15);
+    const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    input.value = formatted;
+    if (document.activeElement === input) {
+      let nextCaret = 0;
+      let digitCount = 0;
+      while (nextCaret < formatted.length && digitCount < digitsBeforeCaret) {
+        if (/\d/.test(formatted[nextCaret])) digitCount += 1;
+        nextCaret += 1;
+      }
+      input.setSelectionRange(nextCaret, nextCaret);
+    }
+
+    const valid = digits.length >= 5 && digits.length <= 15;
+    const message = digits.length
+      ? valid ? '' : 'El documento debe tener entre 5 y 15 números.'
+      : showEmptyError ? 'Ingresa tu número de documento.' : '';
+    input.setCustomValidity(digits.length && !valid ? 'El documento debe tener entre 5 y 15 números.' : '');
+    setAuthFieldError(input, message);
+  }
+
+  function formatPhoneInput(input, showEmptyError = false) {
+    const raw = input.value;
+    const caret = input.selectionStart ?? raw.length;
+    const digitsBeforeCaret = raw.slice(0, caret).replace(/\D/g, '').length;
+    const digits = raw.replace(/\D/g, '').slice(0, 10);
+    input.value = digits;
+    if (document.activeElement === input) {
+      const nextCaret = Math.min(digitsBeforeCaret, digits.length);
+      input.setSelectionRange(nextCaret, nextCaret);
+    }
+
+    const valid = digits.length === 10;
+    const message = valid
+      ? ''
+      : digits.length || showEmptyError
+        ? 'El celular debe tener exactamente 10 números.'
+        : '';
+    input.setCustomValidity(digits.length && !valid ? 'El celular debe tener exactamente 10 números.' : '');
+    setAuthFieldError(input, message);
+  }
+
+  function handleDocumentKeydown(event) {
+    const input = event.currentTarget;
+    const start = input.selectionStart;
+    if (start === null || start !== input.selectionEnd) return;
+    const separatorIndex = event.key === 'Backspace' ? start - 1 : event.key === 'Delete' ? start : -1;
+    if (separatorIndex < 0 || input.value[separatorIndex] !== '.') return;
+
+    const digitIndex = event.key === 'Backspace' ? separatorIndex - 1 : separatorIndex + 1;
+    if (digitIndex < 0 || !/\d/.test(input.value[digitIndex] || '')) return;
+    event.preventDefault();
+    input.value = input.value.slice(0, digitIndex) + input.value.slice(digitIndex + 1);
+    input.setSelectionRange(digitIndex, digitIndex);
+    formatDocumentInput(input);
+  }
+
+  function normalizeDocument(value) {
+    return String(value).replace(/\D/g, '');
+  }
+
   async function authRequest(action, payload = {}) {
     let response;
     try {
@@ -968,16 +1044,18 @@
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
     const values = Object.fromEntries(new FormData(form));
-    const doc = values.document.trim();
+    const doc = normalizeDocument(values.document);
     const email = values.email.trim().toLowerCase();
     if (!/^[0-9]{5,15}$/.test(doc)) return showAuthMessage('El documento debe tener entre 5 y 15 números.');
     if (!/^[a-z0-9._%+-]+@gmail\.com$/i.test(email)) return showAuthMessage('Usa una dirección que termine en @gmail.com.');
     if (!/^[A-Za-z0-9]{10,15}$/.test(values.password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres, solo letras y números.');
+    const phone = String(values.phone).replace(/\D/g, '');
+    if (!/^[0-9]{10}$/.test(phone)) return showAuthMessage('El celular debe tener exactamente 10 números.');
     if (await storeRequest('users', 'get', doc)) return showAuthMessage('Ya existe una cuenta con ese número de documento.');
     const credentials = await hashPassword(values.password);
     const user = {
       document: doc, documentType: values.documentType, firstName: values.firstName.trim(), lastName: values.lastName.trim(),
-      email, phone: values.phone.trim(), ageGroup: values.ageGroup, salt: credentials.salt, passwordHash: credentials.hash,
+      email, phone, ageGroup: values.ageGroup, salt: credentials.salt, passwordHash: credentials.hash,
       emailVerified: false, createdAt: nowIso(), settings: { language: 'es', theme: 'light', largeText: false }
     };
     await storeRequest('users', 'put', user);
@@ -1000,7 +1078,8 @@
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
     const values = Object.fromEntries(new FormData(form));
-    const doc = values.document.trim();
+    const doc = normalizeDocument(values.document);
+    if (!/^[0-9]{5,15}$/.test(doc)) return showAuthMessage('El documento debe tener entre 5 y 15 números.');
     if (!/^[A-Za-z0-9]{10,15}$/.test(values.password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres alfanuméricos.');
     const localUser = await storeRequest('users', 'get', doc);
     let user = null;
@@ -2911,6 +2990,16 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     }
     $('#login-tab').addEventListener('click', () => switchAuth('login'));
     $('#register-tab').addEventListener('click', () => switchAuth('register'));
+    $$('input[name="document"]').forEach(input => {
+      input.addEventListener('input', () => formatDocumentInput(input));
+      input.addEventListener('blur', () => formatDocumentInput(input, true));
+      input.addEventListener('invalid', () => formatDocumentInput(input, true));
+      input.addEventListener('keydown', handleDocumentKeydown);
+    });
+    const phoneInput = $('#register-phone');
+    phoneInput.addEventListener('input', () => formatPhoneInput(phoneInput));
+    phoneInput.addEventListener('blur', () => formatPhoneInput(phoneInput, true));
+    phoneInput.addEventListener('invalid', () => formatPhoneInput(phoneInput, true));
     $('#forgot-password').addEventListener('click', showForgotPassword);
     $$('[data-auth-action="show-login"]').forEach(button => button.addEventListener('click', () => switchAuth('login')));
     $('#login-form').addEventListener('submit', event => login(event).catch(error => showAuthMessage(`No se pudo iniciar sesión: ${error.message}`)));

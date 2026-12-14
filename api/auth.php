@@ -205,13 +205,13 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
         $firstName = taskproAuthText($data, 'firstName', 60);
         $lastName = taskproAuthText($data, 'lastName', 80);
         $email = taskproAuthEmail(taskproAuthText($data, 'email', 254));
-        $phone = taskproAuthText($data, 'phone', 15);
+        $phone = taskproAuthText($data, 'phone', 10);
         $ageGroup = taskproAuthText($data, 'ageGroup', 8);
         $salt = taskproAuthText($data, 'salt', 32);
         $passwordHash = taskproAuthText($data, 'passwordHash', 64);
         if (!in_array($documentType, ['CC', 'TI'], true)
             || !in_array($ageGroup, ['adult', 'minor'], true)
-            || !preg_match('/^[0-9]{7,15}$/', $phone)
+            || !preg_match('/^[0-9]{10}$/', $phone)
             || !preg_match('/^[a-f0-9]{32}$/', $salt)
             || !preg_match('/^[a-f0-9]{64}$/', $passwordHash)) {
             pushResponse(400, ['error' => 'Los datos de la cuenta no son válidos.']);

@@ -32,7 +32,7 @@ Este esquema es una estructura inicial para preparar una base desde phpMyAdmin. 
 
 ## Funciones disponibles
 
-- Registro y acceso por documento, validación de Gmail y contraseña alfanumérica de 10 a 15 caracteres. Con el backend activo, la cuenta se guarda en MySQL y el inicio de sesión puede validarse en el servidor; sin conexión, se admite la cuenta local de este navegador. La sesión se conserva automáticamente en este dispositivo. TaskPro almacena el hash de la contraseña, nunca el texto legible; el gestor de contraseñas del navegador puede recordarla.
+- Registro y acceso por documento, con agrupación automática de cifras, validación de Gmail, celular de exactamente 10 dígitos y contraseña alfanumérica de 10 a 15 caracteres. Con el backend activo, la cuenta se guarda en MySQL y el inicio de sesión puede validarse en el servidor; sin conexión, se admite la cuenta local de este navegador. La sesión se conserva automáticamente en este dispositivo. TaskPro almacena el hash de la contraseña, nunca el texto legible; el gestor de contraseñas del navegador puede recordarla.
 - Tareas con materia, importancia, vencimiento, estimación y archivos adjuntos. Al marcarlas como completadas, TaskPro pregunta si se aprobaron y permite guardar una nota opcional.
 - Calendario mensual, vista semanal, notas con guardado automático, biblioteca local y sección de papelera recuperable.
 - Panel de inicio con calendario compacto, acceso destacado a Taskbot y perfil independiente.

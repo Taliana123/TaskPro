@@ -71,6 +71,10 @@ h1, h2, h3, p { margin-top: 0; }
 .auth-form input, .auth-form select, .modal-form input, .modal-form select, .modal-form textarea, .settings-field input, .settings-field select { width: 100%; min-width: 0; border: 1px solid #e1d8f6; border-radius: 9px; padding: 12px 13px; background: var(--surface-soft); color: var(--ink); }
 .auth-form input::placeholder, .modal-form input::placeholder, .modal-form textarea::placeholder { color: #a7b2ac; }
 .auth-form small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.auth-form small.field-hint { line-height: 1.4; }
+.auth-form small.field-error { color: #b04450; font-size: 11px; font-weight: 600; line-height: 1.4; }
+.auth-form .field-error:empty { display: none; }
+.auth-form input[aria-invalid="true"] { border-color: #c95662; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 13px; }
 .form-footnote { margin: 19px 0 0; color: #99a59e; font-size: 11px; text-align: center; line-height: 1.5; }
 .auth-forgot-row { display: flex; justify-content: flex-end; margin: -7px 0 15px; }
@@ -371,6 +375,7 @@ body.dark .sena-card { border-color: var(--line); background: linear-gradient(12
 body.dark .sena-spark { background: #294d42; color: #9ce2bc; }
 body.dark .sena-dot { background: #304c49; }
 body.dark .auth-form label, body.dark .modal-form label, body.dark .reminder-options legend { color: #c8d1df; }
+body.dark .auth-form small.field-error { color: #ff9ca6; }
 body.dark .auth-form input, body.dark .auth-form select, body.dark .modal-form input, body.dark .modal-form select, body.dark .modal-form textarea, body.dark .settings-field input, body.dark .settings-field select { border-color: var(--line); background: #1b2432; color: var(--ink); }
 body.dark .search-box { border-color: var(--line); background: #1c2534; color: var(--muted); }
 body.dark .search-box kbd { border-color: var(--line); background: #303b4e; color: #c0cad8; }
