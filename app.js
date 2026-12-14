@@ -2,6 +2,7 @@
   'use strict';
 
   const DB_NAME = 'taskpro-local-v1';
+  const AUTH_STORAGE_KEY = 'taskpro-user';
   const MAX_FILE_SIZE = 8 * 1024 * 1024;
   const ALLOWED_TYPES = new Set([
     'application/pdf', 'application/msword',
@@ -111,6 +112,35 @@
     return { salt: [...salt].map(byte => byte.toString(16).padStart(2, '0')).join(''), hash: [...new Uint8Array(bits)].map(byte => byte.toString(16).padStart(2, '0')).join('') };
   }
 
+  function saveLoginSession(doc, remember) {
+    if (remember) {
+      try {
+        localStorage.setItem(AUTH_STORAGE_KEY, doc);
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+        return true;
+      } catch {
+        sessionStorage.setItem(AUTH_STORAGE_KEY, doc);
+        return false;
+      }
+    }
+    try {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      sessionStorage.setItem(AUTH_STORAGE_KEY, doc);
+    } catch (error) {
+      throw new Error(`No se pudo guardar la sesión en este navegador: ${error.message}`);
+    }
+    return false;
+  }
+
+  function clearLoginSession() {
+    try {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch (error) {
+      throw new Error(`No se pudo borrar completamente la sesión guardada: ${error.message}`);
+    }
+  }
+
   function showAuthMessage(text, success = false) {
     const box = $('#auth-message');
     box.textContent = text;
@@ -147,10 +177,12 @@
       emailVerified: false, createdAt: nowIso(), settings: { language: 'es', theme: 'light', largeText: false }
     };
     await storeRequest('users', 'put', user);
+    const remembered = saveLoginSession(doc, true);
     app.user = user;
-    sessionStorage.setItem('taskpro-user', doc);
     await enterWorkspace();
-    toast('Cuenta creada en este dispositivo. El correo no fue verificado.');
+    toast(remembered
+      ? 'Cuenta creada y sesión guardada en este dispositivo. El correo no fue verificado.'
+      : 'Cuenta creada. La sesión solo durará mientras esta pestaña permanezca abierta.');
   }
 
   async function login(event) {
@@ -164,9 +196,11 @@
     if (!/^[A-Za-z0-9]{10,15}$/.test(values.password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres alfanuméricos.');
     const credentials = await hashPassword(values.password, user.salt);
     if (credentials.hash !== user.passwordHash) return showAuthMessage('La contraseña no coincide. Inténtalo de nuevo.');
+    const wantsRemember = $('#remember-session').checked;
+    const remembered = saveLoginSession(doc, wantsRemember);
     app.user = user;
-    sessionStorage.setItem('taskpro-user', doc);
     await enterWorkspace();
+    if (wantsRemember && !remembered) toast('No se pudo guardar la sesión para futuras visitas; seguirá abierta en esta pestaña.');
   }
 
   async function enterWorkspace() {
@@ -190,11 +224,16 @@
   }
 
   function signOut() {
+    try {
+      clearLoginSession();
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
     clearInterval(app.timer);
     app.timer = null;
     clearInterval(app.reminderTimer);
     app.reminderTimer = null;
-    sessionStorage.removeItem('taskpro-user');
     app.user = null;
     $('#workspace').classList.add('hidden');
     $('#auth').classList.remove('hidden');
@@ -1215,11 +1254,29 @@
     window.addEventListener('online', () => setStatus('● Conectado · datos guardados localmente'));
     window.addEventListener('offline', () => setStatus('● Sin conexión · guardado local'));
     if ('serviceWorker' in navigator) window.addEventListener('focus', checkReminders);
-    const savedDoc = sessionStorage.getItem('taskpro-user');
+    let savedDoc = null;
+    try {
+      savedDoc = localStorage.getItem(AUTH_STORAGE_KEY);
+    } catch (error) {
+      showAuthMessage(`No se pudo revisar la sesión persistente: ${error.message}`);
+    }
+    if (!savedDoc) {
+      try {
+        savedDoc = sessionStorage.getItem(AUTH_STORAGE_KEY);
+      } catch (error) {
+        showAuthMessage(`No se pudo revisar la sesión de esta pestaña: ${error.message}`);
+      }
+    }
     if (savedDoc) {
       app.user = await storeRequest('users', 'get', savedDoc);
       if (app.user) await enterWorkspace();
-      else sessionStorage.removeItem('taskpro-user');
+      else {
+        try {
+          clearLoginSession();
+        } catch (error) {
+          showAuthMessage(error.message);
+        }
+      }
     }
   }
 

@@ -32,7 +32,7 @@ Este esquema es una estructura inicial; la PWA publicada todavía guarda datos e
 
 ## Funciones disponibles
 
-- Registro local y acceso por documento, validación de Gmail y contraseña alfanumérica de 10 a 15 caracteres.
+- Registro local y acceso por documento, validación de Gmail y contraseña alfanumérica de 10 a 15 caracteres; la sesión puede mantenerse en el navegador del dispositivo elegido. La app solo guarda el hash de la contraseña, no el texto legible.
 - Tareas con materia, importancia, vencimiento, avance, estimación, calificación y archivos adjuntos.
 - Calendario mensual, vista semanal, notas con guardado automático, biblioteca local y papelera recuperable.
 - Panel de inicio con calendario compacto, acceso rápido al chat de ayuda y perfil independiente.
@@ -46,7 +46,7 @@ El selector de idioma cambia los nombres de navegación, el breadcrumb y el form
 
 ## Alcance y seguridad
 
-Esta entrega es una aplicación de navegador, no un servicio multiusuario desplegado. IndexedDB es la base de datos local; los perfiles y registros no se sincronizan entre equipos, no se envían a un servidor y no quedan protegidos frente a alguien con acceso al mismo perfil del navegador o al dispositivo. Las contraseñas se derivan con PBKDF2, pero el inicio de sesión local no sustituye autenticación de servidor.
+Esta entrega es una aplicación de navegador, no un servicio multiusuario desplegado. IndexedDB es la base de datos local; los perfiles y registros no se sincronizan entre equipos, no se envían a un servidor y no quedan protegidos frente a alguien con acceso al mismo perfil del navegador o al dispositivo. Si mantienes la sesión, TaskPro conserva el documento en el almacenamiento local para volver a abrirla en ese mismo navegador; cierra sesión y desactiva esa opción en equipos compartidos. Las contraseñas se derivan con PBKDF2 y nunca se guardan en texto legible, pero el inicio de sesión local no sustituye autenticación de servidor.
 
 El dominio Gmail se valida al registrarse, pero no se verifica la propiedad de la dirección: no hay backend SMTP ni se envía un código. La edad se selecciona como mayor/menor de 18, no se comprueba identidad. Las notificaciones se revisan mientras TaskPro está abierta y dependen de permisos del navegador.
 

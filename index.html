@@ -14,29 +14,50 @@
 <body>
   <main id="auth" class="auth-screen">
     <section class="auth-brand">
-      <div class="brand-stack"><img class="sena-logo" src="./sena-logo.png" alt="Logotipo del SENA"></div>
+      <div class="brand-stack">
+        <img class="sena-logo" src="./sena-logo.png" alt="Logotipo del SENA">
+        <div class="auth-brand-title">
+          <h1>TaskPro <span class="auth-check" aria-label="completo">✓</span></h1>
+          <p>Organiza · Cumple · Avanza</p>
+        </div>
+      </div>
       <div class="auth-message">
         <span class="eyebrow">TU ASISTENTE ESCOLAR INTELIGENTE</span>
-        <h1>TaskPro <span class="auth-check" aria-label="completo">✓</span><br><em>Organiza · Cumple · Avanza</em></h1>
         <p>Organiza tus clases, cumple tus tareas y avanza con confianza.</p>
         <div class="auth-decoration"><span>✦</span><span>✎</span><span>✓</span></div>
       </div>
       <div class="auth-robot" aria-hidden="true">
-        <svg viewBox="0 0 240 220" role="presentation">
-          <ellipse cx="106" cy="197" rx="76" ry="12" fill="#b9ebc8"/>
-          <rect x="163" y="106" width="57" height="73" rx="9" fill="#f3fff4" stroke="#38b965" stroke-width="5"/>
-          <path d="M176 127h31M176 140h27M176 153h22" stroke="#b1d9bb" stroke-width="5" stroke-linecap="round"/>
-          <path d="M91 53v-16M137 53v-16" stroke="#249e53" stroke-width="5" stroke-linecap="round"/>
-          <circle cx="91" cy="33" r="7" fill="#ffb267"/><circle cx="137" cy="33" r="7" fill="#ffb267"/>
-          <rect x="57" y="51" width="114" height="91" rx="32" fill="#f8fff8" stroke="#29ae5c" stroke-width="7"/>
-          <rect x="68" y="67" width="92" height="55" rx="22" fill="#263d34"/>
-          <circle cx="97" cy="91" r="6" fill="#a2f1bd"/><circle cx="131" cy="91" r="6" fill="#a2f1bd"/>
-          <path d="M100 105q14 14 28 0" fill="none" stroke="#a2f1bd" stroke-width="4" stroke-linecap="round"/>
-          <rect x="77" y="137" width="74" height="47" rx="18" fill="#2fbc68"/>
-          <path d="M93 151h42M99 164h30" stroke="#e9fff0" stroke-width="5" stroke-linecap="round"/>
-          <path d="M55 79H39v32h18M173 79h14v32h-14" fill="#c6f4d0" stroke="#29ae5c" stroke-width="6" stroke-linejoin="round"/>
-          <path d="M86 181l-11 13M143 181l11 13" stroke="#249e53" stroke-width="8" stroke-linecap="round"/>
-          <path d="M45 51l-9-9M183 48l10-9M32 132l-11 5" stroke="#9cdcae" stroke-width="5" stroke-linecap="round"/>
+        <svg viewBox="0 0 280 260" role="presentation">
+          <defs>
+            <linearGradient id="robot-shell" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fafffb"/><stop offset="1" stop-color="#dff8e6"/></linearGradient>
+            <linearGradient id="robot-green" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#42d67a"/><stop offset="1" stop-color="#159c53"/></linearGradient>
+          </defs>
+          <ellipse cx="130" cy="237" rx="111" ry="13" fill="#b9ebc8"/>
+          <g transform="rotate(7 225 169)">
+            <rect x="191" y="117" width="67" height="103" rx="11" fill="#fafffb" stroke="#35b964" stroke-width="5"/>
+            <rect x="207" y="108" width="35" height="17" rx="7" fill="#d2f3da" stroke="#35b964" stroke-width="4"/>
+            <path d="m205 148 5 5 9-10m-14 25 5 5 9-10m-14 25 5 5 9-10" fill="none" stroke="#23ad5a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M229 149h17m-17 25h17m-17 25h13" stroke="#c3d9ca" stroke-width="4" stroke-linecap="round"/>
+          </g>
+          <path d="M105 49V32m45 17V32" stroke="#188d4a" stroke-width="6" stroke-linecap="round"/>
+          <circle cx="105" cy="27" r="8" fill="#ffc16f"/><circle cx="150" cy="27" r="8" fill="#ffc16f"/>
+          <path d="M79 150 56 169q-8 7-2 16t15 2l31-21m84-17 19 14q10 7 19 0" fill="none" stroke="#198d4a" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M79 150 56 169q-8 7-2 16t15 2l31-21m84-17 19 14q10 7 19 0" fill="none" stroke="#dff8e6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="59" cy="186" r="10" fill="#42c974" stroke="#198d4a" stroke-width="4"/>
+          <circle cx="213" cy="160" r="9" fill="#42c974" stroke="#198d4a" stroke-width="4"/>
+          <path d="m104 190-8 31q-2 9 8 11l19 2m25-44 8 31q2 9 12 8l17-4" fill="none" stroke="#198d4a" stroke-width="13" stroke-linecap="round"/>
+          <path d="m104 190-8 31q-2 9 8 11l19 2m25-44 8 31q2 9 12 8l17-4" fill="none" stroke="#fafffb" stroke-width="7" stroke-linecap="round"/>
+          <path d="M94 134h64q20 0 20 20v33q0 17-17 17h-68q-17 0-17-17v-33q0-20 18-20Z" fill="url(#robot-shell)" stroke="#239f53" stroke-width="5"/>
+          <rect x="105" y="149" width="43" height="35" rx="12" fill="url(#robot-green)"/>
+          <path d="M115 162h23m-18 10h13" stroke="#eaffef" stroke-width="4" stroke-linecap="round"/>
+          <rect x="55" y="49" width="138" height="112" rx="39" fill="url(#robot-shell)" stroke="#239f53" stroke-width="7"/>
+          <rect x="69" y="64" width="110" height="79" rx="28" fill="#263d34"/>
+          <path d="M56 84H43q-9 0-9 10v19q0 10 9 10h13m137-39h12q9 0 9 10v19q0 10-9 10h-12" fill="#a8e8b8" stroke="#239f53" stroke-width="6" stroke-linejoin="round"/>
+          <circle cx="104" cy="96" r="7" fill="#a2f1bd"/><circle cx="145" cy="96" r="7" fill="#a2f1bd"/>
+          <path d="M108 116q16 17 33 0" fill="none" stroke="#a2f1bd" stroke-width="5" stroke-linecap="round"/>
+          <path d="M83 74q7-7 15-7" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+          <path d="m33 65-10-9m198 3 10-10M26 148l-12 5" stroke="#77cf91" stroke-width="5" stroke-linecap="round"/>
+          <path d="m217 91 5 5 9-11" fill="none" stroke="#ffc16f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
       <div class="auth-footer"><span>Hecho para aprender a tu ritmo</span></div>
@@ -54,8 +75,9 @@
           <p>Ingresa con tu número de documento.</p>
           <label>Número de documento<input name="document" autocomplete="username" inputmode="numeric" required pattern="[0-9]{5,15}" placeholder="Ej. 1020304050"></label>
           <label>Contraseña<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" placeholder="10 a 15 letras o números"></label>
+          <label class="remember-choice" for="remember-session"><input id="remember-session" type="checkbox" checked><span><strong>Mantener sesión iniciada</strong><small>En este dispositivo personal; desmárcalo en equipos compartidos.</small></span></label>
           <button class="button button-primary button-wide" type="submit">Entrar a TaskPro <span>→</span></button>
-          <p class="form-footnote">Tus datos se guardan en este dispositivo.</p>
+          <p class="form-footnote">TaskPro no guarda tu contraseña en texto legible. Si el navegador ofrece recordarla, puedes aceptarlo.</p>
         </form>
         <form id="register-form" class="auth-form hidden">
           <h2>Empieza a organizarte</h2>
@@ -71,7 +93,7 @@
             <label>Edad<select name="ageGroup" required><option value="adult">Mayor de 18</option><option value="minor">Menor de 18</option></select></label>
           </div>
           <button class="button button-primary button-wide" type="submit">Crear mi cuenta <span>→</span></button>
-          <p class="form-footnote">La cuenta es local a este navegador. No se envía un correo de verificación.</p>
+          <p class="form-footnote">La cuenta es local a este navegador. Tu contraseña se guarda como hash y el correo no se verifica.</p>
         </form>
       </div>
     </section>

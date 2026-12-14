@@ -35,11 +35,12 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .brand { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-family: Manrope, sans-serif; font-size: 21px; font-weight: 600; letter-spacing: -.8px; }
 .brand-mark { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 12px; color: white; background: linear-gradient(145deg, #29c96c, #169c55); font-family: Manrope, sans-serif; font-size: 18px; font-weight: 800; box-shadow: 0 5px 12px rgba(32,183,95,.2); }
 .brand-strong { font-weight: 800; color: var(--green); }
-.auth-message { position: relative; z-index: 1; max-width: 460px; margin: auto 0; padding: 48px 0; }
+.auth-brand-title { position: relative; z-index: 1; }
+.auth-brand-title h1 { margin: 0 0 5px; font: 800 clamp(26px, 3vw, 38px)/1.1 Manrope, sans-serif; letter-spacing: -1.5px; }
+.auth-brand-title p { margin: 0; color: var(--green-dark); font-size: 12px; font-weight: 600; }
+.auth-message { position: relative; z-index: 1; max-width: 460px; margin: auto 0; padding: 32px 0 190px; }
 .eyebrow { color: var(--green); font-size: 10px; font-weight: 700; letter-spacing: 1.55px; }
 h1, h2, h3, p { margin-top: 0; }
-.auth-message h1 { margin: 18px 0; font: 800 clamp(30px, 3vw, 40px)/1.15 Manrope, sans-serif; letter-spacing: -1.5px; }
-.auth-message h1 em { display: inline-block; margin-top: 5px; color: var(--green-dark); font-size: .55em; font-style: normal; letter-spacing: -.1px; line-height: 1.5; }
 .auth-check { display: inline-grid; width: 25px; height: 25px; place-items: center; border-radius: 6px; background: var(--purple); color: white; font-size: 17px; vertical-align: 5px; }
 .auth-message p { max-width: 360px; color: #64736b; font-size: 16px; line-height: 1.8; }
 .auth-decoration { display: flex; gap: 17px; margin-top: 42px; }
@@ -47,9 +48,9 @@ h1, h2, h3, p { margin-top: 0; }
 .auth-decoration span:nth-child(2) { background: #f0eafa; color: #886fb4; transform: rotate(7deg); }
 .auth-decoration span:nth-child(3) { background: #fff3dc; color: #bd8a38; transform: rotate(-6deg); }
 .auth-footer { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; color: #7d8b82; font-size: 12px; }
-.auth-robot { position: absolute; right: 7%; bottom: 7%; width: min(32%, 225px); transform: rotate(-2deg); filter: drop-shadow(0 10px 12px rgba(38,121,68,.08)); }
+.auth-robot { position: absolute; right: 7%; bottom: 6%; width: min(40%, 250px); transform: rotate(-2deg); filter: drop-shadow(0 10px 12px rgba(38,121,68,.08)); }
 .auth-robot svg { display: block; width: 100%; height: auto; }
-.brand-stack { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; }
+.brand-stack { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-start; gap: 16px; }
 .sena-logo { width: 88px; height: 82px; object-fit: contain; }
 .side-brand { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 0 2px 37px; }
 .sena-logo-sidebar { flex: 0 0 42px; width: 42px; height: 42px; object-fit: contain; }
@@ -65,6 +66,11 @@ h1, h2, h3, p { margin-top: 0; }
 .auth-form h2 { margin: 0 0 8px; font: 750 27px Manrope, sans-serif; letter-spacing: -.8px; }
 .auth-form > p:not(.form-footnote) { margin-bottom: 25px; color: var(--muted); }
 .auth-form label, .modal-form label { display: grid; gap: 8px; margin: 0 0 17px; color: #52635b; font-size: 12px; font-weight: 600; }
+.remember-choice { display: flex !important; align-items: flex-start; gap: 9px !important; margin: -2px 0 13px !important; color: #52635b; cursor: pointer; }
+.remember-choice input { flex: 0 0 16px; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--green); }
+.remember-choice span { display: grid; gap: 3px; }
+.remember-choice strong { font-size: 11px; }
+.remember-choice small { color: var(--muted); font-size: 10px; font-weight: 400; line-height: 1.4; }
 .auth-form input, .auth-form select, .modal-form input, .modal-form select, .modal-form textarea, .settings-field input, .settings-field select { width: 100%; min-width: 0; border: 1px solid #e1d8f6; border-radius: 9px; padding: 12px 13px; background: var(--surface-soft); color: var(--ink); }
 .auth-form input::placeholder, .modal-form input::placeholder, .modal-form textarea::placeholder { color: #a7b2ac; }
 .auth-form small { color: var(--muted); font-size: 11px; font-weight: 400; }
@@ -332,10 +338,20 @@ body.large-text .nav-item, body.large-text .task-title, body.large-text .panel-h
 }
 @media (max-width: 760px) {
   .auth-screen { display: block; background: var(--surface); }
-  .auth-brand { display: none; }
-  .auth-panel { min-height: 100vh; padding: 28px 20px; }
-  .mobile-brand { display: flex; }
-  .auth-tabs { margin-bottom: 28px; }
+  .auth-brand { display: flex; justify-content: flex-start; min-height: 315px; padding: 18px 22px 0; }
+  .brand-stack { min-height: 54px; }
+  .sena-logo { width: 58px; height: 54px; }
+  .brand-stack { gap: 12px; }
+  .auth-brand-title h1 { font-size: 25px; }
+  .auth-brand-title p { font-size: 10px; }
+  .auth-message { margin: 13px 0 0; padding: 0 0 142px; }
+  .auth-message .eyebrow { font-size: 8px; letter-spacing: 1px; }
+  .auth-message p { max-width: 57%; margin: 7px 0 0; font-size: 12px; line-height: 1.55; }
+  .auth-decoration, .auth-footer, .mobile-brand { display: none; }
+  .auth-robot { right: 14px; bottom: 4px; width: min(43%, 166px); transform: none; }
+  .auth-panel { min-height: auto; padding: 18px 16px 32px; }
+  .auth-form-wrap { width: min(100%, 460px); padding: 22px; }
+  .auth-tabs { margin-bottom: 24px; }
   .app-shell { display: block; }
   .sidebar { transform: translateX(-105%); width: min(270px, 82vw); box-shadow: var(--shadow); transition: transform .2s; }
   .sidebar.open { transform: translateX(0); }
