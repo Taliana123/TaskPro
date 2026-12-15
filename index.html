@@ -15,14 +15,14 @@
 <body>
   <main id="auth" class="auth-screen">
     <section class="auth-brand">
-      <div class="brand-stack">
-        <img class="sena-logo" src="./sena-logo.png" alt="Logotipo del SENA">
-        <div class="auth-brand-title">
-          <h1>TaskPro <span class="auth-check" aria-label="completo">✓</span></h1>
-          <p>Organiza · Cumple · Avanza</p>
-        </div>
-      </div>
       <div class="auth-message">
+        <div class="brand-stack">
+          <img class="sena-logo" src="./sena-logo.png" alt="Logotipo del SENA">
+          <div class="auth-brand-title">
+            <h1>TaskPro <span class="auth-check" aria-label="completo">✓</span></h1>
+            <p>Organiza · Cumple · Avanza</p>
+          </div>
+        </div>
         <span class="eyebrow">TASKBOT · TU ASISTENTE DE ESTUDIO</span>
         <p>Organiza tus clases, cumple tus tareas y avanza con confianza.</p>
         <div class="auth-decoration"><span>✦</span><span>✎</span><span>✓</span></div>
@@ -76,7 +76,7 @@
             <label>Nombre<input name="firstName" required maxlength="60" autocomplete="given-name"></label>
             <label>Apellidos<input name="lastName" required maxlength="80" autocomplete="family-name"></label>
             <label>Tipo documento<select name="documentType" required><option value="CC">CC</option><option value="TI">TI</option></select></label>
-            <label>Número de documento<input name="document" type="text" required inputmode="numeric" aria-describedby="register-document-hint register-document-error" placeholder="Ej. 1.020.304.050"><small id="register-document-hint" class="field-hint">Puedes escribirlo seguido o con espacios; se agrupa automáticamente.</small><small id="register-document-error" class="field-error" aria-live="polite"></small></label>
+            <label>Número de documento<input name="document" type="text" required inputmode="numeric" aria-describedby="register-document-error" placeholder="Ej. 1.020.304.050"><small id="register-document-error" class="field-error" aria-live="polite"></small></label>
             <label class="span-2">Correo Gmail<input name="email" type="email" required placeholder="tucorreo@gmail.com" autocomplete="email"></label>
             <label class="span-2">Contraseña<input name="password" type="password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" autocomplete="new-password"><small>Entre 10 y 15 caracteres: solo letras y números.</small></label>
             <label>Celular<input id="register-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" required pattern="[0-9]{10}" minlength="10" maxlength="10" aria-describedby="phone-error"><small id="phone-error" class="field-error" aria-live="polite"></small></label>
@@ -94,22 +94,21 @@
       <div class="side-brand"><img class="sena-logo-sidebar" src="./sena-logo.png" alt="Logotipo del SENA"><a class="brand" href="#" data-view="home"><span>Task<span class="brand-strong">Pro</span></span></a></div>
       <div class="workspace-label">TU ESPACIO</div>
       <nav class="main-nav" aria-label="Navegación principal">
-        <button data-view="home" class="nav-item active"><span>⌂</span> Inicio</button>
         <button data-view="tasks" class="nav-item mobile-menu-duplicate"><span>▤</span> Mis tareas <b id="task-count" class="nav-count">0</b></button>
         <button data-view="calendar" class="nav-item mobile-menu-duplicate"><span>▦</span> Calendario</button>
         <button data-view="notes" class="nav-item"><span>▧</span> Notas</button>
         <button data-action="chat-toggle" class="nav-item mobile-menu-duplicate"><span class="nav-assistant-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot"></span> Taskbot</button>
-        <button data-view="profile" class="nav-item"><span>♙</span> Perfil</button>
+        <button data-view="subjects" class="nav-item"><span>▦</span> Materias</button>
         <button data-view="library" class="nav-item"><span>▱</span> Biblioteca</button>
         <button data-view="study" class="nav-item"><span>◷</span> Tiempo de estudio</button>
         <button data-view="grades" class="nav-item"><span>⌁</span> Notas y reportes</button>
         <button data-view="trash" class="nav-item"><span>♲</span> Papelera</button>
+        <button data-view="help" class="nav-item"><span>?</span> Guía de uso</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="sena-card"><span class="sena-spark" aria-hidden="true">✦</span><span id="daily-motto"></span><span class="sena-dot"></span></div>
         <button data-view="settings" class="nav-item"><span>⚙</span> Configuración</button>
         <button id="logout" class="nav-item"><span>↪</span> Cerrar sesión</button>
-        <div class="profile-mini"><span id="avatar" class="avatar">E</span><span><b id="profile-name">Estudiante</b><small>Mi espacio personal</small></span><button id="profile-button" aria-label="Configuración de perfil">···</button></div>
       </div>
     </aside>
 
@@ -150,7 +149,7 @@
           <input type="hidden" name="id">
           <label>Nombre de la tarea<input name="title" required maxlength="120" placeholder="Ej. Ensayo de ciencias"></label>
           <div class="form-grid">
-            <label>Materia<input name="subject" maxlength="60" placeholder="Ej. Ciencias"></label>
+            <label>Materia<select name="subjectId"><option value="">Sin materia</option></select></label>
             <label>Importancia<select name="priority"><option value="medium">Media</option><option value="high">Alta</option><option value="low">Baja</option></select></label>
             <label>Fecha de entrega<input name="dueAt" type="datetime-local" required></label>
             <label>Tiempo estimado (min)<input name="estimate" type="number" min="5" max="1440" value="60"></label>
@@ -163,23 +162,39 @@
       </section>
     </div>
   </template>
-  <template id="completion-modal-template">
+  <template id="subject-modal-template">
     <div class="modal-backdrop" data-close>
-      <section class="modal-card note-modal" role="dialog" aria-modal="true" aria-labelledby="completion-modal-title">
+      <section class="modal-card note-modal" role="dialog" aria-modal="true" aria-labelledby="subject-modal-title">
         <button class="modal-close" data-close aria-label="Cerrar">×</button>
-        <span class="eyebrow">TAREA COMPLETADA</span>
-        <h2 id="completion-modal-title">Registra el resultado</h2>
-        <form id="completion-form" class="modal-form">
-          <label>¿Aprobaste esta tarea?
-            <select name="result" required>
-              <option value="approved">Aprobó</option>
-              <option value="not-approved">No aprobó</option>
-            </select>
-          </label>
-          <label>Nota (opcional)<input name="grade" type="number" min="0" max="100" step="0.1" placeholder="0 a 100"></label>
+        <span class="eyebrow">ORGANIZA TUS MATERIAS</span>
+        <h2 id="subject-modal-title">Nueva materia</h2>
+        <form id="subject-form" class="modal-form">
+          <input type="hidden" name="id">
+          <label>Nombre de la materia<input name="name" required maxlength="60" placeholder="Ej. Matemáticas"></label>
+          <label>Instructor (opcional)<input name="instructor" list="subject-instructors" maxlength="80" placeholder="Escribe o elige uno existente"><datalist id="subject-instructors"></datalist></label>
+          <label class="checkbox-label"><input type="checkbox" name="sharedInstructor"> Usar este mismo instructor en todas mis materias</label>
           <div class="modal-actions">
-            <button type="button" class="button button-quiet" data-close>Ahora no</button>
-            <button type="submit" class="button button-primary">Guardar resultado</button>
+            <button type="button" class="button button-quiet" data-close>Cancelar</button>
+            <button type="submit" class="button button-primary">Guardar materia</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </template>
+  <template id="grade-modal-template">
+    <div class="modal-backdrop" data-close>
+      <section class="modal-card note-modal" role="dialog" aria-modal="true" aria-labelledby="grade-modal-title">
+        <button class="modal-close" data-close aria-label="Cerrar">×</button>
+        <span class="eyebrow">REGISTRA UNA NOTA CUANDO LA SEPAS</span>
+        <h2 id="grade-modal-title">Agregar calificación</h2>
+        <form id="grade-form" class="modal-form">
+          <label>Tarea finalizada<select name="taskId" required><option value="">Selecciona una tarea</option></select></label>
+          <p id="grade-task-details" class="form-footnote">Elige la actividad a la que corresponde esta nota.</p>
+          <label>Calificación (0 a 100)<input name="grade" type="number" min="0" max="100" step="0.1" required placeholder="Ej. 85"></label>
+          <label>Resultado (opcional)<select name="result"><option value="">Sin indicar</option><option value="approved">Aprobó</option><option value="not-approved">No aprobó</option></select></label>
+          <div class="modal-actions">
+            <button type="button" class="button button-quiet" data-close>Cancelar</button>
+            <button type="submit" class="button button-primary">Guardar calificación</button>
           </div>
         </form>
       </section>

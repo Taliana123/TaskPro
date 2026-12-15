@@ -17,9 +17,60 @@
     'text/plain', 'image/png', 'image/jpeg', 'image/webp'
   ]);
   const STRINGS = {
-    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Reportes', settings: 'Configuración', trash: 'Papelera' },
-    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', library: 'Library', study: 'Study time', grades: 'Reports', settings: 'Settings', trash: 'Trash' }
+    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso' },
+    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide' }
   };
+  const TASKPRO_GUIDE = [
+    {
+      title: { es: 'Materias e instructores', en: 'Subjects and instructors' },
+      body: {
+        es: 'Abre Materias para crear cada asignatura y asignarle un instructor. Puedes compartir un mismo instructor con todas tus materias desde el formulario. Luego, al crear una tarea, elige la materia en la lista desplegable.',
+        en: 'Open Subjects to create each course and assign an instructor. You can apply one instructor to all subjects in the form. When creating a task, choose its subject from the dropdown.'
+      }
+    },
+    {
+      title: { es: 'Tareas y calendario', en: 'Tasks and calendar' },
+      body: {
+        es: 'En Mis tareas crea una actividad, selecciona materia, prioridad, fecha y hora de entrega, tiempo estimado y recordatorios. También puedes adjuntar archivos. Cada tarea aparece automáticamente en el calendario. Al terminarla, márcala como completada; no tienes que ingresar una nota en ese momento.',
+        en: 'In My tasks, create an activity and select its subject, priority, due date and time, estimated time, and reminders. You can also attach files. Each task appears automatically in the calendar. Mark it complete when finished; you do not need to enter a grade then.'
+      }
+    },
+    {
+      title: { es: 'Calificaciones y reportes', en: 'Grades and reports' },
+      body: {
+        es: 'Cuando conozcas una calificación, abre Notas y reportes, pulsa Agregar calificación y selecciona una tarea finalizada de la lista. Ingresa la nota; indicar si aprobaste es opcional. Los promedios se calculan con las notas registradas y se agrupan por materia y periodo.',
+        en: 'When you receive a grade, open Grades and reports, choose Add grade, and select a completed task from the list. Enter the grade; indicating whether you passed is optional. Averages use recorded grades and are grouped by subject and term.'
+      }
+    },
+    {
+      title: { es: 'Notas, archivos y papelera', en: 'Notes, files, and trash' },
+      body: {
+        es: 'Guarda apuntes en Notas y consulta los documentos adjuntos en Biblioteca. Los elementos eliminados pueden recuperarse desde Papelera mientras no los elimines permanentemente.',
+        en: 'Save study notes in Notes and find attachments in Library. Deleted items can be restored from Trash unless you permanently remove them.'
+      }
+    },
+    {
+      title: { es: 'Estudio y concentración', en: 'Study and focus' },
+      body: {
+        es: 'En Tiempo de estudio configura la duración que prefieras para una sesión, inicia el temporizador y revisa el historial de sesiones completadas. El modo de concentración muestra una sola tarea para ayudarte a enfocarte.',
+        en: 'In Study time, choose the session length you prefer, start the timer, and review completed sessions. Focus mode shows one task to help you concentrate.'
+      }
+    },
+    {
+      title: { es: 'Taskbot', en: 'Taskbot' },
+      body: {
+        es: 'Toca Taskbot para preguntarle por voz o por escrito. El modo Asistente de TareaPro explica las funciones documentadas y puede responder consultas sobre tus calificaciones locales. El modo Asistente académico ayuda con preguntas generales; la IA online requiere consentimiento y puede tener límites.',
+        en: 'Tap Taskbot to ask by voice or text. TaskPro Assistant explains documented features and can answer questions about your local grades. Academic Assistant helps with general questions; online AI requires consent and may have usage limits.'
+      }
+    },
+    {
+      title: { es: 'Cuenta, recuperación y datos', en: 'Account, recovery, and data' },
+      body: {
+        es: 'Las tareas, materias, notas y archivos se guardan en este dispositivo y no se sincronizan entre equipos. Para recuperar la contraseña usa ¿Olvidaste tu contraseña?; el envío del código requiere que el correo de recuperación esté configurado en el servidor.',
+        en: 'Tasks, subjects, notes, and files are stored on this device and are not synced between devices. To recover your password, use Forgot your password?; sending a code requires recovery email to be configured on the server.'
+      }
+    }
+  ];
   const app = {
     db: null,
     user: null,
@@ -419,6 +470,37 @@
     ,'La lectura en voz alta no está disponible en este navegador.': 'Read-aloud is not available in this browser.'
     ,'No pude conectar con la IA online. Revisa internet; las herramientas locales siguen disponibles.': 'I could not connect to online AI. Check your connection; local tools are still available.'
     ,'Este archivo no contiene una imagen válida.': 'This file does not contain a valid image.'
+    ,'Tarea finalizada. Cuando conozcas la nota, puedes agregarla desde Notas y reportes.': 'Task completed. When you receive the grade, you can add it from Grades and reports.'
+    ,'ORGANIZA TUS MATERIAS': 'ORGANIZE YOUR SUBJECTS'
+    ,'Nombre de la materia': 'Subject name'
+    ,'Instructor (opcional)': 'Instructor (optional)'
+    ,'Escribe o elige uno existente': 'Type or choose an existing instructor'
+    ,'Usar este mismo instructor en todas mis materias': 'Use this instructor for all my subjects'
+    ,'Guardar materia': 'Save subject'
+    ,'Editar materia': 'Edit subject'
+    ,'REGISTRA UNA NOTA CUANDO LA SEPAS': 'ADD A GRADE WHEN YOU KNOW IT'
+    ,'Agregar calificación': 'Add grade'
+    ,'Tarea finalizada': 'Completed task'
+    ,'Selecciona una tarea': 'Select a task'
+    ,'Elige la actividad a la que corresponde esta nota.': 'Choose the activity this grade belongs to.'
+    ,'Calificación (0 a 100)': 'Grade (0 to 100)'
+    ,'Resultado (opcional)': 'Result (optional)'
+    ,'Guardar calificación': 'Save grade'
+    ,'Sin indicar': 'Not specified'
+    ,'Sin asignar': 'Not assigned'
+    ,'＋ Agregar materia': '＋ Add subject'
+    ,'Crear o administrar materias →': 'Create or manage subjects →'
+    ,'Escribe el nombre de la materia.': 'Enter the subject name.'
+    ,'Escribe o elige un instructor para compartirlo.': 'Enter or choose an instructor to share.'
+    ,'Ya existe una materia con ese nombre.': 'A subject with that name already exists.'
+    ,'Materia actualizada.': 'Subject updated.'
+    ,'Materia guardada.': 'Subject saved.'
+    ,'Primero marca una tarea como finalizada; podrás agregar su nota cuando la conozcas.': 'First mark a task as completed; you can add its grade when you receive it.'
+    ,'Selecciona una tarea que ya esté finalizada.': 'Select a task that has already been completed.'
+    ,'La calificación debe estar entre 0 y 100.': 'The grade must be between 0 and 100.'
+    ,'Calificación guardada y vinculada con la tarea.': 'Grade saved and linked to the task.'
+    ,'Elige la materia al crear una tarea.': 'Choose a subject when creating a task.'
+    ,'Nota actual:': 'Current grade:'
   }));
   const originalTextNodes = new WeakMap();
   const originalAttributes = new WeakMap();
@@ -553,6 +635,23 @@
 
   async function refreshRecords() {
     app.records = (await storeRequest('records', 'getAllByUser', app.user.document)).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    const subjectsByName = new Map();
+    app.records.filter(record => record.type === 'subject' && record.name).forEach(record => {
+      subjectsByName.set(normalizeChatText(record.name.trim()), record);
+    });
+    for (const task of app.records.filter(record => record.type === 'task' && record.subject && !record.subjectId)) {
+      const name = String(task.subject).trim();
+      if (!name) continue;
+      const key = normalizeChatText(name);
+      let subject = subjectsByName.get(key);
+      if (!subject) {
+        subject = { id: newId(), type: 'subject', userId: app.user.document, name, instructor: '', createdAt: nowIso() };
+        await saveRecord(subject);
+        subjectsByName.set(key, subject);
+      }
+      task.subjectId = subject.id;
+      await saveRecord(task);
+    }
   }
 
   async function hashPassword(password, saltHex) {
@@ -1141,8 +1240,6 @@
     $('#workspace').classList.remove('hidden');
     document.body.classList.toggle('dark', app.user.settings?.theme === 'dark');
     document.body.classList.toggle('large-text', Boolean(app.user.settings?.largeText));
-    $('#profile-name').textContent = `${app.user.firstName} ${app.user.lastName}`;
-    updateAvatar($('#avatar'), app.user);
     updateAvatar($('#top-avatar'), app.user);
     app.activeStudyMinutes = configuredStudyMinutes();
     app.secondsLeft = app.activeStudyMinutes * 60;
@@ -1186,14 +1283,15 @@
   const active = type => app.records.filter(item => item.type === type && !item.deleted);
   const tasks = () => active('task');
   const notes = () => active('note');
+  const subjects = () => active('subject').sort((a, b) => a.name.localeCompare(b.name, dateLocale(), { sensitivity: 'base' }));
   const completedTasks = () => tasks().filter(item => item.status === 'completed');
   const periodFor = date => `${date.getFullYear()}-P${Math.floor(date.getMonth() / 4) + 1}`;
   const currentTerm = () => periodFor(new Date());
   const taskAverage = items => {
-    const grades = items.filter(item => item.result && item.grade !== '' && item.grade !== null && Number.isFinite(Number(item.grade))).map(item => Number(item.grade));
+    const grades = items.filter(item => item.grade !== '' && item.grade !== null && item.grade !== undefined && Number.isFinite(Number(item.grade))).map(item => Number(item.grade));
     return grades.length ? grades.reduce((sum, grade) => sum + grade, 0) / grades.length : null;
   };
-  const termTasks = () => completedTasks().filter(item => item.term === currentTerm());
+  const termTasks = () => completedTasks().filter(item => (item.gradeTerm || item.term) === currentTerm());
   const currentAverage = () => taskAverage(termTasks());
 
   function toast(message) {
@@ -1237,7 +1335,7 @@
     return `<article class="task-row" data-id="${esc(item.id)}">
       <input class="task-check" type="checkbox" aria-label="Marcar ${esc(item.title)} como ${done ? 'pendiente' : 'completada'}" data-action="check-task" ${done ? 'checked' : ''}>
       <div class="task-info"><p class="task-title">${esc(item.title)}${done ? ' ✓' : ''}</p>
-        <div class="task-meta"><span>${esc(item.subject || 'Sin materia')}</span><span>·</span><span>${Number(item.progress || 0)} %</span><span class="priority ${esc(item.priority || 'medium')}">${priorityLabel(item.priority)}</span>${item.result ? `<span class="tag">${item.result === 'approved' ? 'Aprobó' : 'No aprobó'}${item.grade !== '' && item.grade != null ? ` · ${esc(item.grade)}` : ''}</span>` : ''}</div>
+        <div class="task-meta"><span>${esc(item.subject || 'Sin materia')}</span><span>·</span><span>${Number(item.progress || 0)} %</span><span class="priority ${esc(item.priority || 'medium')}">${priorityLabel(item.priority)}</span>${item.result || (item.grade !== '' && item.grade != null) ? `<span class="tag">${item.result === 'approved' ? 'Aprobó' : item.result === 'not-approved' ? 'No aprobó' : 'Nota'}${item.grade !== '' && item.grade != null ? ` · ${esc(item.grade)}` : ''}</span>` : ''}</div>
         <div class="progress-track" aria-label="Avance ${Number(item.progress || 0)} por ciento"><span style="width:${Math.max(0, Math.min(100, Number(item.progress || 0)))}%"></span></div>
       </div>
       <time class="task-due" datetime="${esc(item.dueAt || '')}">${esc(dueSoon(item))}</time>
@@ -1349,11 +1447,37 @@
   function taskView() {
     const list = filteredTasks();
     return `<div class="page-heading"><div><span class="eyebrow">MANTÉN EL RITMO</span><h1>Mis tareas</h1><p>Todo lo que tienes pendiente, en un solo lugar.</p></div><div class="heading-actions"><button class="button button-primary" data-action="new-task">＋ Agregar tarea</button></div></div>
+      <div class="panel subject-hint"><span>📚</span><p>Elige la materia al crear una tarea. <button class="text-button" data-view="subjects">Crear o administrar materias →</button></p></div>
       <div class="filters-row" role="group" aria-label="Filtrar tareas">
         ${[['all','Todas'],['pending','Pendientes'],['high','Prioridad alta'],['completed','Completadas']].map(([value,label]) => `<button class="filter-chip ${app.taskFilter === value ? 'active' : ''}" data-action="filter-tasks" data-filter="${value}">${label}</button>`).join('')}
         <button class="filter-chip" data-action="focus">◎ Modo concentración</button>
       </div>
       <section class="panel"><div class="full-task-list">${list.length ? list.map(item => taskRow(item, true)).join('') : emptyState('No hay tareas en esta vista', 'Cambia el filtro o agrega una nueva tarea.', '▤')}</div></section>`;
+  }
+
+  function subjectsView() {
+    const list = subjects();
+    const english = app.user?.settings?.language === 'en';
+    const title = english ? 'Subjects' : 'Materias';
+    const description = english
+      ? 'Create your subjects and assign an instructor to each one, or reuse one instructor for all.'
+      : 'Crea tus materias y asigna un instructor a cada una, o comparte uno con todas.';
+    const instructorLabel = english ? 'Instructor' : 'Instructor';
+    const addLabel = english ? '＋ Add subject' : '＋ Agregar materia';
+    const cards = list.map(subject => `<article class="subject-card" data-id="${esc(subject.id)}">
+      <span class="subject-icon" aria-hidden="true">${subjectIcon(subject.name)}</span>
+      <div class="subject-card-copy"><h2>${esc(subject.name)}</h2><p>${instructorLabel}: ${esc(subject.instructor || (english ? 'Not assigned' : 'Sin asignar'))}</p></div>
+      <div class="row-actions"><button data-action="edit-subject" data-id="${esc(subject.id)}" aria-label="${english ? 'Edit subject' : 'Editar materia'}" title="${english ? 'Edit' : 'Editar'}">✎</button><button data-action="trash-record" data-id="${esc(subject.id)}" aria-label="${english ? 'Delete subject' : 'Enviar materia a papelera'}" title="${english ? 'Delete' : 'Eliminar'}">⌫</button></div>
+    </article>`).join('');
+    return `<div class="page-heading"><div><span class="eyebrow">${english ? 'ORGANIZE YOUR CLASSES' : 'ORGANIZA TUS CLASES'}</span><h1>${title}</h1><p>${description}</p></div><button class="button button-primary" data-action="new-subject">${addLabel}</button></div>
+      ${list.length ? `<section class="subject-grid">${cards}</section>` : `<section class="panel">${emptyState(english ? 'No subjects yet' : 'Aún no tienes materias', english ? 'Create a subject to select it when adding a task.' : 'Crea una materia para poder seleccionarla al agregar una tarea.', '📚')}</section>`}`;
+  }
+
+  function guideView() {
+    const english = app.user?.settings?.language === 'en';
+    const content = TASKPRO_GUIDE.map(section => `<article class="guide-card"><h2>${esc(section.title[english ? 'en' : 'es'])}</h2><p>${esc(section.body[english ? 'en' : 'es'])}</p></article>`).join('');
+    return `<div class="page-heading"><div><span class="eyebrow">${english ? 'TASKPRO HELP' : 'AYUDA DE TASKPRO'}</span><h1>${english ? 'User guide' : 'Guía de uso'}</h1><p>${english ? 'Learn how the app works, and ask Taskbot for help whenever you need it.' : 'Conoce cómo funciona la app y pregúntale a Taskbot cuando necesites ayuda.'}</p></div><div class="heading-actions"><button class="button button-primary" data-action="ask-taskpro-help">${english ? 'Ask Taskbot' : 'Preguntar a Taskbot'} ✦</button><button class="button button-quiet" data-action="help-email">${english ? 'Contact support' : 'Contactar soporte'}</button></div></div>
+      <section class="guide-grid">${content}</section>`;
   }
 
   function calendarView() {
@@ -1448,12 +1572,12 @@
     const chart = Object.entries(groups).length ? `<div class="bar-chart" role="img" aria-label="Promedio por materia">${Object.entries(groups).map(([subject, values]) => {
       const score = values.reduce((sum, item) => sum + item, 0) / values.length;
       return `<div class="bar-column"><strong>${score.toFixed(1)}</strong><i style="height:${Math.max(3, Math.min(100, score))}%"></i><span class="subject-label"><span class="subject-icon" aria-hidden="true">${subjectIcon(subject)}</span>${esc(subject)}</span></div>`;
-    }).join('')}</div>` : emptyState('Sin calificaciones todavía', 'Al finalizar una tarea, registra si aprobaste y tu nota.', '⌁');
-    return `<div class="page-heading"><div><span class="eyebrow">REVISA TU PROGRESO</span><h1>Notas y reportes</h1><p>Promedios del periodo de cuatro meses y herramientas para planear.</p></div><div class="heading-actions"><button class="button button-quiet" data-action="export-csv">↓ Excel (CSV)</button><button class="button button-quiet" data-action="export-word">↓ Word</button><button class="button button-primary" data-action="print-report">Imprimir / PDF</button></div></div>
-      <div class="grade-grid"><section class="panel"><div class="panel-heading"><div><h2>Promedio del periodo</h2><p>${esc(currentTerm().replace('-', ' · '))} · escala de 0 a 100</p></div></div><div class="stat-card" style="--stat-tint:var(--mint);border:0;background:var(--surface-soft)"><span>Calificaciones registradas</span><strong>${value === null ? '—' : `${value.toFixed(1)}%`}</strong><small>${grades.length} actividades finalizadas</small></div><p style="margin:15px 0 0;color:var(--muted);font-size:10px">Mejora continua: revisa las actividades que aún no tienen nota y pide retroalimentación cuando la necesites.</p></section>
+    }).join('')}</div>` : emptyState('Sin calificaciones todavía', 'Cuando recibas una nota, agrégala aquí y relaciónala con una tarea finalizada.', '⌁');
+    return `<div class="page-heading"><div><span class="eyebrow">REVISA TU PROGRESO</span><h1>Notas y reportes</h1><p>Promedios del periodo de cuatro meses y herramientas para planear.</p></div><div class="heading-actions"><button class="button button-primary" data-action="new-grade">＋ Agregar calificación</button><button class="button button-quiet" data-action="export-csv">↓ Excel (CSV)</button><button class="button button-quiet" data-action="export-word">↓ Word</button><button class="button button-quiet" data-action="print-report">Imprimir / PDF</button></div></div>
+      <div class="grade-grid"><section class="panel"><div class="panel-heading"><div><h2>Promedio del periodo</h2><p>${esc(currentTerm().replace('-', ' · '))} · escala de 0 a 100</p></div></div><div class="stat-card" style="--stat-tint:var(--mint);border:0;background:var(--surface-soft)"><span>Calificaciones registradas</span><strong>${value === null ? '—' : `${value.toFixed(1)}%`}</strong><small>${grades.length} notas registradas</small></div><p style="margin:15px 0 0;color:var(--muted);font-size:10px">Mejora continua: revisa las actividades que aún no tienen nota y pide retroalimentación cuando la necesites.</p></section>
       <section class="panel"><div class="panel-heading"><div><h2>Promedio por materia</h2><p>Calificaciones del periodo actual</p></div></div>${chart}</section></div>
       <section class="panel grade-calculator" style="margin-top:15px"><div class="panel-heading"><div><h2>Calculadora de notas</h2><p>Estima la calificación que necesitas en tu próxima actividad.</p></div></div><div class="form-grid"><label class="settings-field">Promedio actual<input id="calc-current" type="number" min="0" max="100" step="0.1" value="${value === null ? '' : value}" placeholder="Ej. 75"></label><label class="settings-field">Actividades calificadas<input id="calc-count" type="number" min="0" max="100" value="${grades.length || 3}"></label><label class="settings-field">Promedio objetivo<input id="calc-target" type="number" min="0" max="100" step="0.1" value="80"></label><label class="settings-field">Resultado<input id="calc-result" readonly placeholder="Completa los datos"></label></div><button class="button button-soft" style="margin-top:12px" data-action="calculate-grade">Calcular nota necesaria</button></section>
-      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Actividades evaluadas</h2><p>Periodo actual · incluye estado y nota</p></div></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row"><span class="task-icon">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : task.result === 'not-approved' ? 'No aprobó' : 'Sin evaluar'}</div></div><strong>${task.grade === '' || task.grade == null ? '—' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Finaliza una tarea con estado y nota para ver tu periodo.</p></div>'}</section>`;
+      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Tareas finalizadas</h2><p>Periodo actual · agrega la calificación cuando la conozcas</p></div><button class="text-button" data-action="new-grade">＋ Agregar calificación</button></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row"><span class="task-icon">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : task.result === 'not-approved' ? 'No aprobó' : 'Sin indicar'}</div></div><strong>${task.grade === '' || task.grade == null ? 'Sin nota' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Al completar tareas, podrás relacionar sus calificaciones con ellas desde aquí.</p></div>'}</section>`;
   }
 
   function settingsView() {
@@ -1538,7 +1662,7 @@
     });
     const chatNav = $('.nav-item[data-action="chat-toggle"]', $('#sidebar'));
     if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true"></span> ${esc(lang.chat)}`;
-    const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, focus: focusView };
+    const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, subjects: subjectsView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView };
     content.innerHTML = (views[app.view] || homeView)();
     const motto = $('#daily-motto');
     if (motto) motto.textContent = dailyPhrase();
@@ -1603,6 +1727,7 @@
         if (!field || key === 'attachments' || key === 'dueAt' || key === 'reminder24' || key === 'reminder1') continue;
         field.value = value ?? '';
       }
+      populateSubjectSelect(formNode.elements.namedItem('subjectId'), existing.subjectId, existing.subject);
       formNode.elements.namedItem('dueAt').value = toLocalInput(existing.dueAt);
       formNode.elements.namedItem('reminder24').checked = existing.reminder24 !== false;
       formNode.elements.namedItem('reminder1').checked = existing.reminder1 !== false;
@@ -1610,8 +1735,28 @@
     form.addEventListener('submit', event => saveTask(event, existing).catch(error => toast(`No se guardó la tarea: ${error.message}`)));
   }
 
+  function populateSubjectSelect(select, selectedId = '', selectedName = '') {
+    const available = subjects();
+    const english = app.user?.settings?.language === 'en';
+    select.replaceChildren(new Option(english ? 'No subject' : 'Sin materia', ''));
+    for (const subject of available) {
+      const label = subject.instructor ? `${subject.name} · ${subject.instructor}` : subject.name;
+      select.add(new Option(label, subject.id));
+    }
+    let selected = selectedId;
+    if (!selected && selectedName) {
+      selected = available.find(subject => normalizeChatText(subject.name) === normalizeChatText(selectedName))?.id || '';
+    }
+    const previous = app.records.find(record => record.type === 'subject' && record.id === selected);
+    if (selected && !available.some(subject => subject.id === selected) && previous) {
+      select.add(new Option(`${previous.name} (${english ? 'archived' : 'archivada'})`, previous.id));
+    }
+    select.value = selected || '';
+  }
+
   function newTask() {
     const { form } = showModal('task-modal-template', formNode => {
+      populateSubjectSelect(formNode.elements.namedItem('subjectId'));
       formNode.elements.namedItem('dueAt').value = toLocalInput(Date.now() + 86400000);
     });
     form.addEventListener('submit', event => saveTask(event, null).catch(error => toast(`No se guardó la tarea: ${error.message}`)));
@@ -1631,9 +1776,10 @@
     const complete = existing?.status === 'completed';
     const dueAt = dueDate.toISOString();
     const dueChanged = Boolean(existing && existing.dueAt !== dueAt);
+    const selectedSubject = app.records.find(record => record.type === 'subject' && record.id === values.subjectId);
     const item = {
       ...(existing || {}), id: existing?.id || newId(), type: 'task', userId: app.user.document,
-      title: values.title.trim(), subject: values.subject.trim(), priority: values.priority, dueAt,
+      title: values.title.trim(), subjectId: selectedSubject?.id || '', subject: selectedSubject?.name || '', priority: values.priority, dueAt,
       estimate: Number(values.estimate || 0), progress: complete ? 100 : Number(existing?.progress || 0), description: values.description.trim(),
       result: existing?.result || '', grade: existing?.grade ?? '', term: periodFor(dueDate),
       status: complete ? 'completed' : 'pending', attachments, deleted: false, createdAt: existing?.createdAt || nowIso(),
@@ -1649,6 +1795,103 @@
       ? 'Tarea actualizada; la fecha también se refleja en el calendario.'
       : 'Tarea guardada y añadida al calendario. Activa los avisos push para recibir recordatorios con la app cerrada.');
     await syncPushRemindersWithNotice();
+  }
+
+  function newSubject(existing) {
+    const { form } = showModal('subject-modal-template', formNode => {
+      if (existing) {
+        formNode.elements.namedItem('id').value = existing.id;
+        formNode.elements.namedItem('name').value = existing.name || '';
+        formNode.elements.namedItem('instructor').value = existing.instructor || '';
+        $('#subject-modal-title', formNode.closest('.modal-card')).textContent = 'Editar materia';
+      }
+      const instructors = [...new Set(subjects().map(subject => subject.instructor).filter(Boolean))];
+      $('#subject-instructors', formNode).replaceChildren(...instructors.map(name => new Option(name, name)));
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const values = Object.fromEntries(new FormData(form));
+      const name = values.name.trim();
+      const instructor = values.instructor.trim();
+      if (!name) return toast('Escribe el nombre de la materia.');
+      if (form.elements.sharedInstructor.checked && !instructor) return toast('Escribe o elige un instructor para compartirlo.');
+      const duplicate = subjects().find(subject => subject.id !== existing?.id && normalizeChatText(subject.name) === normalizeChatText(name));
+      if (duplicate) return toast('Ya existe una materia con ese nombre.');
+      const item = {
+        ...(existing || {}), id: existing?.id || newId(), type: 'subject', userId: app.user.document,
+        name, instructor, createdAt: existing?.createdAt || nowIso(), deleted: false
+      };
+      saveRecord(item).then(async () => {
+        if (existing && existing.name !== name) {
+          for (const task of app.records.filter(record => record.type === 'task' && record.subjectId === item.id)) {
+            task.subject = name;
+            await saveRecord(task);
+          }
+        }
+        if (form.elements.sharedInstructor.checked) {
+          for (const subject of subjects()) {
+            if (subject.id !== item.id && subject.instructor !== instructor) {
+              subject.instructor = instructor;
+              await saveRecord(subject);
+            }
+          }
+        }
+        $('#modal-root').replaceChildren();
+        render();
+        toast(existing ? 'Materia actualizada.' : 'Materia guardada.');
+      }).catch(error => toast(`No se guardó la materia: ${error.message}`));
+    });
+  }
+
+  function newGrade() {
+    const finished = completedTasks().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    if (!finished.length) {
+      toast('Primero marca una tarea como finalizada; podrás agregar su nota cuando la conozcas.');
+      return;
+    }
+    const { form } = showModal('grade-modal-template', formNode => {
+      const select = formNode.elements.namedItem('taskId');
+      select.replaceChildren(new Option('Selecciona una tarea', ''));
+      for (const task of finished) {
+        const subjectName = task.subject || 'Sin materia';
+        const instructor = subjects().find(subject => subject.id === task.subjectId)?.instructor;
+        const label = `${task.title} · ${subjectName}${instructor ? ` · ${instructor}` : ''}`;
+        select.add(new Option(label, task.id));
+      }
+      const updateDetails = () => {
+        const task = finished.find(item => item.id === select.value);
+        const gradeInput = formNode.elements.namedItem('grade');
+        const instructor = subjects().find(subject => subject.id === task?.subjectId)?.instructor;
+        const english = app.user?.settings?.language === 'en';
+        formNode.elements.namedItem('result').value = task?.result || '';
+        gradeInput.value = task?.grade ?? '';
+        $('#grade-task-details', formNode).textContent = task
+          ? `${task.subject || (english ? 'No subject' : 'Sin materia')}${instructor ? ` · ${instructor}` : ''}${task.grade !== '' && task.grade != null ? ` · ${english ? 'Current grade' : 'Nota actual'}: ${task.grade}` : ''}`
+          : 'Elige la actividad a la que corresponde esta nota.';
+      };
+      select.addEventListener('change', updateDetails);
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const values = Object.fromEntries(new FormData(form));
+      const task = completedTasks().find(item => item.id === values.taskId);
+      const grade = Number(values.grade);
+      if (!task) return toast('Selecciona una tarea que ya esté finalizada.');
+      if (!Number.isFinite(grade) || grade < 0 || grade > 100) return toast('La calificación debe estar entre 0 y 100.');
+      task.grade = grade;
+      task.gradeTerm = task.term || currentTerm();
+      task.gradeRecordedAt = nowIso();
+      task.result = values.result || '';
+      try {
+        await saveRecord(task);
+      } catch (error) {
+        return toast(`No se guardó la calificación: ${error.message}`);
+      }
+      $('#modal-root').replaceChildren();
+      render();
+      toast('Calificación guardada y vinculada con la tarea.');
+    });
   }
 
   function newNote(existing) {
@@ -1696,28 +1939,9 @@
     else delete item.completedAt;
     await saveRecord(item);
     render();
-    if (completed) promptTaskEvaluation(item);
+    if (completed) toast('Tarea finalizada. Cuando conozcas la nota, puedes agregarla desde Notas y reportes.');
     else toast('Tarea marcada como pendiente.');
     await syncPushRemindersWithNotice();
-  }
-
-  function promptTaskEvaluation(item) {
-    const { form } = showModal('completion-modal-template', formNode => {
-      formNode.elements.namedItem('result').value = item.result || 'approved';
-      formNode.elements.namedItem('grade').value = item.grade ?? '';
-    });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (!form.reportValidity()) return;
-      const values = Object.fromEntries(new FormData(form));
-      item.result = values.result;
-      item.grade = values.grade === '' ? '' : Number(values.grade);
-      item.term = item.term || currentTerm();
-      await saveRecord(item);
-      $('#modal-root').replaceChildren();
-      render();
-      toast('Resultado guardado.');
-    });
   }
 
   async function trashRecord(id) {
@@ -1796,8 +2020,6 @@
     app.user.firstName = firstName;
     app.user.lastName = lastName;
     await storeRequest('users', 'put', app.user);
-    $('#profile-name').textContent = `${firstName} ${lastName}`;
-    updateAvatar($('#avatar'), app.user);
     updateAvatar($('#top-avatar'), app.user);
     $('#top-profile-name').textContent = firstName.split(' ')[0];
     toast('Perfil actualizado.');
@@ -1836,7 +2058,6 @@
     const updatedUser = { ...app.user, profileImage };
     await storeRequest('users', 'put', updatedUser);
     app.user = updatedUser;
-    updateAvatar($('#avatar'), app.user);
     updateAvatar($('#top-avatar'), app.user);
     render();
     toast('Foto de perfil guardada en este dispositivo.');
@@ -1844,7 +2065,7 @@
 
   function reportRows() {
     const term = termTasks();
-    return [['Actividad','Materia','Entrega','Estado','Avance','Aprobación','Nota','Periodo'], ...term.map(task => [task.title, task.subject || '', task.dueAt, task.status, task.progress, task.result === 'approved' ? 'Aprobó' : task.result === 'not-approved' ? 'No aprobó' : 'Sin evaluar', task.grade ?? '', task.term])];
+    return [['Actividad','Materia','Entrega','Estado','Avance','Aprobación','Nota','Periodo'], ...term.map(task => [task.title, task.subject || '', task.dueAt, task.status, task.progress, task.result === 'approved' ? 'Aprobó' : task.result === 'not-approved' ? 'No aprobó' : 'Sin indicar', task.grade ?? '', task.gradeTerm || task.term])];
   }
 
   function exportCsv() {
@@ -1906,7 +2127,7 @@
       const backup = JSON.parse(await file.text());
       if (backup.format !== 'taskpro-backup-v1' || !Array.isArray(backup.records)) throw new Error('El archivo no es una copia válida de TaskPro.');
       for (const record of backup.records) {
-        if (!record.id || !['task', 'note', 'study', 'file'].includes(record.type)) continue;
+        if (!record.id || !['task', 'note', 'study', 'file', 'subject'].includes(record.type)) continue;
         const restored = { ...record, userId: app.user.document };
         if (restored.type === 'file' && typeof restored.blob === 'string') restored.blob = base64ToBlob(restored.blob, restored.mimeType);
         if (restored.attachments) restored.attachments = restored.attachments.map(attachment => ({
@@ -2606,14 +2827,16 @@
     const system = `Eres Taskbot, un asistente académico que también puede responder preguntas generales. Contesta directamente la pregunta más reciente y en el idioma del usuario, con claridad y tono amable. No cambies una pregunta de cultura general por una explicación de TaskPro. Explica los cálculos con frases naturales; no uses encabezados como “Solución local paso a paso”. No inventes datos, citas, fuentes ni funciones; reconoce la incertidumbre y pide el contexto necesario. No afirmes que consultaste internet ni que viste archivos o imágenes que no se hayan enviado.
 
 Guía fiable de TaskPro:
-- Es una PWA local-first. Las cuentas, tareas, notas, archivos y preferencias se guardan en IndexedDB de este navegador; no hay sincronización entre dispositivos ni una base de datos remota.
-- Las tareas guardan materia, prioridad, vencimiento, estimación de tiempo, archivos adjuntos y opciones de aviso. Al guardar una tarea aparece en el calendario; al marcarla completada se puede registrar aprobación y una nota opcional.
+- Es una PWA local-first. Las cuentas y los datos de estudio se guardan en este navegador; materias, tareas, notas y archivos no se sincronizan entre dispositivos.
+- En “Materias” se crean asignaturas y se asigna un instructor a cada una; se puede aplicar el mismo instructor a todas. El formulario de tarea permite seleccionar una materia existente.
+- Las tareas guardan prioridad, vencimiento, estimación, adjuntos y opciones de aviso. Al guardar aparecen en el calendario. Completarlas no exige nota ni aprobación: más tarde, desde “Notas y reportes”, se registra una calificación y se vincula con una tarea finalizada. El resultado de aprobación es opcional; los promedios usan las notas numéricas registradas.
+- La “Guía de uso” describe las funciones de la app. Taskbot puede explicar sus pasos y consultar las calificaciones/materias guardadas localmente; no inventes datos que no estén en esos registros.
 - Las notas se guardan localmente; la biblioteca reúne archivos permitidos de hasta 8 MB y las fotos de perfil pueden ser de hasta 10 MB.
 - Hay calendario mensual y resumen semanal, búsqueda, papelera, perfil, preferencias de idioma/tema/tamaño de letra, calculadora de notas, promedios por periodo y exportación CSV/Word/impresión PDF.
 - El temporizador Pomodoro permite configurar de 1 a 1440 minutos, hace pausas de 5 minutos y una pausa larga de 15 minutos cada cuatro ciclos; conserva el historial de bloques completados.
 - Taskbot tiene herramientas sin conexión para operaciones aritméticas, resúmenes extractivos, preguntas/tarjetas basadas en el texto pegado y organización de tareas. Las preguntas generales usan IA externa cuando el permiso está marcado.
 - El reconocimiento de voz depende del navegador y puede requerir internet. Los avisos push pueden llegar con la app cerrada si el servidor está configurado, el usuario los activa y el dispositivo tiene conexión y permiso; se sincronizan identificadores, fechas y opciones de aviso, no títulos ni contenidos.
-- No afirmes que TaskPro verifica el correo, sincroniza datos entre equipos o analiza fotografías.
+- La recuperación de contraseña envía un código al Gmail verificado si el servidor tiene el servicio de correo configurado. No afirmes que los datos de estudio se sincronizan entre equipos o que TaskPro analiza fotografías.
 
 ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la aplicación basándote únicamente en esta guía. Si una función no aparece aquí, dilo con claridad.' : 'En modo General, responde también temas que no sean de TaskPro. Si una pregunta se refiere a TaskPro, usa la guía anterior y no supongas capacidades adicionales.'}`;
     const history = app.chatMessages.slice(-8).map(message => ({
@@ -2767,6 +2990,42 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     return `${solution.steps.map((step, index) => `${index === 0 ? 'Primero' : 'Luego'}, ${describeStep(step)}`).join('. ')}. Así, el resultado es ${Number(solution.value.toFixed(8))}.`;
   }
 
+  function taskbotGradeAnswer(lower) {
+    const english = app.user?.settings?.language === 'en';
+    const graded = completedTasks().filter(task => task.grade !== '' && task.grade != null && Number.isFinite(Number(task.grade)));
+    if (!graded.length) return english
+      ? 'There are no saved grades yet. When you receive one, open “Grades and reports”, choose “Add grade”, and link it to a completed task.'
+      : 'Todavía no hay calificaciones guardadas. Cuando recibas una nota, ve a “Notas y reportes”, pulsa “Agregar calificación” y relaciónala con una tarea finalizada.';
+    const selectedSubject = subjects().find(subject => lower.includes(normalizeChatText(subject.name)));
+    const explicitSubject = lower.match(/(?:en|de|por|in|for|of)\s+(?:(?:la|el)\s+)?(?:materia|asignatura|subject|course)?\s*(.+?)(?:\?|$)/);
+    const subjectQuery = selectedSubject?.name || (explicitSubject && !/^(?:todas|cada materia|materia|todas las materias)$/.test(explicitSubject[1].trim())
+      ? explicitSubject[1].trim().replace(/[.!]+$/, '')
+      : '');
+    const matching = subjectQuery
+      ? graded.filter(task => normalizeChatText(task.subject || '').includes(normalizeChatText(subjectQuery)))
+      : graded;
+    if (!matching.length) return english
+      ? `I couldn't find saved grades for ${subjectQuery ? `“${subjectQuery}”` : 'that subject'}. Check the subject or add the grade in “Grades and reports”.`
+      : `No encuentro calificaciones registradas para ${subjectQuery ? `“${subjectQuery}”` : 'esa materia'}. Revisa la materia o agrega la nota desde “Notas y reportes”.`;
+    if (subjectQuery) {
+      const average = taskAverage(matching);
+      const results = matching.map(task => `${task.title}: ${Number(task.grade)}${task.result ? ` (${english ? (task.result === 'approved' ? 'passed' : 'not passed') : (task.result === 'approved' ? 'aprobó' : 'no aprobó')})` : ''}`).join('; ');
+      return english
+        ? `Your saved grades in ${subjectQuery} are: ${results}. The average is ${average.toFixed(1)}.`
+        : `En ${subjectQuery}, tus notas registradas son: ${results}. El promedio de esas notas es ${average.toFixed(1)}.`;
+    }
+    const grouped = new Map();
+    for (const task of matching) {
+      const name = task.subject || (english ? 'No subject' : 'Sin materia');
+      if (!grouped.has(name)) grouped.set(name, []);
+      grouped.get(name).push(task);
+    }
+    const summary = [...grouped.entries()].map(([name, items]) => `${name}: ${items.map(task => `${task.title} ${Number(task.grade)}`).join(', ')} (promedio ${taskAverage(items).toFixed(1)})`);
+    return english
+      ? `Your saved grades are: ${summary.join('; ')}.`
+      : `Estas son tus calificaciones guardadas: ${summary.join('; ')}.`;
+  }
+
   function answerChat(input, mode) {
     const text = input.trim();
     const lower = normalizeChatText(text);
@@ -2782,7 +3041,15 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       if (offlineAnswer) return offlineAnswer;
     }
     if (mode === 'taskpro') {
-      if (/promed|calific|reporte|excel|word|pdf/.test(lower)) return 'En “Notas y reportes” revisa el promedio del periodo de cuatro meses, calcula una nota objetivo y exporta CSV/Word o imprime para guardar como PDF.';
+      const asksForGrades = /calific|promed|\b(?:grades?|scores?|average)\b/.test(lower)
+        || (/notas?/.test(lower) && (/\b(?:tengo|saque|obtuve|ingres|registr|agreg|pon)\w*/.test(lower) || subjects().some(subject => lower.includes(normalizeChatText(subject.name)))));
+      if (asksForGrades) return taskbotGradeAnswer(lower);
+      if (/(?:guia|manual|funciones de taskpro|explicame taskpro|como funciona (?:taskpro|todo)|como se usa (?:taskpro|la app|el programa))/.test(lower)) {
+        const english = app.user?.settings?.language === 'en';
+        const sections = TASKPRO_GUIDE.map(section => `${section.title[english ? 'en' : 'es']}: ${section.body[english ? 'en' : 'es']}`).join('\n\n');
+        return `${english ? 'Here is the TaskPro guide:' : 'Aquí tienes la guía de TaskPro:'}\n\n${sections}\n\n${english ? 'You can also open User guide from the left menu.' : 'También puedes abrir “Guía de uso” desde el menú lateral.'}`;
+      }
+      if (/reporte|excel|word|pdf/.test(lower)) return 'En “Notas y reportes” consulta el promedio del periodo, calcula una nota objetivo y exporta CSV o Word; también puedes imprimir o guardar el reporte como PDF.';
       if (/(?:papelera|borrar|eliminar|recuperar|restaurar)/.test(lower)) return 'Las tareas, notas y archivos eliminados van a la Papelera. Abre esa sección para restaurarlos o eliminarlos permanentemente.';
       if (/(?:mis tareas|pendientes|entregas)/.test(lower)) {
         const pending = tasks().filter(task => task.status !== 'completed').sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt));
@@ -2790,7 +3057,21 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
           ? `Tienes ${pending.length} tarea${pending.length === 1 ? '' : 's'} pendiente${pending.length === 1 ? '' : 's'}: ${pending.slice(0, 5).map(task => `${task.title}${task.subject ? ` (${task.subject})` : ''}, entrega ${fmtDue(task.dueAt)}`).join('; ')}.`
           : 'No tienes tareas pendientes guardadas en este dispositivo.';
       }
-      if (/tarea|actividad|entrega|recordatorio/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Completa el título, la materia y la fecha de entrega; también puedes elegir prioridad, tiempo estimado, adjuntar archivos y activar avisos de 24 y 1 hora. Al guardar, la fecha aparece en el calendario. Cuando marques la tarea como completada, podrás registrar si aprobaste y una nota opcional.';
+      if (/tarea|actividad|entrega|recordatorio/.test(lower)) return 'Para crear una actividad, abre “Mis tareas” y pulsa “Agregar tarea”. Selecciona una materia de la lista; si no tienes ninguna, créala primero en “Materias”. Define fecha y hora de entrega, prioridad y tiempo estimado; también puedes adjuntar archivos y activar avisos de 24 y 1 hora. Al guardar, aparece en el calendario. Al completarla no se pide una nota: cuando la conozcas, agrégala en “Notas y reportes” y selecciónala de tus tareas finalizadas.';
+      if (/materia|asignatura|instructor|profesor|subjects?|courses?|teachers?/.test(lower)) {
+        const found = subjects().find(subject => lower.includes(normalizeChatText(subject.name)));
+        const english = app.user?.settings?.language === 'en';
+        if (found) return english
+          ? `${found.name}${found.instructor ? ` has ${found.instructor} as its instructor` : ' has no instructor assigned yet'}. You can change this in “Subjects”.`
+          : `${found.name}${found.instructor ? ` tiene como instructor a ${found.instructor}` : ' todavía no tiene instructor asignado'}. Puedes cambiarlo desde “Materias”.`;
+        const list = subjects().map(subject => `${subject.name}${subject.instructor ? ` (${subject.instructor})` : ''}`);
+        if (english) return list.length
+          ? `Your subjects are: ${list.join('; ')}. Open “Subjects” to add one or assign an instructor. When you create a task, select its subject from the dropdown.`
+          : 'You have not created any subjects yet. Open “Subjects”, choose “Add subject”, and enter a name; instructor is optional. You can apply one instructor to all subjects in the form.';
+        return list.length
+          ? `Tus materias son: ${list.join('; ')}. Para crear otra o asignarle instructor, abre “Materias”. Al crear una tarea podrás escogerla en una lista desplegable.`
+          : 'Aún no has creado materias. Abre “Materias”, pulsa “Agregar materia” e ingresa su nombre; el instructor es opcional. Puedes reutilizar un instructor en todas tus materias desde el formulario.';
+      }
       if (/nota|apunte/.test(lower)) return 'Abre “Notas” para crear una nota. Se guarda automáticamente en este navegador mientras escribes; puedes marcarla como importante, editarla y recuperarla desde la Papelera si la eliminas.';
       if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” ves las entregas por mes; en “Inicio” aparece el resumen semanal. Usa las flechas del calendario para cambiar de mes.';
       if (/(foto|imagen|avatar).*(perfil)|(perfil).*(foto|imagen|avatar)/.test(lower)) return 'Abre “Perfil” y elige una foto de la galería o pulsa “Tomar foto” para usar la cámara. Se aceptan imágenes compatibles de hasta 10 MB y se guardan optimizadas en este dispositivo.';
@@ -2800,7 +3081,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       if (/sin conex|offline|internet|sincron/.test(lower)) return 'La app y sus datos locales pueden usarse sin conexión después de cargarla. Las tareas se sincronizan con el servidor únicamente para programar avisos push cuando has activado esa función; el título y el contenido no se envían. No hay sincronización de tareas entre dispositivos.';
       if (/correo|soporte|ayuda/.test(lower)) return 'Para soporte, abre “Configuración” y pulsa “Enviar correo”. Se abrirá un mensaje dirigido al correo de ayuda configurado.';
       if (/bot|gratis|ia|inteligencia artificial/.test(lower)) return 'Taskbot responde preguntas sobre la app con la guía de funciones disponible. Para preguntas que requieren conocimiento general, usa la IA online gratuita si el permiso está marcado; el servicio puede tener límites o estar temporalmente fuera de servicio. El dictado y la lectura en voz alta dependen del navegador.';
-      if (/contrase|iniciar sesion|registr|cuenta|documento/.test(lower)) return 'Puedes crear una cuenta e iniciar sesión con tu documento en este navegador. La contraseña se guarda como hash, pero no hay recuperación de cuenta, verificación de correo ni acceso a tu cuenta desde otros dispositivos.';
+      if (/contrase|iniciar sesion|registr|cuenta|documento/.test(lower)) return 'Puedes crear una cuenta e iniciar sesión con tu documento. Para recuperar el acceso, usa “¿Olvidaste tu contraseña?” e ingresa el código enviado a tu Gmail verificado. El envío solo funciona si el correo de recuperación está configurado en el servidor. Tus datos de estudio permanecen en este dispositivo.';
       return 'No estoy seguro de cómo resolver esa pregunta sobre TaskPro todavía. Prueba preguntar por tareas, calendario, notas, archivos, Pomodoro, reportes o funcionamiento sin conexión.';
     }
     if (/resum|resume|resumen/.test(lower)) {
@@ -2937,6 +3218,9 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'pick-profile-image') return $('#profile-image-input').click();
     if (action === 'take-profile-photo') return $('#profile-camera-input').click();
     if (action === 'new-task') return newTask();
+    if (action === 'new-subject') return newSubject();
+    if (action === 'edit-subject') return newSubject(subjects().find(item => item.id === recordId));
+    if (action === 'new-grade') return newGrade();
     if (action === 'new-note') return newNote();
     if (action === 'edit-task') return editTask(recordId);
     if (action === 'edit-note') return newNote(app.records.find(item => item.id === recordId));
@@ -2950,6 +3234,15 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'download-file') return downloadFile(button);
     if (action === 'delete-file') return trashRecord(button.closest('.file-row').dataset.fileId);
     if (action === 'chat-toggle') return showChat();
+    if (action === 'ask-taskpro-help') {
+      app.mode = 'taskpro';
+      const panel = $('.chat-panel');
+      if (panel) {
+        panel.querySelector('#chat-mode').value = 'taskpro';
+        return;
+      }
+      return showChat();
+    }
     if (action === 'chat-close') return closeChat();
     if (action === 'go-back') return goBack();
     if (action === 'timer-toggle') return startTimer();
@@ -3007,7 +3300,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#forgot-form').addEventListener('submit', event => requestPasswordReset(event).catch(error => showAuthMessage(`No se pudo solicitar la recuperación: ${error.message}`)));
     $('#reset-form').addEventListener('submit', event => resetPassword(event).catch(error => showAuthMessage(`No se pudo restablecer la contraseña: ${error.message}`)));
     $('#logout').addEventListener('click', () => signOut().catch(error => toast(`No se pudo cerrar la sesión correctamente: ${error.message}`)));
-    $('#profile-button').addEventListener('click', () => setView('settings'));
+    $('#profile-button')?.addEventListener('click', () => setView('settings'));
     $('#top-profile-button').addEventListener('click', () => setView('profile'));
     $('#menu-toggle').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
     $('#notification-button').addEventListener('click', enableNotifications);

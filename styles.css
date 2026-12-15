@@ -54,6 +54,7 @@ h1, h2, h3, p { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .auth-robot .taskbot-mascot__frame { animation: none; } }
 .brand-stack { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-start; gap: 16px; }
 .sena-logo { width: 88px; height: 82px; object-fit: contain; }
+.auth-message .brand-stack { margin-bottom: 24px; }
 .side-brand { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 0 2px 37px; }
 .sena-logo-sidebar { flex: 0 0 42px; width: 42px; height: 42px; object-fit: contain; }
 .side-brand .brand { gap: 0; font-size: 16px; }
@@ -248,6 +249,20 @@ h1, h2, h3, p { margin-top: 0; }
 .session-history { display: grid; gap: 8px; margin-top: 12px; }
 .session-row { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 9px 0; color: #6f7e75; font-size: 10px; }
 .grade-grid { display: grid; grid-template-columns: minmax(250px, .8fr) minmax(300px, 1.2fr); gap: 15px; }
+.subject-hint { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 14px; background: var(--surface-soft); }
+.subject-hint > span { font-size: 19px; }
+.subject-hint p { margin: 0; color: var(--muted); font-size: 11px; }
+.subject-hint .text-button { margin-left: 4px; }
+.subject-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.subject-card { display: flex; align-items: center; gap: 12px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--surface); box-shadow: 0 4px 14px rgba(111,87,166,.05); }
+.subject-card .subject-icon { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 12px; background: var(--lavender); }
+.subject-card-copy { flex: 1; min-width: 0; }
+.subject-card h2 { overflow: hidden; margin: 0 0 5px; text-overflow: ellipsis; white-space: nowrap; font: 700 13px Manrope, sans-serif; }
+.subject-card p { margin: 0; color: var(--muted); font-size: 10px; }
+.guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.guide-card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--surface); }
+.guide-card h2 { margin: 0 0 8px; font: 700 13px Manrope, sans-serif; }
+.guide-card p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.65; }
 .grade-calculator { background: #f5f1fb; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .settings-field { display: grid; gap: 8px; margin-top: 15px; color: #627168; font-size: 10px; font-weight: 600; }
@@ -441,17 +456,17 @@ body.large-text .nav-item, body.large-text .task-title, body.large-text .panel-h
   .page-heading > .page-back { position: static; align-self: flex-start; }
   .page-heading > .heading-actions, .page-heading > button { justify-self: start; }
   .auth-screen { display: block; background: var(--surface); }
-  .auth-brand { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(120px, .85fr); grid-template-rows: auto 1fr; align-items: center; column-gap: 10px; min-height: 340px; padding: max(24px, env(safe-area-inset-top)) 24px 18px; }
-  .brand-stack { grid-column: 1 / -1; grid-row: 1; align-self: start; min-height: 54px; }
+  .auth-brand { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(120px, .85fr); grid-template-rows: 1fr; align-items: center; column-gap: 10px; min-height: 340px; padding: max(24px, env(safe-area-inset-top)) 24px 18px; }
+  .auth-message .brand-stack { min-height: 54px; margin-bottom: 12px; }
   .sena-logo { width: 58px; height: 54px; }
   .brand-stack { gap: 12px; }
   .auth-brand-title h1 { font-size: 25px; }
   .auth-brand-title p { font-size: 10px; }
-  .auth-message { grid-column: 1; grid-row: 2; align-self: center; max-width: 100%; margin: 0; padding: 12px 0; }
+  .auth-message { grid-column: 1; grid-row: 1; align-self: center; max-width: 100%; margin: 0; padding: 12px 0; }
   .auth-message .eyebrow { font-size: 8px; letter-spacing: 1px; }
   .auth-message p { max-width: none; margin: 7px 0 0; font-size: 13px; line-height: 1.55; }
   .auth-decoration, .auth-footer, .mobile-brand { display: none; }
-  .auth-robot { position: relative; grid-column: 2; grid-row: 2; right: auto; bottom: auto; align-self: center; justify-self: center; width: 100%; max-width: 172px; transform: none; }
+  .auth-robot { position: relative; grid-column: 2; grid-row: 1; right: auto; bottom: auto; align-self: center; justify-self: center; width: 100%; max-width: 172px; transform: none; }
   .auth-panel { min-height: auto; padding: 18px 16px 32px; }
   .auth-form-wrap { width: min(100%, 460px); padding: 22px; }
   .auth-tabs { margin-bottom: 24px; }
@@ -491,6 +506,7 @@ body.large-text .nav-item, body.large-text .task-title, body.large-text .panel-h
   .calendar-weekday { font-size: 8px; }
   .note-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .study-layout, .grade-grid { grid-template-columns: 1fr; }
+  .guide-grid { grid-template-columns: 1fr; }
   .settings-grid { grid-template-columns: 1fr; }
   .full-task-list .task-row { grid-template-columns: 19px minmax(0, 1fr) auto; }
   .full-task-list .task-due { display: none; }
@@ -534,6 +550,10 @@ body.large-text .nav-item, body.large-text .task-title, body.large-text .panel-h
   .auth-form h2 { font-size: 23px; }
   .note-grid { grid-template-columns: 1fr; }
   .note-card { min-height: 145px; }
+  .subject-card { gap: 8px; padding: 11px; }
+  .subject-card .subject-icon { flex-basis: 32px; width: 32px; height: 32px; }
+  .subject-hint { align-items: flex-start; }
+  .subject-hint p { line-height: 1.6; }
   .week-day { min-height: 53px; gap: 4px; font-size: 8px; }
   .calendar-cell { min-height: 60px; }
   .chat-head { gap: 6px; padding-right: 9px; padding-left: 9px; }
