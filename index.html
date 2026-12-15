@@ -25,7 +25,11 @@
         </div>
         <span class="eyebrow">TASKBOT · TU ASISTENTE DE ESTUDIO</span>
         <p>Organiza tus clases, cumple tus tareas y avanza con confianza.</p>
-        <div class="auth-decoration"><span>✦</span><span>✎</span><span>✓</span></div>
+        <div class="auth-decoration" aria-label="Herramientas para aprender">
+          <span aria-label="Lectura y estudio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5Z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8m-8 4h8"/></svg></span>
+          <span aria-label="Organización académica"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-13 4h3m-3 3h7"/></svg></span>
+          <span aria-label="Metas y avances"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7m-4 0h4v4"/></svg></span>
+        </div>
       </div>
       <button class="auth-robot" type="button" data-taskbot-mascot aria-label="Taskbot te mira. Toca para ver una reacción." title="Taskbot">
         <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true">
@@ -115,7 +119,7 @@
 
     <div class="main-column">
       <header class="topbar">
-        <button id="menu-toggle" class="icon-button mobile-only" aria-label="Abrir menú">☰</button>
+        <button id="menu-toggle" class="icon-button" aria-label="Mostrar menú lateral" aria-expanded="true" title="Mostrar u ocultar el menú lateral">☰</button>
         <div class="breadcrumb"><span>Mi espacio</span><span>/</span><b id="current-section">Inicio</b></div>
         <label class="search-box"><span>⌕</span><input id="global-search" type="search" placeholder="Buscar tareas, notas..." aria-label="Buscar en TaskPro"><kbd>⌘ K</kbd></label>
         <button id="notification-button" class="icon-button notification-button" aria-label="Activar recordatorios">♧<i id="notification-dot"></i></button>

@@ -52,8 +52,8 @@
     {
       title: { es: 'Prácticas empresariales', en: 'Work placement' },
       body: {
-        es: 'Abre Prácticas empresariales para registrar la empresa, la fecha, las horas y las actividades o aprendizajes de cada jornada. El total de horas y la bitácora quedan guardados en este dispositivo; puedes enviar un registro a la papelera si lo necesitas.',
-        en: 'Open Work placement to record the company, date, hours, and activities or learning from each workday. Your hours and log are saved on this device; you can move an entry to Trash if needed.'
+        es: 'En Prácticas empresariales fija tu meta (hasta 900 horas) y usa el calendario mensual. Toca un día para registrar horas de la mañana o la tarde, empresa, actividad y supervisor. El total del día no puede superar 24 horas y tus registros se guardan en este dispositivo.',
+        en: 'In Work placement, set a target (up to 900 hours) and use the monthly calendar. Select a day to log morning or afternoon hours, company, activity, and supervisor. Daily entries cannot exceed 24 hours and are saved on this device.'
       }
     },
     {
@@ -87,6 +87,8 @@
     query: '',
     taskFilter: 'all',
     month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+    practiceMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+    selectedPracticeDate: null,
     timer: null,
     secondsLeft: 25 * 60,
     activeStudyMinutes: null,
@@ -570,6 +572,8 @@
   }
 
   const nowIso = () => new Date().toISOString();
+  const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const dateFromKey = value => new Date(`${value}T12:00:00`);
   const dateLocale = () => app.user?.settings?.language === 'en' ? 'en-US' : 'es-CO';
   const newId = () => crypto.randomUUID
     ? crypto.randomUUID()
@@ -1246,6 +1250,8 @@
   async function enterWorkspace() {
     $('#auth').classList.add('hidden');
     $('#workspace').classList.remove('hidden');
+    $('#workspace').classList.toggle('sidebar-collapsed', Boolean(app.user.settings?.sidebarCollapsed));
+    syncSidebarToggle();
     document.body.classList.toggle('dark', app.user.settings?.theme === 'dark');
     document.body.classList.toggle('large-text', Boolean(app.user.settings?.largeText));
     updateAvatar($('#top-avatar'), app.user);
@@ -1485,24 +1491,67 @@
     const english = app.user?.settings?.language === 'en';
     const entries = app.records
       .filter(record => record.type === 'practice' && !record.deleted)
-      .sort((a, b) => String(b.practiceDate || '').localeCompare(String(a.practiceDate || '')));
+      .sort((a, b) => `${b.practiceDate || ''}${b.createdAt || ''}`.localeCompare(`${a.practiceDate || ''}${a.createdAt || ''}`));
     const hours = entries.reduce((sum, entry) => sum + Number(entry.hours || 0), 0);
-    const today = new Date();
-    const dateValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    const rows = entries.map(entry => `<article class="practice-entry" data-id="${esc(entry.id)}"><strong>${esc(entry.activity)}</strong><p>${esc(entry.company)}${entry.supervisor ? ` · ${english ? 'Supervisor' : 'Instructor'}: ${esc(entry.supervisor)}` : ''}${entry.notes ? ` · ${esc(entry.notes)}` : ''}</p><small>${esc(fmtDate(`${entry.practiceDate}T12:00:00`))}</small><div class="row-actions"><strong>${Number(entry.hours).toLocaleString(dateLocale())} h</strong><button data-action="trash-record" data-id="${esc(entry.id)}" aria-label="${english ? 'Delete practice log' : 'Enviar registro a la papelera'}" title="${english ? 'Delete' : 'Eliminar'}">⌫</button></div></article>`).join('');
+    const todayKey = dateKey(new Date());
+    const selectedDate = app.selectedPracticeDate || todayKey;
+    app.selectedPracticeDate = selectedDate;
+    const target = Number(app.user.settings?.practiceTargetHours) || 900;
+    const progress = Math.min(100, Math.round(hours / target * 100));
+    const month = app.practiceMonth;
+    const first = new Date(month.getFullYear(), month.getMonth(), 1);
+    const start = new Date(month.getFullYear(), month.getMonth(), 1 - ((first.getDay() + 6) % 7));
+    const monday = new Date(2024, 0, 1);
+    const weekdays = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(monday);
+      date.setDate(monday.getDate() + index);
+      return new Intl.DateTimeFormat(dateLocale(), { weekday: 'short' }).format(date);
+    });
+    const days = Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      const key = dateKey(date);
+      const dayHours = entries.filter(entry => entry.practiceDate === key).reduce((sum, entry) => sum + Number(entry.hours || 0), 0);
+      const classes = [
+        key === selectedDate ? 'selected' : '',
+        key === todayKey ? 'today' : '',
+        date.getMonth() === month.getMonth() ? '' : 'outside-month'
+      ].filter(Boolean).join(' ');
+      const dateLabel = fmtDate(date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+      return `<button type="button" class="practice-day ${classes}" data-action="select-practice-day" data-date="${key}" aria-label="${esc(dateLabel)}${dayHours ? ` · ${dayHours} ${english ? 'hours' : 'horas'}` : ''}" aria-pressed="${key === selectedDate}"><span>${date.getDate()}</span>${dayHours ? `<small>${dayHours.toLocaleString(dateLocale())} h</small>` : ''}</button>`;
+    }).join('');
+    const selectedEntries = entries.filter(entry => entry.practiceDate === selectedDate);
+    const selectedLabel = fmtDate(dateFromKey(selectedDate), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    const dayHours = selectedEntries.reduce((sum, entry) => sum + Number(entry.hours || 0), 0);
+    const rows = selectedEntries.map(entry => {
+      const shiftLabel = entry.shift === 'morning'
+        ? (english ? 'Morning' : 'Mañana')
+        : entry.shift === 'afternoon'
+          ? (english ? 'Afternoon' : 'Tarde')
+          : (english ? 'Shift not specified' : 'Jornada no especificada');
+      return `<article class="practice-entry" data-id="${esc(entry.id)}"><div class="practice-entry-head"><div><strong>${esc(entry.activity || entry.title || '')}</strong><p>${esc(entry.company || '')}${entry.supervisor ? ` · ${english ? 'Supervisor' : 'Instructor o supervisor'}: ${esc(entry.supervisor)}` : ''}</p></div><div class="practice-entry-actions"><span class="tag">${shiftLabel}</span><strong>${Number(entry.hours).toLocaleString(dateLocale())} h</strong><button class="icon-quiet" data-action="trash-record" data-id="${esc(entry.id)}" aria-label="${english ? 'Move entry to trash' : 'Enviar registro a la papelera'}" title="${english ? 'Delete' : 'Eliminar'}">⌫</button></div></div>${entry.notes ? `<p>${esc(entry.notes)}</p>` : ''}</article>`;
+    }).join('');
+    const monthLabel = new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(month);
     return `<div class="page-heading"><div><span class="eyebrow">${english ? 'LEARN THROUGH EXPERIENCE' : 'APRENDE EN LA EXPERIENCIA'}</span><h1>${english ? 'Work placement' : 'Prácticas empresariales'}</h1><p>${english ? 'Keep track of your workplace activities and hours.' : 'Lleva el registro de tus actividades y horas en la empresa.'}</p></div></div>
-      <div class="practice-layout"><section class="panel"><div class="panel-heading"><div><h2>${english ? 'Log a workday' : 'Registrar una jornada'}</h2><p>${english ? 'Your entries stay saved on this device.' : 'Tus registros se guardan en este dispositivo.'}</p></div></div>
+      <section class="panel practice-summary"><div class="practice-total"><span class="stat-icon">◷</span><div><strong>${hours.toLocaleString(dateLocale())} / ${target}</strong><small>${english ? 'hours completed / target' : 'horas registradas / meta'}</small><div class="practice-progress" role="progressbar" aria-label="${english ? 'Practice hour progress' : 'Progreso de horas de práctica'}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div></div></div>
+        <form id="practice-target-form" class="practice-target-form"><label>${english ? 'Your hour target (max 900)' : 'Meta de horas (máximo 900)'}<input name="target" type="number" min="1" max="900" step="1" value="${target}" required></label><button class="button button-soft" type="submit">${english ? 'Save target' : 'Guardar meta'}</button></form>
+      </section>
+      <section class="panel"><div class="practice-calendar-toolbar"><button class="icon-button" data-action="practice-month-prev" aria-label="${english ? 'Previous month' : 'Mes anterior'}">‹</button><h2 class="practice-month-title">${esc(monthLabel)}</h2><button class="icon-button" data-action="practice-month-next" aria-label="${english ? 'Next month' : 'Mes siguiente'}">›</button><button class="text-button" data-action="practice-month-today">${english ? 'Today' : 'Hoy'}</button></div>
+        <div class="practice-calendar" role="grid" aria-label="${english ? 'Practice hours calendar' : 'Calendario de horas de práctica'}">${weekdays.map(day => `<span class="practice-weekday" role="columnheader">${esc(day)}</span>`).join('')}${days}</div>
+      </section>
+      <div class="practice-day-layout"><section class="panel"><div class="panel-heading"><div><h2>${esc(selectedLabel)}</h2><p>${dayHours.toLocaleString(dateLocale())} ${english ? 'hours logged' : 'horas registradas'} · ${selectedEntries.length} ${english ? 'work periods' : 'jornadas'}</p></div></div>
+        <div class="practice-entry-list">${rows || `<div class="practice-empty">${english ? 'No hours recorded for this day. Select a work period to add an entry.' : 'No hay horas registradas este día. Elige la jornada y agrega un registro.'}</div>`}</div>
+      </section><section class="panel"><div class="panel-heading"><div><h2>${english ? 'Add hours to this day' : 'Agregar horas a este día'}</h2><p>${esc(selectedLabel)}</p></div></div>
         <form id="practice-form" class="practice-form">
+          <label class="settings-field">${english ? 'Work period' : 'Jornada'}<select name="shift" required><option value="morning">${english ? 'Morning' : 'Mañana'}</option><option value="afternoon">${english ? 'Afternoon' : 'Tarde'}</option></select></label>
           <label class="settings-field">${english ? 'Company' : 'Empresa'}<input name="company" required maxlength="100" placeholder="${english ? 'Company name' : 'Nombre de la empresa'}"></label>
           <label class="settings-field">${english ? 'Activity or learning' : 'Actividad o aprendizaje'}<input name="activity" required maxlength="160" placeholder="${english ? 'What did you work on?' : '¿En qué trabajaste?'}"></label>
-          <div class="form-grid"><label class="settings-field">${english ? 'Date' : 'Fecha'}<input name="practiceDate" type="date" value="${dateValue}" required></label><label class="settings-field">${english ? 'Hours' : 'Horas'}<input name="hours" type="number" min="0.25" max="24" step="0.25" required placeholder="Ej. 4"></label></div>
+          <label class="settings-field">${english ? 'Hours (max 24 per day)' : 'Horas (máximo 24 por día)'}<input name="hours" type="number" min="0.25" max="24" step="0.25" required placeholder="Ej. 4"></label>
           <label class="settings-field">${english ? 'Instructor or supervisor (optional)' : 'Instructor o supervisor (opcional)'}<input name="supervisor" maxlength="100"></label>
           <label class="settings-field">${english ? 'Notes (optional)' : 'Notas (opcional)'}<textarea name="notes" rows="3" maxlength="500"></textarea></label>
-          <button class="button button-primary" type="submit">${english ? 'Save workday' : 'Guardar jornada'}</button>
-        </form></section>
-        <section class="panel"><div class="panel-heading"><div><h2>${english ? 'Practice log' : 'Bitácora de prácticas'}</h2><p>${entries.length} ${english ? 'entries' : 'jornadas registradas'}</p></div><span class="tag">${hours.toLocaleString(dateLocale())} ${english ? 'hours' : 'horas'}</span></div>
-          ${rows || `<div class="empty-state"><p>${english ? 'Your saved workdays will appear here.' : 'Las jornadas que registres aparecerán aquí.'}</p></div>`}
-        </section></div>`;
+          <button class="button button-primary" type="submit">${english ? 'Save work period' : 'Guardar jornada'}</button>
+        </form>
+      </section></div>`;
   }
 
   function guideView() {
@@ -1835,7 +1884,19 @@
     if (!form.reportValidity()) return;
     const values = Object.fromEntries(new FormData(form));
     const hours = Number(values.hours);
+    const practiceDate = app.selectedPracticeDate || dateKey(new Date());
+    const practiceEntries = app.records.filter(record => record.type === 'practice' && !record.deleted);
+    const totalHours = practiceEntries.reduce((sum, entry) => sum + Number(entry.hours || 0), 0);
+    const existingDayHours = practiceEntries
+      .filter(entry => entry.practiceDate === practiceDate)
+      .reduce((sum, entry) => sum + Number(entry.hours || 0), 0);
     if (!Number.isFinite(hours) || hours < 0.25 || hours > 24) return toast('Ingresa entre 0,25 y 24 horas para la jornada.');
+    if (totalHours + hours > 900) return toast(app.user.settings?.language === 'en'
+      ? 'The total practice log cannot exceed 900 hours.'
+      : 'El total de prácticas registradas no puede superar 900 horas.');
+    if (existingDayHours + hours > 24) return toast(app.user.settings?.language === 'en'
+      ? 'A day cannot have more than 24 practice hours.'
+      : 'Un día no puede tener más de 24 horas registradas.');
     await saveRecord({
       id: newId(),
       type: 'practice',
@@ -1843,8 +1904,9 @@
       company: values.company.trim(),
       activity: values.activity.trim(),
       title: values.activity.trim(),
-      practiceDate: values.practiceDate,
+      practiceDate,
       hours,
+      shift: values.shift,
       supervisor: values.supervisor.trim(),
       notes: values.notes.trim(),
       deleted: false,
@@ -1852,6 +1914,26 @@
     });
     render();
     toast(app.user.settings?.language === 'en' ? 'Workday saved.' : 'Jornada guardada en tus prácticas.');
+  }
+
+  async function savePracticeTarget(event) {
+    event.preventDefault();
+    const form = event.target;
+    if (!form.reportValidity()) return;
+    const target = Number(new FormData(form).get('target'));
+    if (!Number.isInteger(target) || target < 1 || target > 900) {
+      return toast(app.user.settings?.language === 'en'
+        ? 'Choose a whole-hour target between 1 and 900.'
+        : 'Elige una meta de horas enteras entre 1 y 900.');
+    }
+    app.user.settings = { ...(app.user.settings || {}), practiceTargetHours: target };
+    try {
+      await storeRequest('users', 'put', app.user);
+    } catch (error) {
+      return toast(`No se guardó la meta: ${error.message}`);
+    }
+    render();
+    toast(app.user.settings?.language === 'en' ? 'Practice target saved.' : 'Meta de prácticas guardada.');
   }
 
   function newSubject(existing) {
@@ -3108,8 +3190,8 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       }
       if (/reporte|excel|word|pdf/.test(lower)) return 'En “Notas y reportes” consulta el promedio del periodo, calcula una nota objetivo y exporta CSV o Word; también puedes imprimir o guardar el reporte como PDF.';
       if (/practic|empresa|bitacora|jornada|placement/.test(lower)) return app.user?.settings?.language === 'en'
-        ? 'Open “Work placement” from the left menu to record the company, date, work hours, activity, supervisor, and notes for each day. The log stays on this device and its hours are totaled automatically.'
-        : 'Abre “Prácticas empresariales” en el menú lateral para registrar empresa, fecha, horas, actividad, instructor o supervisor y notas de cada jornada. La bitácora queda en este dispositivo y suma las horas automáticamente.';
+        ? 'Open “Work placement” from the left menu to set a target of up to 900 hours and use the monthly calendar. Select a day to log morning or afternoon hours, company, activity, and supervisor. Daily hours are totaled automatically; entries stay on this device.'
+        : 'Abre “Prácticas empresariales” en el menú lateral, fija una meta de hasta 900 horas y usa el calendario mensual. Selecciona un día para registrar horas de mañana o tarde, empresa, actividad y supervisor. El total diario se calcula automáticamente y los registros quedan en este dispositivo.';
       if (/(?:papelera|borrar|eliminar|recuperar|restaurar)/.test(lower)) return 'Las tareas, notas y archivos eliminados van a la Papelera. Abre esa sección para restaurarlos o eliminarlos permanentemente.';
       if (/(?:mis tareas|pendientes|entregas)/.test(lower)) {
         const pending = tasks().filter(task => task.status !== 'completed').sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt));
@@ -3252,8 +3334,42 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     app.view = view;
     $('#sidebar').classList.remove('open');
     document.body.classList.remove('menu-open');
+    syncSidebarToggle();
     render();
     $('#content').focus({ preventScroll: true });
+  }
+
+  function syncSidebarToggle() {
+    const desktop = window.matchMedia('(min-width: 761px)').matches;
+    const expanded = desktop
+      ? !$('#workspace').classList.contains('sidebar-collapsed')
+      : $('#sidebar').classList.contains('open');
+    const button = $('#menu-toggle');
+    button.setAttribute('aria-expanded', String(expanded));
+    button.setAttribute('aria-label', expanded
+      ? (desktop ? 'Ocultar menú lateral' : 'Cerrar menú lateral')
+      : 'Mostrar menú lateral');
+  }
+
+  async function toggleSidebar() {
+    const workspace = $('#workspace');
+    const sidebar = $('#sidebar');
+    if (window.matchMedia('(min-width: 761px)').matches) {
+      sidebar.classList.remove('open');
+      document.body.classList.remove('menu-open');
+      const collapsed = workspace.classList.toggle('sidebar-collapsed');
+      syncSidebarToggle();
+      app.user.settings = { ...(app.user.settings || {}), sidebarCollapsed: collapsed };
+      try {
+        await storeRequest('users', 'put', app.user);
+      } catch (error) {
+        toast(`No se guardó la preferencia del menú: ${error.message}`);
+      }
+      return;
+    }
+    const isOpen = sidebar.classList.toggle('open');
+    document.body.classList.toggle('menu-open', isOpen);
+    syncSidebarToggle();
   }
 
   function goBack() {
@@ -3265,6 +3381,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     app.view = app.viewHistory.pop() || 'home';
     $('#sidebar').classList.remove('open');
     document.body.classList.remove('menu-open');
+    syncSidebarToggle();
     render();
     $('#content').focus({ preventScroll: true });
   }
@@ -3292,6 +3409,25 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'filter-tasks') { app.taskFilter = button.dataset.filter; return render(); }
     if (action === 'month-prev') { app.month = new Date(app.month.getFullYear(), app.month.getMonth() - 1, 1); return render(); }
     if (action === 'month-next') { app.month = new Date(app.month.getFullYear(), app.month.getMonth() + 1, 1); return render(); }
+    if (action === 'select-practice-day') {
+      app.selectedPracticeDate = button.dataset.date;
+      app.practiceMonth = new Date(dateFromKey(app.selectedPracticeDate).getFullYear(), dateFromKey(app.selectedPracticeDate).getMonth(), 1);
+      return render();
+    }
+    if (action === 'practice-month-prev') {
+      app.practiceMonth = new Date(app.practiceMonth.getFullYear(), app.practiceMonth.getMonth() - 1, 1);
+      return render();
+    }
+    if (action === 'practice-month-next') {
+      app.practiceMonth = new Date(app.practiceMonth.getFullYear(), app.practiceMonth.getMonth() + 1, 1);
+      return render();
+    }
+    if (action === 'practice-month-today') {
+      app.selectedPracticeDate = dateKey(new Date());
+      app.practiceMonth = new Date();
+      app.practiceMonth.setDate(1);
+      return render();
+    }
     if (action === 'upload-file') return $('#library-upload').click();
     if (action === 'download-file') return downloadFile(button);
     if (action === 'delete-file') return trashRecord(button.closest('.file-row').dataset.fileId);
@@ -3364,16 +3500,14 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#logout').addEventListener('click', () => signOut().catch(error => toast(`No se pudo cerrar la sesión correctamente: ${error.message}`)));
     $('#profile-button')?.addEventListener('click', () => setView('settings'));
     $('#top-profile-button').addEventListener('click', () => setView('profile'));
-    $('#menu-toggle').addEventListener('click', () => {
-      const isOpen = $('#sidebar').classList.toggle('open');
-      document.body.classList.toggle('menu-open', isOpen);
-    });
+    $('#menu-toggle').addEventListener('click', () => toggleSidebar().catch(error => toast(`No se pudo cambiar el menú: ${error.message}`)));
     $('#notification-button').addEventListener('click', enableNotifications);
     $('#sidebar').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#mobile-nav').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('submit', event => {
       if (event.target.id === 'practice-form') savePracticeEntry(event).catch(error => toast(`No se guardó la jornada: ${error.message}`));
+      if (event.target.id === 'practice-target-form') savePracticeTarget(event).catch(error => toast(`No se guardó la meta: ${error.message}`));
     });
     $('#assist-launcher').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('change', event => {
@@ -3391,6 +3525,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
         closeChat();
         $('#sidebar').classList.remove('open');
         document.body.classList.remove('menu-open');
+        syncSidebarToggle();
       }
     });
     $('#content').addEventListener('change', event => {

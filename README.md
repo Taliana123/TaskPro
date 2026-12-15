@@ -36,7 +36,7 @@ Este esquema es una estructura inicial para preparar una base desde phpMyAdmin. 
 - Materias creadas por el estudiante, con instructor opcional por materia y opción de reutilizar un instructor en todas. Las tareas seleccionan la materia desde una lista y aparecen automáticamente en el calendario.
 - Tareas con importancia, vencimiento, estimación, recordatorios y archivos adjuntos. Marcarlas como completadas no exige una calificación; después, desde Notas y reportes, se puede seleccionar una tarea finalizada e ingresar su nota. Indicar si se aprobó es opcional; los promedios se calculan con las calificaciones numéricas registradas.
 - Calendario mensual, vista semanal, notas con guardado automático, biblioteca local y sección de papelera recuperable.
-- Prácticas empresariales con bitácora local por empresa y fecha, registro de actividades y horas acumuladas; las jornadas pueden recuperarse desde la Papelera.
+- Prácticas empresariales con calendario mensual seleccionable, registro de horas por jornada de mañana o tarde, suma diaria y acumulada, y meta configurable de hasta 900 horas. Se limita el registro a 24 horas por día y 900 horas acumuladas; los registros se guardan localmente y pueden recuperarse desde la Papelera.
 - Panel de inicio con calendario compacto, acceso destacado a Taskbot y perfil independiente.
 - Avisos push 24 horas y 1 hora antes. Requieren permiso del navegador, conexión a internet y el backend PHP/MySQL configurado; solo se sincronizan identificadores aleatorios, fechas y opciones de aviso, no títulos, materias ni archivos. Si el backend no está disponible, los avisos locales funcionan mientras la app está abierta.
 - Temporizador de estudio configurable entre 1 y 1440 minutos, descansos de 5 minutos y descanso largo de 15 minutos cada cuatro ciclos; historial de sesiones completadas y vista de concentración.
@@ -46,7 +46,7 @@ Este esquema es una estructura inicial para preparar una base desde phpMyAdmin. 
 - En móviles hay navegación inferior para Inicio, Calendario, Mis tareas, Taskbot y Perfil; las opciones repetidas se ocultan del menú lateral móvil. La conversación ocupa toda la pantalla; pausa el dictado con el botón del micrófono para escribir. El acceso flotante de Taskbot puede arrastrarse y recuerda su posición; el personaje cambia de dirección, reacciona al tocarse y puede moverse con las flechas del teclado. El botón Atrás aparece solo en las vistas internas que lo necesitan; se omite en Notas, Biblioteca, Tiempo de estudio, Reportes y Configuración.
 - En escritorio, la mascota de Taskbot sigue la posición del puntero con sus direcciones animadas y reacciones. En la pantalla de inicio de sesión usa las mismas capas del personaje y un movimiento suave de reposo.
 - El perfil permite elegir una foto de la galería o tomarla con la cámara; admite imágenes compatibles de hasta 10 MB, las optimiza y las guarda localmente junto con la cuenta.
-- Frase de motivación que cambia diariamente, preferencias de idioma, tema claro/oscuro con paleta renovada y tamaño de letra, búsqueda, copia de seguridad JSON (incluye materias y prácticas empresariales) y diseño adaptable. Inicio y Perfil ya no ocupan entradas del menú lateral; siguen disponibles desde el logotipo/barra superior y la navegación móvil.
+- Frase de motivación que cambia diariamente, preferencias de idioma, tema claro/oscuro con paleta renovada y tamaño de letra, búsqueda, copia de seguridad JSON (incluye materias y prácticas empresariales) y diseño adaptable. Inicio y Perfil ya no ocupan entradas del menú lateral; siguen disponibles desde el logotipo/barra superior y la navegación móvil. El menú lateral se puede ocultar en escritorio y recuerda su preferencia por cuenta.
 
 El selector de idioma cambia navegación, textos principales de las vistas, controles comunes, mensajes de estado y formatos de fecha. Algunos mensajes dinámicos, validaciones del navegador y respuestas locales de Taskbot todavía pueden aparecer en español.
 
@@ -86,7 +86,7 @@ El sitio debe estar configurado como **PHP**, no como sitio estático, antes de 
 
 El backend de cuentas usa la misma conexión MySQL privada de Alwaysdata. Primero publica con `-DeployPushBackend` y ejecuta la configuración de base de datos descrita arriba. Después, entra por SSH y corre `php scripts/install-auth-schema.php`; el esquema `schema-auth.sql` se copia a `/home/taskpro/taskpro-push-deps/`, fuera del directorio público. El instalador crea las tablas de cuenta y una clave privada de recuperación en `~/taskpro-auth-config.php`.
 
-Para enviar códigos hace falta una **contraseña de aplicación de Google** (no la contraseña normal de Gmail). Activa la verificación en dos pasos de la cuenta remitente y genera una contraseña de aplicación. En la terminal SSH de Alwaysdata, ejecuta:
+Para enviar códigos hace falta una **contraseña de aplicación de Google** (no la contraseña normal de Gmail). Activa la [verificación en dos pasos](https://support.google.com/accounts/answer/185839) y crea la contraseña en [Contraseñas de aplicación](https://myaccount.google.com/apppasswords); consulta también la [ayuda oficial](https://support.google.com/accounts/answer/185833?hl=es). Luego, en la terminal SSH de Alwaysdata, ejecuta:
 
 ```sh
 cd /home/taskpro/www
