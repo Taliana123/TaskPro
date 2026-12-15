@@ -17,8 +17,8 @@
     'text/plain', 'image/png', 'image/jpeg', 'image/webp'
   ]);
   const STRINGS = {
-    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso' },
-    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide' }
+    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', practices: 'Prácticas empresariales', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso' },
+    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', practices: 'Work placement', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide' }
   };
   const TASKPRO_GUIDE = [
     {
@@ -47,6 +47,13 @@
       body: {
         es: 'Guarda apuntes en Notas y consulta los documentos adjuntos en Biblioteca. Los elementos eliminados pueden recuperarse desde Papelera mientras no los elimines permanentemente.',
         en: 'Save study notes in Notes and find attachments in Library. Deleted items can be restored from Trash unless you permanently remove them.'
+      }
+    },
+    {
+      title: { es: 'Prácticas empresariales', en: 'Work placement' },
+      body: {
+        es: 'Abre Prácticas empresariales para registrar la empresa, la fecha, las horas y las actividades o aprendizajes de cada jornada. El total de horas y la bitácora quedan guardados en este dispositivo; puedes enviar un registro a la papelera si lo necesitas.',
+        en: 'Open Work placement to record the company, date, hours, and activities or learning from each workday. Your hours and log are saved on this device; you can move an entry to Trash if needed.'
       }
     },
     {
@@ -128,6 +135,7 @@
     'Biblioteca': 'Library',
     'Tiempo de estudio': 'Study time',
     'Notas y reportes': 'Grades and reports',
+    'Prácticas empresariales': 'Work placement',
     'Papelera': 'Trash',
     'Configuración': 'Settings',
     'Buscar tareas, notas...': 'Search tasks, notes...',
@@ -1427,7 +1435,7 @@
     const average = currentAverage();
     const averageText = average === null ? '—' : `${average.toFixed(1)}%`;
     const first = (app.user.firstName || 'estudiante').split(' ')[0];
-    return `<div class="welcome-row"><div><span class="eyebrow">${esc(fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase())}</span><h1>Hola, ${esc(first)} <span aria-hidden="true">👋</span></h1><p>Organiza tus tareas y alcanza tus metas.</p></div><div class="welcome-side"><div class="welcome-note"><span aria-hidden="true">🌟</span><div><strong>Recuerda:</strong><small>${esc(dailyPhrase())}</small></div></div><div class="heading-actions"><button class="button button-quiet" data-action="new-note">＋ Nota rápida</button><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div></div></div>
+    return `<div class="welcome-row"><div class="welcome-copy"><span class="eyebrow">${esc(fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase())}</span><h1>Hola, ${esc(first)} <span aria-hidden="true">👋</span></h1><p>Organiza tus tareas y alcanza tus metas.</p></div><div class="welcome-side"><div class="welcome-note"><span aria-hidden="true">🌟</span><div><strong>Recuerda:</strong><small>${esc(dailyPhrase())}</small></div></div><div class="heading-actions"><button class="button button-quiet" data-action="new-note">＋ Nota rápida</button><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div></div></div>
       ${homeTaskbotCard()}
       <section class="stat-grid" aria-label="Resumen de estudio">
         <article class="stat-card" style="--stat-tint:var(--mint)"><div class="stat-top"><span>Tareas completadas</span><span class="stat-icon">✓</span></div><strong>${completed}</strong><small>Un logro a la vez</small></article>
@@ -1471,6 +1479,30 @@
     </article>`).join('');
     return `<div class="page-heading"><div><span class="eyebrow">${english ? 'ORGANIZE YOUR CLASSES' : 'ORGANIZA TUS CLASES'}</span><h1>${title}</h1><p>${description}</p></div><button class="button button-primary" data-action="new-subject">${addLabel}</button></div>
       ${list.length ? `<section class="subject-grid">${cards}</section>` : `<section class="panel">${emptyState(english ? 'No subjects yet' : 'Aún no tienes materias', english ? 'Create a subject to select it when adding a task.' : 'Crea una materia para poder seleccionarla al agregar una tarea.', '📚')}</section>`}`;
+  }
+
+  function practicesView() {
+    const english = app.user?.settings?.language === 'en';
+    const entries = app.records
+      .filter(record => record.type === 'practice' && !record.deleted)
+      .sort((a, b) => String(b.practiceDate || '').localeCompare(String(a.practiceDate || '')));
+    const hours = entries.reduce((sum, entry) => sum + Number(entry.hours || 0), 0);
+    const today = new Date();
+    const dateValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const rows = entries.map(entry => `<article class="practice-entry" data-id="${esc(entry.id)}"><strong>${esc(entry.activity)}</strong><p>${esc(entry.company)}${entry.supervisor ? ` · ${english ? 'Supervisor' : 'Instructor'}: ${esc(entry.supervisor)}` : ''}${entry.notes ? ` · ${esc(entry.notes)}` : ''}</p><small>${esc(fmtDate(`${entry.practiceDate}T12:00:00`))}</small><div class="row-actions"><strong>${Number(entry.hours).toLocaleString(dateLocale())} h</strong><button data-action="trash-record" data-id="${esc(entry.id)}" aria-label="${english ? 'Delete practice log' : 'Enviar registro a la papelera'}" title="${english ? 'Delete' : 'Eliminar'}">⌫</button></div></article>`).join('');
+    return `<div class="page-heading"><div><span class="eyebrow">${english ? 'LEARN THROUGH EXPERIENCE' : 'APRENDE EN LA EXPERIENCIA'}</span><h1>${english ? 'Work placement' : 'Prácticas empresariales'}</h1><p>${english ? 'Keep track of your workplace activities and hours.' : 'Lleva el registro de tus actividades y horas en la empresa.'}</p></div></div>
+      <div class="practice-layout"><section class="panel"><div class="panel-heading"><div><h2>${english ? 'Log a workday' : 'Registrar una jornada'}</h2><p>${english ? 'Your entries stay saved on this device.' : 'Tus registros se guardan en este dispositivo.'}</p></div></div>
+        <form id="practice-form" class="practice-form">
+          <label class="settings-field">${english ? 'Company' : 'Empresa'}<input name="company" required maxlength="100" placeholder="${english ? 'Company name' : 'Nombre de la empresa'}"></label>
+          <label class="settings-field">${english ? 'Activity or learning' : 'Actividad o aprendizaje'}<input name="activity" required maxlength="160" placeholder="${english ? 'What did you work on?' : '¿En qué trabajaste?'}"></label>
+          <div class="form-grid"><label class="settings-field">${english ? 'Date' : 'Fecha'}<input name="practiceDate" type="date" value="${dateValue}" required></label><label class="settings-field">${english ? 'Hours' : 'Horas'}<input name="hours" type="number" min="0.25" max="24" step="0.25" required placeholder="Ej. 4"></label></div>
+          <label class="settings-field">${english ? 'Instructor or supervisor (optional)' : 'Instructor o supervisor (opcional)'}<input name="supervisor" maxlength="100"></label>
+          <label class="settings-field">${english ? 'Notes (optional)' : 'Notas (opcional)'}<textarea name="notes" rows="3" maxlength="500"></textarea></label>
+          <button class="button button-primary" type="submit">${english ? 'Save workday' : 'Guardar jornada'}</button>
+        </form></section>
+        <section class="panel"><div class="panel-heading"><div><h2>${english ? 'Practice log' : 'Bitácora de prácticas'}</h2><p>${entries.length} ${english ? 'entries' : 'jornadas registradas'}</p></div><span class="tag">${hours.toLocaleString(dateLocale())} ${english ? 'hours' : 'horas'}</span></div>
+          ${rows || `<div class="empty-state"><p>${english ? 'Your saved workdays will appear here.' : 'Las jornadas que registres aparecerán aquí.'}</p></div>`}
+        </section></div>`;
   }
 
   function guideView() {
@@ -1573,7 +1605,7 @@
       const score = values.reduce((sum, item) => sum + item, 0) / values.length;
       return `<div class="bar-column"><strong>${score.toFixed(1)}</strong><i style="height:${Math.max(3, Math.min(100, score))}%"></i><span class="subject-label"><span class="subject-icon" aria-hidden="true">${subjectIcon(subject)}</span>${esc(subject)}</span></div>`;
     }).join('')}</div>` : emptyState('Sin calificaciones todavía', 'Cuando recibas una nota, agrégala aquí y relaciónala con una tarea finalizada.', '⌁');
-    return `<div class="page-heading"><div><span class="eyebrow">REVISA TU PROGRESO</span><h1>Notas y reportes</h1><p>Promedios del periodo de cuatro meses y herramientas para planear.</p></div><div class="heading-actions"><button class="button button-primary" data-action="new-grade">＋ Agregar calificación</button><button class="button button-quiet" data-action="export-csv">↓ Excel (CSV)</button><button class="button button-quiet" data-action="export-word">↓ Word</button><button class="button button-quiet" data-action="print-report">Imprimir / PDF</button></div></div>
+    return `<div class="page-heading"><div><span class="eyebrow">REVISA TU PROGRESO</span><h1>Notas y reportes</h1><p>Promedios del periodo de cuatro meses y herramientas para planear.</p></div><div class="heading-actions"><button class="button button-quiet" data-action="export-csv">↓ Excel (CSV)</button><button class="button button-quiet" data-action="export-word">↓ Word</button><button class="button button-quiet" data-action="print-report">Imprimir / PDF</button></div></div>
       <div class="grade-grid"><section class="panel"><div class="panel-heading"><div><h2>Promedio del periodo</h2><p>${esc(currentTerm().replace('-', ' · '))} · escala de 0 a 100</p></div></div><div class="stat-card" style="--stat-tint:var(--mint);border:0;background:var(--surface-soft)"><span>Calificaciones registradas</span><strong>${value === null ? '—' : `${value.toFixed(1)}%`}</strong><small>${grades.length} notas registradas</small></div><p style="margin:15px 0 0;color:var(--muted);font-size:10px">Mejora continua: revisa las actividades que aún no tienen nota y pide retroalimentación cuando la necesites.</p></section>
       <section class="panel"><div class="panel-heading"><div><h2>Promedio por materia</h2><p>Calificaciones del periodo actual</p></div></div>${chart}</section></div>
       <section class="panel grade-calculator" style="margin-top:15px"><div class="panel-heading"><div><h2>Calculadora de notas</h2><p>Estima la calificación que necesitas en tu próxima actividad.</p></div></div><div class="form-grid"><label class="settings-field">Promedio actual<input id="calc-current" type="number" min="0" max="100" step="0.1" value="${value === null ? '' : value}" placeholder="Ej. 75"></label><label class="settings-field">Actividades calificadas<input id="calc-count" type="number" min="0" max="100" value="${grades.length || 3}"></label><label class="settings-field">Promedio objetivo<input id="calc-target" type="number" min="0" max="100" step="0.1" value="80"></label><label class="settings-field">Resultado<input id="calc-result" readonly placeholder="Completa los datos"></label></div><button class="button button-soft" style="margin-top:12px" data-action="calculate-grade">Calcular nota necesaria</button></section>
@@ -1662,7 +1694,7 @@
     });
     const chatNav = $('.nav-item[data-action="chat-toggle"]', $('#sidebar'));
     if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true"></span> ${esc(lang.chat)}`;
-    const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, subjects: subjectsView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView };
+    const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, subjects: subjectsView, practices: practicesView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView };
     content.innerHTML = (views[app.view] || homeView)();
     const motto = $('#daily-motto');
     if (motto) motto.textContent = dailyPhrase();
@@ -1795,6 +1827,31 @@
       ? 'Tarea actualizada; la fecha también se refleja en el calendario.'
       : 'Tarea guardada y añadida al calendario. Activa los avisos push para recibir recordatorios con la app cerrada.');
     await syncPushRemindersWithNotice();
+  }
+
+  async function savePracticeEntry(event) {
+    event.preventDefault();
+    const form = event.target;
+    if (!form.reportValidity()) return;
+    const values = Object.fromEntries(new FormData(form));
+    const hours = Number(values.hours);
+    if (!Number.isFinite(hours) || hours < 0.25 || hours > 24) return toast('Ingresa entre 0,25 y 24 horas para la jornada.');
+    await saveRecord({
+      id: newId(),
+      type: 'practice',
+      userId: app.user.document,
+      company: values.company.trim(),
+      activity: values.activity.trim(),
+      title: values.activity.trim(),
+      practiceDate: values.practiceDate,
+      hours,
+      supervisor: values.supervisor.trim(),
+      notes: values.notes.trim(),
+      deleted: false,
+      createdAt: nowIso()
+    });
+    render();
+    toast(app.user.settings?.language === 'en' ? 'Workday saved.' : 'Jornada guardada en tus prácticas.');
   }
 
   function newSubject(existing) {
@@ -2127,7 +2184,7 @@
       const backup = JSON.parse(await file.text());
       if (backup.format !== 'taskpro-backup-v1' || !Array.isArray(backup.records)) throw new Error('El archivo no es una copia válida de TaskPro.');
       for (const record of backup.records) {
-        if (!record.id || !['task', 'note', 'study', 'file', 'subject'].includes(record.type)) continue;
+        if (!record.id || !['task', 'note', 'study', 'file', 'subject', 'practice'].includes(record.type)) continue;
         const restored = { ...record, userId: app.user.document };
         if (restored.type === 'file' && typeof restored.blob === 'string') restored.blob = base64ToBlob(restored.blob, restored.mimeType);
         if (restored.attachments) restored.attachments = restored.attachments.map(attachment => ({
@@ -3050,6 +3107,9 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
         return `${english ? 'Here is the TaskPro guide:' : 'Aquí tienes la guía de TaskPro:'}\n\n${sections}\n\n${english ? 'You can also open User guide from the left menu.' : 'También puedes abrir “Guía de uso” desde el menú lateral.'}`;
       }
       if (/reporte|excel|word|pdf/.test(lower)) return 'En “Notas y reportes” consulta el promedio del periodo, calcula una nota objetivo y exporta CSV o Word; también puedes imprimir o guardar el reporte como PDF.';
+      if (/practic|empresa|bitacora|jornada|placement/.test(lower)) return app.user?.settings?.language === 'en'
+        ? 'Open “Work placement” from the left menu to record the company, date, work hours, activity, supervisor, and notes for each day. The log stays on this device and its hours are totaled automatically.'
+        : 'Abre “Prácticas empresariales” en el menú lateral para registrar empresa, fecha, horas, actividad, instructor o supervisor y notas de cada jornada. La bitácora queda en este dispositivo y suma las horas automáticamente.';
       if (/(?:papelera|borrar|eliminar|recuperar|restaurar)/.test(lower)) return 'Las tareas, notas y archivos eliminados van a la Papelera. Abre esa sección para restaurarlos o eliminarlos permanentemente.';
       if (/(?:mis tareas|pendientes|entregas)/.test(lower)) {
         const pending = tasks().filter(task => task.status !== 'completed').sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt));
@@ -3191,6 +3251,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#global-search').value = '';
     app.view = view;
     $('#sidebar').classList.remove('open');
+    document.body.classList.remove('menu-open');
     render();
     $('#content').focus({ preventScroll: true });
   }
@@ -3203,6 +3264,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     }
     app.view = app.viewHistory.pop() || 'home';
     $('#sidebar').classList.remove('open');
+    document.body.classList.remove('menu-open');
     render();
     $('#content').focus({ preventScroll: true });
   }
@@ -3302,11 +3364,17 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#logout').addEventListener('click', () => signOut().catch(error => toast(`No se pudo cerrar la sesión correctamente: ${error.message}`)));
     $('#profile-button')?.addEventListener('click', () => setView('settings'));
     $('#top-profile-button').addEventListener('click', () => setView('profile'));
-    $('#menu-toggle').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+    $('#menu-toggle').addEventListener('click', () => {
+      const isOpen = $('#sidebar').classList.toggle('open');
+      document.body.classList.toggle('menu-open', isOpen);
+    });
     $('#notification-button').addEventListener('click', enableNotifications);
     $('#sidebar').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#mobile-nav').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
+    $('#content').addEventListener('submit', event => {
+      if (event.target.id === 'practice-form') savePracticeEntry(event).catch(error => toast(`No se guardó la jornada: ${error.message}`));
+    });
     $('#assist-launcher').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('change', event => {
       if (event.target.matches('.task-check')) handleAction(event).catch(error => toast(error.message));
@@ -3318,7 +3386,12 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#global-search').addEventListener('keydown', event => { if (event.key === 'Escape') { event.target.value = ''; app.query = ''; render(); } });
     document.addEventListener('keydown', event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); $('#global-search').focus(); }
-      if (event.key === 'Escape') { $('#modal-root').replaceChildren(); closeChat(); }
+      if (event.key === 'Escape') {
+        $('#modal-root').replaceChildren();
+        closeChat();
+        $('#sidebar').classList.remove('open');
+        document.body.classList.remove('menu-open');
+      }
     });
     $('#content').addEventListener('change', event => {
       if (event.target.id === 'setting-language') {
