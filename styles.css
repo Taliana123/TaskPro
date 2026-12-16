@@ -101,7 +101,7 @@ h1, h2, h3, p { margin-top: 0; }
 
 .app-shell { display: grid; grid-template-columns: 164px minmax(0, 1fr); min-height: 100vh; }
 .sidebar-backdrop { display: none; }
-.sidebar { position: fixed; z-index: 5; top: 0; bottom: 0; display: flex; flex-direction: column; width: 164px; border-right: 1px solid #e4d9fb; padding: 21px 10px 13px; background: linear-gradient(180deg, #f1ebff 0%, #f8f5ff 58%, #f2edff 100%); }
+.sidebar { position: fixed; z-index: 5; top: 0; bottom: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; width: 164px; border-right: 1px solid #e4d9fb; padding: 21px 10px 13px; background: linear-gradient(180deg, #f1ebff 0%, #f8f5ff 58%, #f2edff 100%); }
 @media (min-width: 761px) {
   .app-shell.sidebar-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
   .app-shell.sidebar-collapsed .sidebar { visibility: hidden; transform: translateX(-105%); }
@@ -109,13 +109,13 @@ h1, h2, h3, p { margin-top: 0; }
 .side-brand { margin: 0 0 19px 4px; }
 .side-brand .brand::after { display: grid; width: 16px; height: 16px; place-items: center; border-radius: 5px; background: var(--green); color: white; content: "✓"; font: 700 11px 'Segoe UI', sans-serif; }
 .workspace-label { margin: 0 0 12px 12px; color: #a1aaa5; font-size: 9px; font-weight: 700; letter-spacing: 1.4px; }
-.main-nav { display: grid; gap: 3px; }
+.main-nav { display: grid; flex: 0 0 auto; gap: 3px; }
 .nav-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; border: 0; border-radius: 8px; padding: 0 8px; background: transparent; color: #77847d; text-align: left; cursor: pointer; font-size: 11px; font-weight: 500; }
 .nav-item > span { display: inline-grid; flex: 0 0 18px; width: 18px; place-items: center; color: #7e9b8c; font-size: 17px; }
 .nav-item:hover { background: var(--surface-soft); color: var(--ink); }
 .nav-item.active { background: #d7f4e2; color: #087c48; font-weight: 700; }
 .nav-count { margin-left: auto; border-radius: 20px; padding: 3px 7px; background: white; color: #809188; font-size: 10px; }
-.sidebar-bottom { margin-top: auto; }
+.sidebar-bottom { flex: 0 0 auto; margin-top: auto; }
 .sena-card { position: relative; display: flex; align-items: center; gap: 10px; overflow: hidden; margin: 0 0 15px; border: 1px solid #dfd4f7; border-radius: 10px; padding: 11px 10px; background: linear-gradient(120deg, #f0eaff, #effcf2); color: #77857d; font-size: 10px; line-height: 1.45; }
 .sena-spark { display: grid; flex: 0 0 34px; width: 34px; height: 34px; place-items: center; border-radius: 11px; background: #ddf5e4; color: #26a75a; font-size: 17px; }
 .sena-dot { position: absolute; width: 45px; height: 45px; right: -21px; bottom: -24px; border-radius: 50%; background: #d7eddf; }
