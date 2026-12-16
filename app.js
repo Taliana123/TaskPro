@@ -20,8 +20,8 @@
     'text/plain', 'image/png', 'image/jpeg', 'image/webp'
   ]);
   const STRINGS = {
-    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', plan: 'Plan del día', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', instructors: 'Instructores', practices: 'Prácticas empresariales', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso' },
-    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', plan: 'Day planner', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', instructors: 'Instructors', practices: 'Work placement', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide' }
+    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', plan: 'Plan del día', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', instructors: 'Instructores', practices: 'Prácticas empresariales', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso', logout: 'Cerrar sesión' },
+    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', plan: 'Day planner', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', instructors: 'Instructors', practices: 'Work placement', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide', logout: 'Log out' }
   };
   const FONT_OPTIONS = [
     { id: 'dm-sans', name: 'DM Sans', family: "'DM Sans', 'Segoe UI', sans-serif" },
@@ -179,6 +179,7 @@
     chatRecognition: null,
     voiceConversation: false,
     voiceAwaitingReply: false,
+    chatAutoSpeak: true,
     previewUrl: null,
     clearBackgroundImage: false,
     pendingBackgroundImage: '',
@@ -800,32 +801,29 @@
   }
 
   function initMascotGaze() {
-    const directions = ['up-left', 'up', 'up-right', 'left', 'center', 'right', 'down-left', 'down', 'down-right'];
     const clockwise = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
-    const reactions = ['blink', 'heart', 'sparkle', 'surprised', 'wink', 'bashful', 'sleepy', 'dizzy', 'delighted'];
     const payoffReactions = ['heart', 'sparkle', 'delighted'];
     const sectorSize = Math.PI * 2 / clockwise.length;
     const hysteresis = 0.12;
     const states = new WeakMap();
     const initialized = new WeakSet();
     let pointer = null;
+    $$('.taskbot-mascot__frame').forEach(frame => {
+      if (!frame.querySelector('.taskbot-avatar-art')) frame.innerHTML = taskbotAvatarArt();
+    });
+    $$('.assistant-drone-avatar').forEach(avatar => {
+      if (!avatar.querySelector('.taskbot-avatar-art')) avatar.innerHTML = taskbotAvatarArt();
+    });
     const mascots = () => $$('.assistant-drone-avatar, [data-taskbot-mascot]');
-    const setCell = (layer, frames, name) => {
-      if (!layer) return;
-      const index = frames.indexOf(name);
-      layer.style.backgroundPosition = `${index % 3 * 50}% ${Math.floor(index / 3) * 50}%`;
-    };
     const setDirection = (mascot, state, name) => {
       if (state.direction === name) return;
-      setCell(mascot.querySelector('[data-mascot-directions]') || mascot, directions, name);
+      mascot.dataset.direction = name;
       state.direction = name;
     };
     const bindMascot = mascot => {
       if (!mascot.matches('[data-taskbot-mascot]') || initialized.has(mascot)) return;
       initialized.add(mascot);
       const frame = mascot.querySelector('[data-mascot-frame]');
-      const directionsLayer = mascot.querySelector('[data-mascot-directions]');
-      const reactionsLayer = mascot.querySelector('[data-mascot-reactions]');
       let boopCount = 0;
       let lastBoopAt = 0;
       let timers = [];
@@ -833,15 +831,8 @@
       let suppressClickTimer = 0;
       let dragged = false;
       const showReaction = name => {
-        if (!reactionsLayer || !directionsLayer) return;
-        if (name) {
-          setCell(reactionsLayer, reactions, name);
-          directionsLayer.classList.remove('is-visible');
-          reactionsLayer.classList.add('is-visible');
-          return;
-        }
-        reactionsLayer.classList.remove('is-visible');
-        directionsLayer.classList.add('is-visible');
+        if (name) mascot.dataset.expression = name;
+        else delete mascot.dataset.expression;
       };
       mascot.addEventListener('click', event => {
         if (dragged) {
@@ -1835,7 +1826,62 @@
   }
 
   function taskbotMascotLayers() {
-    return `<span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"><span class="taskbot-mascot__sheet taskbot-mascot__directions is-visible" data-mascot-directions></span><span class="taskbot-mascot__sheet taskbot-mascot__reactions" data-mascot-reactions></span></span>`;
+    return `<span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true">${taskbotAvatarArt()}</span>`;
+  }
+
+  function taskbotAvatarArt() {
+    return `<svg class="taskbot-avatar-art" viewBox="0 0 128 112" aria-hidden="true">
+      <ellipse cx="64" cy="103" rx="28" ry="5" fill="#75849a" opacity=".16"/>
+      <g class="taskbot-avatar-float">
+        <path d="M47 76v10c0 6 7 11 17 11s17-5 17-11V76" fill="#eaf7f0" stroke="#b7cfc2" stroke-width="2"/>
+        <path d="M51 88h26" stroke="#8acaa5" stroke-width="3" stroke-linecap="round"/>
+        <path d="M64 22v-8" stroke="#8d75cf" stroke-width="3" stroke-linecap="round"/>
+        <circle class="taskbot-avatar-antenna" cx="64" cy="11" r="5" fill="#a88be9"/>
+        <circle cx="32" cy="52" r="13" fill="#83d6ac" stroke="#57b783" stroke-width="2"/>
+        <circle cx="32" cy="52" r="6" fill="#e9fff0"/>
+        <circle cx="96" cy="52" r="13" fill="#83d6ac" stroke="#57b783" stroke-width="2"/>
+        <circle cx="96" cy="52" r="6" fill="#e9fff0"/>
+        <rect x="36" y="23" width="56" height="59" rx="21" fill="#fff" stroke="#d3dce7" stroke-width="2"/>
+        <rect x="42" y="32" width="44" height="38" rx="13" fill="#243851"/>
+        <g class="taskbot-avatar-eye">
+          <ellipse cx="54" cy="48" rx="5.2" ry="6.3" fill="#fff"/>
+          <circle class="taskbot-avatar-pupil" cx="55" cy="48" r="2.2" fill="#75d9e7"/>
+        </g>
+        <g class="taskbot-avatar-eye">
+          <ellipse cx="74" cy="48" rx="5.2" ry="6.3" fill="#fff"/>
+          <circle class="taskbot-avatar-pupil" cx="75" cy="48" r="2.2" fill="#75d9e7"/>
+        </g>
+        <circle cx="48" cy="61" r="3.1" fill="#f3a5b8" opacity=".88"/>
+        <circle cx="80" cy="61" r="3.1" fill="#f3a5b8" opacity=".88"/>
+        <path class="taskbot-avatar-smile" d="M58 62q6 6 12 0" fill="none" stroke="#a8e8d1" stroke-width="2.2" stroke-linecap="round"/>
+        <g class="taskbot-avatar-sparkles" fill="#9b7de4">
+          <path d="m25 29 2-5 2 5 5 2-5 2-2 5-2-5-5-2z"/>
+          <path d="m99 27 1.5-4 1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5z" fill="#56c886"/>
+        </g>
+      </g>
+    </svg>`;
+  }
+
+  function navigationIconMarkup(name, mobile = false) {
+    const drawings = {
+      home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+      tasks: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 9 1.5 1.5L11 8m2 1h4m-10 6 1.5 1.5L11 14m2 1h4"/>',
+      calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 0h2m-8 4h2"/>',
+      plan: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      notes: '<path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M8 12h8m-8 4h8"/>',
+      profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+      subjects: '<path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H20v17H7.5A3.5 3.5 0 0 0 4 22z"/><path d="M4 5.5v13A3.5 3.5 0 0 1 7.5 15H20"/>',
+      instructors: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0m3-11h4m-2-2v4m-2 8h4"/>',
+      practices: '<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m-13 5h18m-11 0v2h4v-2"/>',
+      library: '<path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H20v17H7.5A3.5 3.5 0 0 0 4 22z"/><path d="M4 5.5v13A3.5 3.5 0 0 1 7.5 15H20M8 6h8m-8 4h8"/>',
+      study: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6m-3 0v3m7-1 2 2"/>',
+      grades: '<path d="M4 20V4m0 16h17"/><path d="m7 15 4-4 3 2 5-7"/>',
+      trash: '<path d="M4 7h16m-14 0 1 14h10l1-14M9 7V4h6v3m-5 4v6m4-6v6"/>',
+      help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.7 1.2c-.9 1.3-2.3 1.5-2.3 3.3m0 3h.01"/>',
+      settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4L7.9 15a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z"/>',
+      logout: '<path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>'
+    };
+    return `<span class="${mobile ? 'mobile-tab-icon' : 'nav-item-icon'}" aria-hidden="true"><svg viewBox="0 0 24 24">${drawings[name] || drawings.help}</svg></span>`;
   }
 
   function taskbotStudyAnimation(variant = 'timer') {
@@ -2489,9 +2535,8 @@
       button.classList.toggle('active', button.dataset.view === app.view);
       const label = lang[button.dataset.view];
       if (label) {
-        const icon = $('span', button)?.textContent || '';
         const count = button.dataset.view === 'tasks' ? `<b id="task-count" class="nav-count">${tasks().filter(item => item.status !== 'completed').length}</b>` : '';
-        button.innerHTML = `<span>${esc(icon)}</span> ${esc(label)}${count}`;
+        button.innerHTML = `${navigationIconMarkup(button.dataset.icon)} ${esc(label)}${count}`;
       }
     });
     $$('.mobile-tab[data-view]').forEach(button => {
@@ -2501,9 +2546,14 @@
       else button.removeAttribute('aria-current');
       const label = $('.mobile-tab-label', button);
       if (label) label.textContent = lang[button.dataset.view] || button.dataset.view;
+      const icon = $('.mobile-tab-icon', button);
+      if (icon) icon.outerHTML = navigationIconMarkup(button.dataset.icon, true);
     });
     const chatNav = $('.nav-item[data-action="chat-toggle"]', $('#sidebar'));
-    if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true"></span> ${esc(lang.chat)}`;
+    if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true">${taskbotAvatarArt()}</span> ${esc(lang.chat)}`;
+    $$('.mobile-tab-avatar').forEach(avatar => { avatar.innerHTML = taskbotAvatarArt(); });
+    const logout = $('#logout');
+    if (logout) logout.innerHTML = `${navigationIconMarkup('logout')} ${esc(lang.logout)}`;
     const views = { home: homeView, tasks: taskView, calendar: calendarView, plan: plannerView, notes: noteView, profile: profileView, subjects: subjectsView, instructors: instructorsView, practices: practicesView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView };
     content.innerHTML = (views[app.view] || homeView)();
     applyVisualPreferences();
@@ -4097,8 +4147,9 @@
   function showChat() {
     const existing = $('.chat-panel');
     if (existing) { closeChat(existing); return; }
+    const english = app.user?.settings?.language === 'en';
+    app.chatAutoSpeak = app.user?.settings?.chatAutoSpeak !== false;
     if (!app.chatMessages.length) {
-      const english = app.user?.settings?.language === 'en';
       app.chatMessages.push({
         text: english
           ? `Hi${app.user?.firstName ? `, ${app.user.firstName}` : ''}! I'm Taskbot, your study assistant. Ask me about your tasks, subjects, or any topic. How can I help?`
@@ -4117,9 +4168,9 @@
     panel.setAttribute('aria-modal', 'false');
     panel.setAttribute('aria-label', 'Taskbot de TaskPro');
     panel.innerHTML = `<header class="chat-head" title="Taskbot, asistente de estudio">
-      <span class="chat-bot-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot"></span>
+      <span class="chat-bot-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot">${taskbotAvatarArt()}</span>
       <span class="chat-brand"><strong>Taskbot</strong><small>Tu asistente de estudio · aquí para ayudarte</small></span>
-      <div class="chat-head-actions"><label class="sr-only" for="chat-mode">Modo del asistente</label><select id="chat-mode" aria-label="Modo de ayuda"><option value="academic">General</option><option value="taskpro">TaskPro</option></select><button class="chat-close" type="button" aria-label="Cerrar chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
+      <div class="chat-head-actions"><button id="chat-auto-speak" class="chat-speech-toggle" type="button" aria-pressed="${app.chatAutoSpeak}" aria-label="${english ? 'Automatically read Taskbot replies aloud' : 'Leer automáticamente las respuestas de Taskbot'}" title="${english ? 'Automatic voice replies' : 'Respuestas automáticas en voz'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4Zm12-2a6 6 0 0 1 0 8m2-10a9 9 0 0 1 0 12" /></svg></button><label class="sr-only" for="chat-mode">Modo del asistente</label><select id="chat-mode" aria-label="Modo de ayuda"><option value="academic">General</option><option value="taskpro">TaskPro</option></select><button class="chat-close" type="button" aria-label="Cerrar chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
     </header>
     <div class="chat-body">
       <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
@@ -4155,6 +4206,7 @@
       app.mode = event.target.value;
     });
     panel.querySelector('.chat-close').addEventListener('click', () => closeChat(panel));
+    panel.querySelector('#chat-auto-speak').addEventListener('click', () => toggleChatAutoSpeak(panel).catch(error => toast(error.message)));
     panel.querySelector('#chat-voice').addEventListener('click', () => toggleChatVoice(panel));
     panel.querySelector('#chat-form').addEventListener('submit', event => {
       event.preventDefault();
@@ -4237,6 +4289,7 @@
       avatar.className = 'chat-message-avatar assistant-drone-avatar';
       avatar.setAttribute('role', 'img');
       avatar.setAttribute('aria-label', 'Taskbot');
+      avatar.innerHTML = taskbotAvatarArt();
       row.append(avatar);
     }
     const bubble = document.createElement('p');
@@ -4391,6 +4444,39 @@
     window.speechSynthesis.speak(utterance);
   }
 
+  async function toggleChatAutoSpeak(panel) {
+    const previousSettings = app.user.settings || {};
+    const nextEnabled = app.chatAutoSpeak === false;
+    app.chatAutoSpeak = nextEnabled;
+    app.user.settings = { ...previousSettings, chatAutoSpeak: nextEnabled };
+    const button = panel.querySelector('#chat-auto-speak');
+    const english = app.user.settings.language === 'en';
+    button.setAttribute('aria-pressed', String(nextEnabled));
+    button.setAttribute('aria-label', nextEnabled
+      ? (english ? 'Automatically read Taskbot replies aloud' : 'Leer automáticamente las respuestas de Taskbot')
+      : (english ? 'Automatic voice replies are off' : 'Las respuestas automáticas en voz están desactivadas'));
+    button.title = nextEnabled
+      ? (english ? 'Automatic voice replies on' : 'Respuestas automáticas en voz activadas')
+      : (english ? 'Automatic voice replies off' : 'Respuestas automáticas en voz desactivadas');
+    try {
+      await storeRequest('users', 'put', app.user);
+    } catch (error) {
+      app.user.settings = previousSettings;
+      app.chatAutoSpeak = previousSettings.chatAutoSpeak !== false;
+      button.setAttribute('aria-pressed', String(app.chatAutoSpeak));
+      button.setAttribute('aria-label', app.chatAutoSpeak
+        ? (english ? 'Automatically read Taskbot replies aloud' : 'Leer automáticamente las respuestas de Taskbot')
+        : (english ? 'Automatic voice replies are off' : 'Las respuestas automáticas en voz están desactivadas'));
+      button.title = app.chatAutoSpeak
+        ? (english ? 'Automatic voice replies on' : 'Respuestas automáticas en voz activadas')
+        : (english ? 'Automatic voice replies off' : 'Respuestas automáticas en voz desactivadas');
+      throw new Error(`No se guardó la preferencia de voz: ${error.message}`);
+    }
+    panel.querySelector('#chat-status').textContent = nextEnabled
+      ? (english ? 'Taskbot will speak each reply.' : 'Taskbot leerá cada respuesta en voz alta.')
+      : (english ? 'Automatic voice replies are off.' : 'La lectura automática quedó desactivada.');
+  }
+
   function addChatBubble(text, user, panel = $('.chat-panel')) {
     const message = { text, user };
     app.chatMessages.push(message);
@@ -4446,10 +4532,12 @@
         if (panel.isConnected) {
           input.disabled = false;
           refreshChatSend(panel);
-          if (voiceReply && spokenText) {
+          if ((voiceReply || app.chatAutoSpeak) && spokenText) {
             speakChatMessage(spokenText, panel, () => {
-              app.voiceAwaitingReply = false;
-              if (app.voiceConversation && panel.isConnected) startChatRecognition(panel);
+              if (voiceReply) {
+                app.voiceAwaitingReply = false;
+                if (app.voiceConversation && panel.isConnected) startChatRecognition(panel);
+              }
             });
           } else {
             status.textContent = '';

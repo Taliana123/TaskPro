@@ -32,10 +32,7 @@
         </div>
       </div>
       <button class="auth-robot" type="button" data-taskbot-mascot aria-label="Taskbot te mira. Toca para ver una reacción." title="Taskbot">
-        <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true">
-          <span class="taskbot-mascot__sheet taskbot-mascot__directions is-visible" data-mascot-directions></span>
-          <span class="taskbot-mascot__sheet taskbot-mascot__reactions" data-mascot-reactions></span>
-        </span>
+        <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
       </button>
       <div class="auth-footer"><span>Hecho para aprender a tu ritmo</span></div>
     </section>
@@ -98,26 +95,26 @@
       <div class="side-brand"><img class="sena-logo-sidebar" src="./sena-logo.png" alt="Logotipo del SENA"><a class="brand" href="#" data-view="home"><span>Task<span class="brand-strong">Pro</span></span></a></div>
       <div class="workspace-label">TU ESPACIO</div>
       <nav class="main-nav" aria-label="Navegación principal">
-        <button data-view="home" class="nav-item mobile-menu-duplicate"><span>⌂</span> Inicio</button>
-        <button data-view="tasks" class="nav-item mobile-menu-duplicate"><span>▤</span> Mis tareas <b id="task-count" class="nav-count">0</b></button>
-        <button data-view="calendar" class="nav-item mobile-menu-duplicate"><span>▦</span> Calendario</button>
-        <button data-view="plan" class="nav-item"><span>◷</span> Plan del día</button>
-        <button data-view="notes" class="nav-item"><span>▧</span> Notas</button>
-        <button data-view="profile" class="nav-item mobile-menu-duplicate"><span>♙</span> Perfil</button>
+        <button data-view="home" data-icon="home" class="nav-item mobile-menu-duplicate"><span>⌂</span> Inicio</button>
+        <button data-view="tasks" data-icon="tasks" class="nav-item mobile-menu-duplicate"><span>▤</span> Mis tareas <b id="task-count" class="nav-count">0</b></button>
+        <button data-view="calendar" data-icon="calendar" class="nav-item mobile-menu-duplicate"><span>▦</span> Calendario</button>
+        <button data-view="plan" data-icon="plan" class="nav-item"><span>◷</span> Plan del día</button>
+        <button data-view="notes" data-icon="notes" class="nav-item"><span>▧</span> Notas</button>
+        <button data-view="profile" data-icon="profile" class="nav-item mobile-menu-duplicate"><span>♙</span> Perfil</button>
         <button data-action="chat-toggle" class="nav-item mobile-menu-duplicate"><span class="nav-assistant-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot"></span> Taskbot</button>
-        <button data-view="subjects" class="nav-item"><span>▦</span> Materias</button>
-        <button data-view="instructors" class="nav-item"><span>♙</span> Instructores</button>
-        <button data-view="practices" class="nav-item"><span>▣</span> Prácticas empresariales</button>
-        <button data-view="library" class="nav-item"><span>▱</span> Biblioteca</button>
-        <button data-view="study" class="nav-item"><span>◷</span> Tiempo de estudio</button>
-        <button data-view="grades" class="nav-item"><span>⌁</span> Notas y reportes</button>
-        <button data-view="trash" class="nav-item"><span>♲</span> Papelera</button>
-        <button data-view="help" class="nav-item"><span>?</span> Guía de uso</button>
+        <button data-view="subjects" data-icon="subjects" class="nav-item"><span>▦</span> Materias</button>
+        <button data-view="instructors" data-icon="instructors" class="nav-item"><span>♙</span> Instructores</button>
+        <button data-view="practices" data-icon="practices" class="nav-item"><span>▣</span> Prácticas empresariales</button>
+        <button data-view="library" data-icon="library" class="nav-item"><span>▱</span> Biblioteca</button>
+        <button data-view="study" data-icon="study" class="nav-item"><span>◷</span> Tiempo de estudio</button>
+        <button data-view="grades" data-icon="grades" class="nav-item"><span>⌁</span> Notas y reportes</button>
+        <button data-view="trash" data-icon="trash" class="nav-item"><span>♲</span> Papelera</button>
+        <button data-view="help" data-icon="help" class="nav-item"><span>?</span> Guía de uso</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="sena-card"><span class="sena-spark" aria-hidden="true">✦</span><span id="daily-motto"></span><span class="sena-dot"></span></div>
-        <button data-view="settings" class="nav-item"><span>⚙</span> Configuración</button>
-        <button id="logout" class="nav-item"><span>↪</span> Cerrar sesión</button>
+        <button data-view="settings" data-icon="settings" class="nav-item"><span>⚙</span> Configuración</button>
+        <button id="logout" data-icon="logout" class="nav-item"><span>↪</span> Cerrar sesión</button>
       </div>
     </aside>
 
@@ -137,17 +134,14 @@
     </div>
     <button id="sidebar-backdrop" class="sidebar-backdrop" type="button" aria-label="Cerrar menú lateral" tabindex="-1"></button>
     <nav id="mobile-nav" class="mobile-nav" aria-label="Navegación móvil">
-      <button class="mobile-tab" type="button" data-view="home" aria-current="page"><span class="mobile-tab-icon" aria-hidden="true">⌂</span><span class="mobile-tab-label">Inicio</span></button>
-      <button class="mobile-tab" type="button" data-view="calendar"><span class="mobile-tab-icon" aria-hidden="true">▦</span><span class="mobile-tab-label">Calendario</span></button>
-      <button class="mobile-tab" type="button" data-view="tasks"><span class="mobile-tab-icon" aria-hidden="true">☷</span><span class="mobile-tab-label">Mis tareas</span></button>
+      <button class="mobile-tab" type="button" data-view="home" data-icon="home" aria-current="page"><span class="mobile-tab-icon" aria-hidden="true">⌂</span><span class="mobile-tab-label">Inicio</span></button>
+      <button class="mobile-tab" type="button" data-view="calendar" data-icon="calendar"><span class="mobile-tab-icon" aria-hidden="true">▦</span><span class="mobile-tab-label">Calendario</span></button>
+      <button class="mobile-tab" type="button" data-view="tasks" data-icon="tasks"><span class="mobile-tab-icon" aria-hidden="true">☷</span><span class="mobile-tab-label">Mis tareas</span></button>
       <button class="mobile-tab" type="button" data-action="chat-toggle" aria-label="Abrir Taskbot" aria-pressed="false"><span class="mobile-tab-avatar assistant-drone-avatar" aria-hidden="true"></span><span class="mobile-tab-label">Taskbot</span></button>
-      <button class="mobile-tab" type="button" data-view="profile"><span class="mobile-tab-icon" aria-hidden="true">♙</span><span class="mobile-tab-label">Perfil</span></button>
+      <button class="mobile-tab" type="button" data-view="profile" data-icon="profile"><span class="mobile-tab-icon" aria-hidden="true">♙</span><span class="mobile-tab-label">Perfil</span></button>
     </nav>
     <button id="assist-launcher" class="assist-launcher" type="button" data-action="chat-toggle" data-taskbot-mascot data-taskbot-floating aria-label="Hablar con Taskbot" title="Hablar con Taskbot">
-      <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true">
-        <span class="taskbot-mascot__sheet taskbot-mascot__directions is-visible" data-mascot-directions></span>
-        <span class="taskbot-mascot__sheet taskbot-mascot__reactions" data-mascot-reactions></span>
-      </span>
+      <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
     </button>
     <audio id="study-audio" preload="metadata"></audio>
     <input id="ambient-sound-upload" class="hidden" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" aria-label="Seleccionar sonido relajante">
