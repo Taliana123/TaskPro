@@ -103,6 +103,7 @@
         <button data-view="notes" class="nav-item"><span>▧</span> Notas</button>
         <button data-action="chat-toggle" class="nav-item mobile-menu-duplicate"><span class="nav-assistant-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot"></span> Taskbot</button>
         <button data-view="subjects" class="nav-item"><span>▦</span> Materias</button>
+        <button data-view="instructors" class="nav-item"><span>♙</span> Instructores</button>
         <button data-view="practices" class="nav-item"><span>▣</span> Prácticas empresariales</button>
         <button data-view="library" class="nav-item"><span>▱</span> Biblioteca</button>
         <button data-view="study" class="nav-item"><span>◷</span> Tiempo de estudio</button>
@@ -119,7 +120,7 @@
 
     <div class="main-column">
       <header class="topbar">
-        <button id="menu-toggle" class="icon-button" aria-label="Mostrar menú lateral" aria-expanded="true" title="Mostrar u ocultar el menú lateral">☰</button>
+        <button id="menu-toggle" class="icon-button" aria-label="Mostrar menú lateral" aria-expanded="true" aria-controls="sidebar" title="Mostrar u ocultar el menú lateral"><span class="menu-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>
         <div class="breadcrumb"><span>Mi espacio</span><span>/</span><b id="current-section">Inicio</b></div>
         <label class="search-box"><span>⌕</span><input id="global-search" type="search" placeholder="Buscar tareas, notas..." aria-label="Buscar en TaskPro"><kbd>⌘ K</kbd></label>
         <button id="notification-button" class="icon-button notification-button" aria-label="Activar recordatorios">♧<i id="notification-dot"></i></button>
@@ -128,6 +129,7 @@
       <main id="content" class="content" tabindex="-1"></main>
       <footer class="app-footer"><span>TaskPro · Tu progreso, a tu manera.</span><span id="online-status">● Guardado en este dispositivo</span></footer>
     </div>
+    <button id="sidebar-backdrop" class="sidebar-backdrop" type="button" aria-label="Cerrar menú lateral" tabindex="-1"></button>
     <nav id="mobile-nav" class="mobile-nav" aria-label="Navegación móvil">
       <button class="mobile-tab" type="button" data-view="home" aria-current="page"><span class="mobile-tab-icon" aria-hidden="true">⌂</span><span class="mobile-tab-label">Inicio</span></button>
       <button class="mobile-tab" type="button" data-view="calendar"><span class="mobile-tab-icon" aria-hidden="true">▦</span><span class="mobile-tab-label">Calendario</span></button>
@@ -176,12 +178,26 @@
         <form id="subject-form" class="modal-form">
           <input type="hidden" name="id">
           <label>Nombre de la materia<input name="name" required maxlength="60" placeholder="Ej. Matemáticas"></label>
-          <label>Instructor (opcional)<input name="instructor" list="subject-instructors" maxlength="80" placeholder="Escribe o elige uno existente"><datalist id="subject-instructors"></datalist></label>
-          <label class="checkbox-label"><input type="checkbox" name="sharedInstructor"> Usar este mismo instructor en todas mis materias</label>
+          <label>Instructor (opcional)<select name="instructorId"><option value="">Sin asignar</option></select></label>
+          <label class="checkbox-label"><input type="checkbox" name="sharedInstructor"> Usar este instructor como predeterminado para todas mis materias</label>
           <div class="modal-actions">
             <button type="button" class="button button-quiet" data-close>Cancelar</button>
             <button type="submit" class="button button-primary">Guardar materia</button>
           </div>
+        </form>
+      </section>
+    </div>
+  </template>
+  <template id="instructor-modal-template">
+    <div class="modal-backdrop" data-close>
+      <section class="modal-card note-modal" role="dialog" aria-modal="true" aria-labelledby="instructor-modal-title">
+        <button class="modal-close" data-close aria-label="Cerrar">×</button>
+        <span class="eyebrow">DIRECTORIO ACADÉMICO</span>
+        <h2 id="instructor-modal-title">Agregar instructor</h2>
+        <form id="instructor-form" class="modal-form">
+          <input type="hidden" name="id">
+          <label>Nombre del instructor<input name="name" required maxlength="80" placeholder="Nombre y apellidos"></label>
+          <div class="modal-actions"><button type="button" class="button button-quiet" data-close>Cancelar</button><button type="submit" class="button button-primary">Guardar instructor</button></div>
         </form>
       </section>
     </div>
@@ -218,6 +234,17 @@
           <label class="checkbox-label"><input type="checkbox" name="important"> Marcar como importante</label>
           <div class="modal-actions"><button type="button" class="button button-quiet" data-close>Cancelar</button><button type="submit" class="button button-primary">Guardar nota</button></div>
         </form>
+      </section>
+    </div>
+  </template>
+  <template id="file-preview-modal-template">
+    <div class="modal-backdrop" data-close>
+      <section class="modal-card file-preview-modal" role="dialog" aria-modal="true" aria-labelledby="file-preview-title">
+        <button class="modal-close" data-close aria-label="Cerrar">×</button>
+        <span class="eyebrow">VISTA PREVIA · SOLO EN ESTE DISPOSITIVO</span>
+        <h2 id="file-preview-title">Vista previa del archivo</h2>
+        <div id="file-preview-content" class="file-preview-content"></div>
+        <div class="modal-actions"><button type="button" class="button button-quiet" data-close>Cerrar</button><button type="button" class="button button-primary" data-action="download-preview-file">Descargar archivo</button></div>
       </section>
     </div>
   </template>

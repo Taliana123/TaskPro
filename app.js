@@ -17,15 +17,15 @@
     'text/plain', 'image/png', 'image/jpeg', 'image/webp'
   ]);
   const STRINGS = {
-    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', practices: 'Prácticas empresariales', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso' },
-    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', practices: 'Work placement', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide' }
+    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', instructors: 'Instructores', practices: 'Prácticas empresariales', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso' },
+    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', instructors: 'Instructors', practices: 'Work placement', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide' }
   };
   const TASKPRO_GUIDE = [
     {
       title: { es: 'Materias e instructores', en: 'Subjects and instructors' },
       body: {
-        es: 'Abre Materias para crear cada asignatura y asignarle un instructor. Puedes compartir un mismo instructor con todas tus materias desde el formulario. Luego, al crear una tarea, elige la materia en la lista desplegable.',
-        en: 'Open Subjects to create each course and assign an instructor. You can apply one instructor to all subjects in the form. When creating a task, choose its subject from the dropdown.'
+        es: 'Registra cada instructor una sola vez en la sección Instructores. Luego selecciónalo al crear una materia. Desde el directorio puedes establecer un instructor predeterminado para todas las materias; las tareas seleccionan la materia desde una lista.',
+        en: 'Register each instructor once in the Instructors section, then select them when creating a subject. Set a default instructor for every subject from the directory; tasks use a subject dropdown.'
       }
     },
     {
@@ -45,8 +45,15 @@
     {
       title: { es: 'Notas, archivos y papelera', en: 'Notes, files, and trash' },
       body: {
-        es: 'Guarda apuntes en Notas y consulta los documentos adjuntos en Biblioteca. Los elementos eliminados pueden recuperarse desde Papelera mientras no los elimines permanentemente.',
-        en: 'Save study notes in Notes and find attachments in Library. Deleted items can be restored from Trash unless you permanently remove them.'
+        es: 'En Notas, marca las importantes para que queden arriba, o filtra solo esas. La nota se guarda al confirmar; Cancelar descarta los cambios. En Biblioteca puedes previsualizar imágenes, PDF y texto dentro de la app o descargar el archivo. Los eliminados se recuperan desde Papelera.',
+        en: 'In Notes, mark important items to pin them at the top or filter for them. Notes save when confirmed; Cancel discards changes. In Library, preview images, PDFs, and text in the app, or download a file. Deleted items can be restored from Trash.'
+      }
+    },
+    {
+      title: { es: 'La ruta inteligente de Taskbot', en: 'Taskbot’s smart study route' },
+      body: {
+        es: 'En Inicio, Taskbot ordena tus próximas tareas según fecha de entrega e importancia y muestra una ruta sugerida con el tiempo estimado. El cálculo ocurre en tu dispositivo, no envía tus tareas a una IA externa y te lleva directamente al modo de concentración.',
+        en: 'On Home, Taskbot ranks your next tasks by deadline and importance, shows estimated time, and suggests a study route. It runs on your device, does not send your tasks to an external AI, and opens the first task in focus mode.'
       }
     },
     {
@@ -86,6 +93,7 @@
     viewHistory: [],
     query: '',
     taskFilter: 'all',
+    noteFilter: 'all',
     month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     practiceMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     selectedPracticeDate: null,
@@ -103,6 +111,7 @@
     chatRecognition: null,
     voiceConversation: false,
     voiceAwaitingReply: false,
+    previewUrl: null,
     chatController: null,
     cycles: 0,
     toastTimer: null
@@ -1298,6 +1307,16 @@
   const tasks = () => active('task');
   const notes = () => active('note');
   const subjects = () => active('subject').sort((a, b) => a.name.localeCompare(b.name, dateLocale(), { sensitivity: 'base' }));
+  const instructors = () => active('instructor').sort((a, b) => a.name.localeCompare(b.name, dateLocale(), { sensitivity: 'base' }));
+
+  function instructorOptions() {
+    const registered = instructors();
+    const names = new Set(registered.map(item => normalizeChatText(item.name)));
+    const legacy = [...new Set(subjects().map(subject => subject.instructor).filter(Boolean))]
+      .filter(name => !names.has(normalizeChatText(name)))
+      .map(name => ({ id: `legacy:${encodeURIComponent(name)}`, name, legacy: true }));
+    return registered.concat(legacy);
+  }
   const completedTasks = () => tasks().filter(item => item.status === 'completed');
   const periodFor = date => `${date.getFullYear()}-P${Math.floor(date.getMonth() / 4) + 1}`;
   const currentTerm = () => periodFor(new Date());
@@ -1424,6 +1443,32 @@
     return `<span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"><span class="taskbot-mascot__sheet taskbot-mascot__directions is-visible" data-mascot-directions></span><span class="taskbot-mascot__sheet taskbot-mascot__reactions" data-mascot-reactions></span></span>`;
   }
 
+  function studyRouteTasks(limit = 3) {
+    const priorityScore = { high: 48, medium: 24, low: 0 };
+    return tasks().filter(task => task.status !== 'completed').map(task => {
+      const deadline = new Date(task.dueAt).getTime();
+      const daysUntil = Number.isFinite(deadline) ? (deadline - Date.now()) / 86400000 : Infinity;
+      const urgency = !Number.isFinite(daysUntil) ? 0 : daysUntil <= 0 ? 120 : Math.max(0, 100 - daysUntil * 4);
+      return { task, daysUntil, score: (priorityScore[task.priority] || 0) + urgency };
+    }).sort((a, b) => b.score - a.score || a.daysUntil - b.daysUntil).slice(0, limit);
+  }
+
+  function studyRouteReason(item, english) {
+    if (item.daysUntil <= 0) return english ? 'Past due' : 'Entrega vencida';
+    if (item.daysUntil <= 1) return english ? 'Due within 24 hours' : 'Entrega en menos de 24 h';
+    if (item.daysUntil <= 3) return english ? 'Due soon' : 'Entrega próxima';
+    if (item.task.priority === 'high') return english ? 'High priority' : 'Prioridad alta';
+    return english ? 'Next by deadline' : 'Siguiente por fecha';
+  }
+
+  function taskbotRouteCard() {
+    const english = app.user?.settings?.language === 'en';
+    const route = studyRouteTasks();
+    return `<section class="panel taskbot-route"><div class="panel-heading"><div><span class="eyebrow">${english ? 'TASKBOT · PERSONAL STUDY ROUTE' : 'TASKBOT · RUTA PERSONAL DE ESTUDIO'}</span><h2>${english ? 'Your next best steps' : 'Tus siguientes pasos'}</h2><p>${english ? 'Ranked on this device by deadline and priority—no AI call needed.' : 'Ordenados en este dispositivo por fecha y prioridad, sin enviar tus datos a una IA externa.'}</p></div><span class="route-spark" aria-hidden="true">✦</span></div>
+      ${route.length ? `<ol class="study-route-list">${route.map((item, index) => `<li class="study-route-item"><span>${index + 1}</span><div><strong>${esc(item.task.title)}</strong><small>${esc(item.task.subject || (english ? 'No subject' : 'Sin materia'))} · ${esc(studyRouteReason(item, english))}</small></div><span class="tag">${Number(item.task.estimate || 0) ? `${Number(item.task.estimate)} min` : (english ? 'Time unset' : 'Tiempo sin definir')}</span></li>`).join('')}</ol><button class="button button-primary" data-action="start-study-route" data-id="${esc(route[0].task.id)}">${english ? 'Start with the top task' : 'Empezar por la primera tarea'} →</button>` : `<div class="route-empty">${english ? 'Your task list is clear. Add an activity and Taskbot will suggest a practical next step.' : 'No tienes tareas pendientes. Agrega una actividad y Taskbot te sugerirá por dónde empezar.'}</div>`}
+    </section>`;
+  }
+
   function homeTaskbotCard() {
     return `<section class="home-taskbot-card"><div class="home-taskbot-copy"><span class="eyebrow">TASKBOT · ASISTENTE DE VOZ</span><h2>¿Qué necesitas resolver?</h2><p>Toca a Taskbot y pregúntale por voz. También puedes escribirle si lo prefieres.</p><button class="button button-primary" type="button" data-action="chat-toggle">Hablar con Taskbot <span aria-hidden="true">🎙</span></button></div><button class="home-taskbot-avatar" type="button" data-action="chat-toggle" data-taskbot-mascot aria-label="Hablar con Taskbot" title="Hablar con Taskbot">${taskbotMascotLayers()}</button></section>`;
   }
@@ -1443,6 +1488,7 @@
     const first = (app.user.firstName || 'estudiante').split(' ')[0];
     return `<div class="welcome-row"><div class="welcome-copy"><span class="eyebrow">${esc(fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase())}</span><h1>Hola, ${esc(first)} <span aria-hidden="true">👋</span></h1><p>Organiza tus tareas y alcanza tus metas.</p></div><div class="welcome-side"><div class="welcome-note"><span aria-hidden="true">🌟</span><div><strong>Recuerda:</strong><small>${esc(dailyPhrase())}</small></div></div><div class="heading-actions"><button class="button button-quiet" data-action="new-note">＋ Nota rápida</button><button class="button button-primary" data-action="new-task">＋ Nueva tarea</button></div></div></div>
       ${homeTaskbotCard()}
+      ${taskbotRouteCard()}
       <section class="stat-grid" aria-label="Resumen de estudio">
         <article class="stat-card" style="--stat-tint:var(--mint)"><div class="stat-top"><span>Tareas completadas</span><span class="stat-icon">✓</span></div><strong>${completed}</strong><small>Un logro a la vez</small></article>
         <article class="stat-card" style="--stat-tint:var(--lavender)"><div class="stat-top"><span>Pendientes</span><span class="stat-icon">▦</span></div><strong>${pending}</strong><small>${thisWeek} durante los próximos 7 días</small></article>
@@ -1474,17 +1520,32 @@
     const english = app.user?.settings?.language === 'en';
     const title = english ? 'Subjects' : 'Materias';
     const description = english
-      ? 'Create your subjects and assign an instructor to each one, or reuse one instructor for all.'
-      : 'Crea tus materias y asigna un instructor a cada una, o comparte uno con todas.';
+      ? 'Create your subjects and select instructors from your directory.'
+      : 'Crea tus materias y selecciona sus instructores desde el directorio.';
     const instructorLabel = english ? 'Instructor' : 'Instructor';
     const addLabel = english ? '＋ Add subject' : '＋ Agregar materia';
     const cards = list.map(subject => `<article class="subject-card" data-id="${esc(subject.id)}">
       <span class="subject-icon" aria-hidden="true">${subjectIcon(subject.name)}</span>
-      <div class="subject-card-copy"><h2>${esc(subject.name)}</h2><p>${instructorLabel}: ${esc(subject.instructor || (english ? 'Not assigned' : 'Sin asignar'))}</p></div>
+      <div class="subject-card-copy"><h2>${esc(subject.name)}</h2><p>${instructorLabel}: ${esc(subject.instructor || (english ? 'Not assigned' : 'Sin asignar'))}${subject.instructorId === app.user.settings?.defaultInstructorId && subject.instructorId ? ` · ${english ? 'Default' : 'Predeterminado'}` : ''}</p></div>
       <div class="row-actions"><button data-action="edit-subject" data-id="${esc(subject.id)}" aria-label="${english ? 'Edit subject' : 'Editar materia'}" title="${english ? 'Edit' : 'Editar'}">✎</button><button data-action="trash-record" data-id="${esc(subject.id)}" aria-label="${english ? 'Delete subject' : 'Enviar materia a papelera'}" title="${english ? 'Delete' : 'Eliminar'}">⌫</button></div>
     </article>`).join('');
-    return `<div class="page-heading"><div><span class="eyebrow">${english ? 'ORGANIZE YOUR CLASSES' : 'ORGANIZA TUS CLASES'}</span><h1>${title}</h1><p>${description}</p></div><button class="button button-primary" data-action="new-subject">${addLabel}</button></div>
+    return `<div class="page-heading"><div><span class="eyebrow">${english ? 'ORGANIZE YOUR CLASSES' : 'ORGANIZA TUS CLASES'}</span><h1>${title}</h1><p>${description}</p></div><div class="heading-actions"><button class="button button-quiet" data-view="instructors">${english ? 'Manage instructors' : 'Administrar instructores'}</button><button class="button button-primary" data-action="new-subject">${addLabel}</button></div></div>
       ${list.length ? `<section class="subject-grid">${cards}</section>` : `<section class="panel">${emptyState(english ? 'No subjects yet' : 'Aún no tienes materias', english ? 'Create a subject to select it when adding a task.' : 'Crea una materia para poder seleccionarla al agregar una tarea.', '📚')}</section>`}`;
+  }
+
+  function instructorsView() {
+    const english = app.user?.settings?.language === 'en';
+    const list = instructors();
+    const selected = app.user.settings?.defaultInstructorId || '';
+    const cards = list.map(instructor => {
+      const assigned = subjects().filter(subject => subject.instructorId === instructor.id).length;
+      const isDefault = selected === instructor.id;
+      return `<article class="instructor-card" data-id="${esc(instructor.id)}"><span class="subject-icon" aria-hidden="true">♙</span><div class="instructor-card-copy"><strong>${esc(instructor.name)}</strong><small>${assigned} ${english ? 'subjects' : 'materias'}${isDefault ? ` · ${english ? 'default for all' : 'predeterminado para todas'}` : ''}</small></div><div class="row-actions"><button data-action="edit-instructor" data-id="${esc(instructor.id)}" aria-label="${english ? 'Edit instructor' : 'Editar instructor'}" title="${english ? 'Edit' : 'Editar'}">✎</button><button data-action="delete-instructor" data-id="${esc(instructor.id)}" aria-label="${english ? 'Delete instructor' : 'Eliminar instructor'}" title="${english ? 'Delete' : 'Eliminar'}">⌫</button></div></article>`;
+    }).join('');
+    return `<div class="page-heading"><div><span class="eyebrow">${english ? 'ACADEMIC DIRECTORY' : 'DIRECTORIO ACADÉMICO'}</span><h1>${english ? 'Instructors' : 'Instructores'}</h1><p>${english ? 'Register instructors once and assign them to your subjects.' : 'Registra cada instructor una sola vez y asígnalo a tus materias.'}</p></div><button class="button button-primary" data-action="new-instructor">＋ ${english ? 'Add instructor' : 'Agregar instructor'}</button></div>
+      <div class="instructor-directory"><section class="panel"><div class="panel-heading"><div><h2>${english ? 'Default instructor' : 'Instructor predeterminado'}</h2><p>${english ? 'New subjects will use this instructor automatically.' : 'Las materias nuevas usarán este instructor automáticamente.'}</p></div></div>
+        <form id="default-instructor-form" class="default-instructor-form"><label class="settings-field">${english ? 'Use for all subjects' : 'Usar en todas las materias'}<select name="instructorId"><option value="">${english ? 'No shared default' : 'Sin instructor compartido'}</option>${list.map(item => `<option value="${esc(item.id)}" ${selected === item.id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label><button class="button button-soft" type="submit">${english ? 'Save default' : 'Guardar predeterminado'}</button></form>
+      </section><section class="panel"><div class="panel-heading"><div><h2>${english ? 'Your instructors' : 'Tus instructores'}</h2><p>${list.length} ${english ? 'registered' : 'registrados'}</p></div></div>${list.length ? `<div class="instructor-grid">${cards}</div>` : `<div class="empty-state"><p>${english ? 'Add an instructor to select them when creating a subject.' : 'Agrega un instructor para poder seleccionarlo al crear una materia.'}</p></div>`}</section></div>`;
   }
 
   function practicesView() {
@@ -1588,10 +1649,14 @@
   }
 
   function noteView() {
-    let list = notes();
+    let list = notes().sort((a, b) => Number(Boolean(b.important)) - Number(Boolean(a.important)) || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     if (app.query) list = list.filter(note => `${note.title} ${note.body} ${note.subject}`.toLowerCase().includes(app.query.toLowerCase()));
-    return `<div class="page-heading"><div><span class="eyebrow">TUS IDEAS, SIEMPRE A MANO</span><h1>Notas</h1><p>Se guardan en este dispositivo mientras escribes.</p></div><button class="button button-primary" data-action="new-note">＋ Nueva nota</button></div>
-      ${list.length ? `<div class="note-grid">${list.map(note => `<article class="note-card" data-id="${esc(note.id)}"><small>${esc(note.subject || 'General')} · ${esc(fmtDate(note.updatedAt))}${note.important ? ' · ✦ Importante' : ''}</small><h3>${esc(note.title)}</h3><p>${esc(note.body || 'Sin contenido todavía.')}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note" aria-label="Editar nota">✎</button><button class="icon-quiet" data-action="trash-record" aria-label="Enviar nota a papelera">⌫</button></div></article>`).join('')}</div>` : `<section class="panel">${emptyState('Una página en blanco', 'Crea una nota para guardar ideas, apuntes o enlaces.', '▧')}</section>`}`;
+    if (app.noteFilter === 'important') list = list.filter(note => note.important);
+    const english = app.user?.settings?.language === 'en';
+    const filters = [['all', english ? 'All notes' : 'Todas'], ['important', english ? 'Important' : 'Importantes']];
+    return `<div class="page-heading"><div><span class="eyebrow">${english ? 'YOUR IDEAS, ALWAYS AT HAND' : 'TUS IDEAS, SIEMPRE A MANO'}</span><h1>${english ? 'Notes' : 'Notas'}</h1><p>${english ? 'Notes are saved when you press Save.' : 'Las notas se guardan al pulsar Guardar.'}</p></div><button class="button button-primary" data-action="new-note">＋ ${english ? 'New note' : 'Nueva nota'}</button></div>
+      <div class="notes-filters" role="group" aria-label="${english ? 'Filter notes' : 'Filtrar notas'}">${filters.map(([value, label]) => `<button class="filter-chip ${app.noteFilter === value ? 'active' : ''}" data-action="filter-notes" data-filter="${value}" aria-pressed="${app.noteFilter === value}">${label}</button>`).join('')}</div>
+      ${list.length ? `<div class="note-grid">${list.map(note => `<article class="note-card ${note.important ? 'important' : ''}" data-id="${esc(note.id)}"><small>${esc(note.subject || (english ? 'General' : 'General'))} · ${esc(fmtDate(note.updatedAt))}</small>${note.important ? `<span class="note-important-badge">${english ? '★ IMPORTANT' : '★ IMPORTANTE'}</span>` : ''}<h3>${esc(note.title)}</h3><p>${esc(note.body || (english ? 'No content yet.' : 'Sin contenido todavía.'))}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note" aria-label="${english ? 'Edit note' : 'Editar nota'}">✎</button><button class="icon-quiet" data-action="trash-record" aria-label="${english ? 'Move note to trash' : 'Enviar nota a papelera'}">⌫</button></div></article>`).join('')}</div>` : `<section class="panel">${emptyState(english ? 'No notes in this view' : 'No hay notas en esta vista', app.noteFilter === 'important' ? (english ? 'Mark a note as important to see it here.' : 'Marca una nota como importante para verla aquí.') : (english ? 'Create a note to save ideas, study notes, or links.' : 'Crea una nota para guardar ideas, apuntes o enlaces.'), '▧')}</section>`}`;
   }
 
   function attachmentItems() {
@@ -1605,7 +1670,7 @@
     const files = attachmentItems().filter(file => !app.query || `${file.name} ${file.subject} ${file.taskTitle}`.toLowerCase().includes(app.query.toLowerCase()));
     return `<div class="page-heading"><div><span class="eyebrow">TUS MATERIALES</span><h1>Biblioteca</h1><p>Archivos guardados en tu dispositivo, organizados por actividad.</p></div><button class="button button-primary" data-action="upload-file">↑ Subir archivo</button></div>
       <section class="panel"><div class="panel-heading"><div><h2>Archivos y fotografías</h2><p>PDF, Office, texto e imágenes · máximo 8 MB por archivo.</p></div><span class="tag">${files.length} archivos</span></div>
-      ${files.length ? `<div class="file-list">${files.map(file => `<div class="file-row" data-file-id="${esc(file.id || '')}" data-task-id="${esc(file.taskId || '')}"><span class="file-icon">${String(file.mimeType || file.type || '').startsWith('image/') ? '▧' : '▱'}</span><div><strong>${esc(file.name)}</strong><small>${esc(file.subject || 'Sin materia')} · ${esc(file.taskTitle || 'Biblioteca')} · ${esc(fmtDate(file.createdAt))}</small></div><span class="tag">${esc(formatBytes(file.size || file.blob?.size || 0))}</span><div class="row-actions"><button data-action="download-file" aria-label="Descargar ${esc(file.name)}" title="Descargar">↓</button>${file.taskId ? '' : `<button data-action="delete-file" aria-label="Enviar archivo a papelera" title="Enviar a papelera">⌫</button>`}</div></div>`).join('')}</div>` : emptyState('Tu biblioteca está vacía', 'Adjunta archivos a una tarea o sube materiales aquí.', '▱')}
+      ${files.length ? `<div class="file-list">${files.map(file => `<div class="file-row" data-file-id="${esc(file.id || '')}" data-task-id="${esc(file.taskId || '')}"><span class="file-icon">${String(file.mimeType || file.type || '').startsWith('image/') ? '▧' : '▱'}</span><div><strong>${esc(file.name)}</strong><small>${esc(file.subject || 'Sin materia')} · ${esc(file.taskTitle || 'Biblioteca')} · ${esc(fmtDate(file.createdAt))}</small></div><span class="tag">${esc(formatBytes(file.size || file.blob?.size || 0))}</span><div class="row-actions"><button data-action="preview-file" aria-label="Vista previa de ${esc(file.name)}" title="Vista previa">◉</button><button data-action="download-file" aria-label="Descargar ${esc(file.name)}" title="Descargar">↓</button>${file.taskId ? '' : `<button data-action="delete-file" aria-label="Enviar archivo a papelera" title="Enviar a papelera">⌫</button>`}</div></div>`).join('')}</div>` : emptyState('Tu biblioteca está vacía', 'Adjunta archivos a una tarea o sube materiales aquí.', '▱')}
       </section><input id="library-upload" class="hidden" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp">`;
   }
 
@@ -1743,7 +1808,7 @@
     });
     const chatNav = $('.nav-item[data-action="chat-toggle"]', $('#sidebar'));
     if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true"></span> ${esc(lang.chat)}`;
-    const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, subjects: subjectsView, practices: practicesView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView };
+    const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, subjects: subjectsView, instructors: instructorsView, practices: practicesView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView };
     content.innerHTML = (views[app.view] || homeView)();
     const motto = $('#daily-motto');
     if (motto) motto.textContent = dailyPhrase();
@@ -1770,6 +1835,10 @@
   }
 
   function showModal(templateId, fill) {
+    if (app.previewUrl) {
+      URL.revokeObjectURL(app.previewUrl);
+      app.previewUrl = null;
+    }
     const holder = document.createElement('div');
     holder.innerHTML = $(`#${templateId}`).innerHTML;
     const backdrop = holder.firstElementChild;
@@ -1779,6 +1848,10 @@
     translateUi($('#modal-root'));
     backdrop.addEventListener('click', event => {
       if (event.target.matches('[data-close]')) {
+        if (app.previewUrl) {
+          URL.revokeObjectURL(app.previewUrl);
+          app.previewUrl = null;
+        }
         $('#modal-root').replaceChildren();
         render();
       }
@@ -1936,31 +2009,68 @@
     toast(app.user.settings?.language === 'en' ? 'Practice target saved.' : 'Meta de prácticas guardada.');
   }
 
+  function populateInstructorSelect(select, selectedId = '', selectedName = '') {
+    const english = app.user?.settings?.language === 'en';
+    const options = instructorOptions();
+    select.replaceChildren(new Option(english ? 'Not assigned' : 'Sin asignar', ''));
+    for (const instructor of options) {
+      select.add(new Option(instructor.name, instructor.id));
+    }
+    let selected = selectedId;
+    if (!selected && selectedName) {
+      selected = options.find(item => normalizeChatText(item.name) === normalizeChatText(selectedName))?.id || '';
+    }
+    if (!selected) {
+      const defaultId = app.user.settings?.defaultInstructorId || '';
+      if (options.some(item => item.id === defaultId)) selected = defaultId;
+    }
+    select.value = selected;
+  }
+
+  function resolveInstructorSelection(id) {
+    if (!id) return { id: '', name: '' };
+    const instructor = instructorOptions().find(item => item.id === id);
+    if (!instructor) return { id: '', name: '' };
+    return instructor.legacy ? { id: '', name: instructor.name } : { id: instructor.id, name: instructor.name };
+  }
+
+  async function applyDefaultInstructor(instructor) {
+    for (const subject of subjects()) {
+      subject.instructorId = instructor?.id || '';
+      subject.instructor = instructor?.name || '';
+      await saveRecord(subject);
+    }
+  }
+
   function newSubject(existing) {
     const { form } = showModal('subject-modal-template', formNode => {
       if (existing) {
         formNode.elements.namedItem('id').value = existing.id;
         formNode.elements.namedItem('name').value = existing.name || '';
-        formNode.elements.namedItem('instructor').value = existing.instructor || '';
         $('#subject-modal-title', formNode.closest('.modal-card')).textContent = 'Editar materia';
       }
-      const instructors = [...new Set(subjects().map(subject => subject.instructor).filter(Boolean))];
-      $('#subject-instructors', formNode).replaceChildren(...instructors.map(name => new Option(name, name)));
+      populateInstructorSelect(formNode.elements.namedItem('instructorId'), existing?.instructorId || '', existing?.instructor || '');
+      formNode.elements.namedItem('sharedInstructor').checked = Boolean(app.user.settings?.defaultInstructorId);
     });
-    form.addEventListener('submit', event => {
+    form.addEventListener('submit', async event => {
       event.preventDefault();
+      if (!form.reportValidity()) return;
       const values = Object.fromEntries(new FormData(form));
       const name = values.name.trim();
-      const instructor = values.instructor.trim();
+      const instructor = resolveInstructorSelection(values.instructorId);
       if (!name) return toast('Escribe el nombre de la materia.');
-      if (form.elements.sharedInstructor.checked && !instructor) return toast('Escribe o elige un instructor para compartirlo.');
+      if (form.elements.sharedInstructor.checked && !instructor.id) {
+        return toast('Para establecer un instructor predeterminado, primero regístralo en el directorio de Instructores.');
+      }
       const duplicate = subjects().find(subject => subject.id !== existing?.id && normalizeChatText(subject.name) === normalizeChatText(name));
       if (duplicate) return toast('Ya existe una materia con ese nombre.');
       const item = {
         ...(existing || {}), id: existing?.id || newId(), type: 'subject', userId: app.user.document,
-        name, instructor, createdAt: existing?.createdAt || nowIso(), deleted: false
+        name, instructor: instructor.name, instructorId: instructor.id,
+        createdAt: existing?.createdAt || nowIso(), deleted: false
       };
-      saveRecord(item).then(async () => {
+      try {
+        await saveRecord(item);
         if (existing && existing.name !== name) {
           for (const task of app.records.filter(record => record.type === 'task' && record.subjectId === item.id)) {
             task.subject = name;
@@ -1968,18 +2078,88 @@
           }
         }
         if (form.elements.sharedInstructor.checked) {
-          for (const subject of subjects()) {
-            if (subject.id !== item.id && subject.instructor !== instructor) {
-              subject.instructor = instructor;
-              await saveRecord(subject);
-            }
+          app.user.settings = { ...(app.user.settings || {}), defaultInstructorId: instructor.id };
+          await storeRequest('users', 'put', app.user);
+          await applyDefaultInstructor(instructor);
+        } else if (app.user.settings?.defaultInstructorId) {
+          app.user.settings = { ...(app.user.settings || {}), defaultInstructorId: '' };
+          await storeRequest('users', 'put', app.user);
+        }
+      } catch (error) {
+        return toast(`No se guardó la materia: ${error.message}`);
+      }
+      $('#modal-root').replaceChildren();
+      render();
+      toast(existing ? 'Materia actualizada.' : 'Materia guardada.');
+    });
+  }
+
+  function newInstructor(existing) {
+    const { form } = showModal('instructor-modal-template', formNode => {
+      if (existing) {
+        formNode.elements.namedItem('id').value = existing.id;
+        formNode.elements.namedItem('name').value = existing.name || '';
+        $('#instructor-modal-title', formNode.closest('.modal-card')).textContent = 'Editar instructor';
+      }
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const name = form.elements.namedItem('name').value.trim();
+      if (!name) return toast('Escribe el nombre del instructor.');
+      if (instructors().some(item => item.id !== existing?.id && normalizeChatText(item.name) === normalizeChatText(name))) {
+        return toast('Ya existe un instructor con ese nombre.');
+      }
+      const item = {
+        ...(existing || {}), id: existing?.id || newId(), type: 'instructor', userId: app.user.document,
+        name, createdAt: existing?.createdAt || nowIso(), deleted: false
+      };
+      try {
+        await saveRecord(item);
+        if (existing && existing.name !== name) {
+          for (const subject of subjects().filter(subject => subject.instructorId === item.id || (!subject.instructorId && normalizeChatText(subject.instructor) === normalizeChatText(existing.name)))) {
+            subject.instructorId = item.id;
+            subject.instructor = name;
+            await saveRecord(subject);
           }
         }
-        $('#modal-root').replaceChildren();
-        render();
-        toast(existing ? 'Materia actualizada.' : 'Materia guardada.');
-      }).catch(error => toast(`No se guardó la materia: ${error.message}`));
+      } catch (error) {
+        return toast(`No se guardó el instructor: ${error.message}`);
+      }
+      $('#modal-root').replaceChildren();
+      render();
+      toast(existing ? 'Instructor actualizado.' : 'Instructor guardado.');
     });
+  }
+
+  async function deleteInstructor(id) {
+    const instructor = instructors().find(item => item.id === id);
+    if (!instructor) return;
+    const assigned = subjects().some(subject => subject.instructorId === id || (!subject.instructorId && normalizeChatText(subject.instructor) === normalizeChatText(instructor.name)));
+    if (assigned) return toast('Este instructor está asignado a una o más materias. Asígnales otro antes de eliminarlo.');
+    if (app.user.settings?.defaultInstructorId === id) {
+      app.user.settings = { ...(app.user.settings || {}), defaultInstructorId: '' };
+      await storeRequest('users', 'put', app.user);
+    }
+    await trashRecord(id);
+  }
+
+  async function saveDefaultInstructor(event) {
+    event.preventDefault();
+    const form = event.target;
+    if (!form.reportValidity()) return;
+    const id = new FormData(form).get('instructorId');
+    const instructor = instructors().find(item => item.id === id);
+    if (id && !instructor) return toast('Selecciona un instructor válido.');
+    app.user.settings = { ...(app.user.settings || {}), defaultInstructorId: instructor?.id || '' };
+    try {
+      await storeRequest('users', 'put', app.user);
+      if (instructor) await applyDefaultInstructor(instructor);
+    } catch (error) {
+      return toast(`No se guardó el instructor predeterminado: ${error.message}`);
+    }
+    render();
+    toast(instructor ? 'Instructor predeterminado aplicado a todas las materias.' : 'Se quitó el instructor predeterminado.');
   }
 
   function newGrade() {
@@ -2045,27 +2225,20 @@
       }
     });
     const id = existing?.id || newId();
-    const debouncedSave = debounce(async () => {
-      const values = Object.fromEntries(new FormData(form));
-      if (!values.title?.trim()) return;
-      await saveRecord({ ...(existing || {}), id, type: 'note', userId: app.user.document, title: values.title.trim(), subject: values.subject.trim(), body: values.body || '', important: form.elements.important.checked, deleted: false, createdAt: existing?.createdAt || nowIso() });
-      setStatus('● Nota guardada automáticamente');
-    }, 500);
-    form.addEventListener('input', event => { if (event.target.name !== 'important' || form.elements.title.value.trim()) debouncedSave(); });
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      if (!form.reportValidity()) return;
       const values = Object.fromEntries(new FormData(form));
       if (!values.title.trim()) return toast('Escribe un título para la nota.');
-      await saveRecord({ ...(existing || {}), id, type: 'note', userId: app.user.document, title: values.title.trim(), subject: values.subject.trim(), body: values.body || '', important: form.elements.important.checked, deleted: false, createdAt: existing?.createdAt || nowIso() });
+      try {
+        await saveRecord({ ...(existing || {}), id, type: 'note', userId: app.user.document, title: values.title.trim(), subject: values.subject.trim(), body: values.body || '', important: form.elements.important.checked, deleted: false, createdAt: existing?.createdAt || nowIso() });
+      } catch (error) {
+        return toast(`No se guardó la nota: ${error.message}`);
+      }
       $('#modal-root').replaceChildren();
       render();
       toast('Nota guardada.');
     });
-  }
-
-  function debounce(callback, delay) {
-    let timer;
-    return (...args) => { clearTimeout(timer); timer = setTimeout(() => callback(...args).catch(error => toast(error.message)), delay); };
   }
 
   async function toggleTask(id) {
@@ -2121,6 +2294,50 @@
     const file = fileByIds(button.closest('.file-row').dataset.fileId, button.closest('.file-row').dataset.taskId);
     if (!file) return toast('No se encontró el archivo.');
     downloadBlob(file.blob, file.name, file.mimeType || file.type);
+  }
+
+  async function previewFile(button) {
+    const row = button.closest('.file-row');
+    const file = row && fileByIds(row.dataset.fileId, row.dataset.taskId);
+    if (!file || !file.blob) return toast('No se encontró el archivo para mostrar.');
+    const mimeType = file.mimeType || file.type || '';
+    const blob = file.blob instanceof Blob
+      ? file.blob
+      : typeof file.blob === 'string'
+        ? base64ToBlob(file.blob, mimeType)
+        : new Blob([file.blob], { type: mimeType });
+    const extension = String(file.name || '').split('.').pop().toLowerCase();
+    const { backdrop } = showModal('file-preview-modal-template');
+    $('#file-preview-title', backdrop).textContent = file.name || 'Archivo';
+    const content = $('#file-preview-content', backdrop);
+    const previewType = mimeType || (extension === 'txt' ? 'text/plain' : '');
+    if (previewType.startsWith('image/')) {
+      app.previewUrl = URL.createObjectURL(blob);
+      const image = document.createElement('img');
+      image.src = app.previewUrl;
+      image.alt = file.name || 'Vista previa del archivo';
+      content.append(image);
+    } else if (previewType === 'application/pdf' || extension === 'pdf') {
+      app.previewUrl = URL.createObjectURL(blob);
+      const frame = document.createElement('iframe');
+      frame.src = app.previewUrl;
+      frame.title = `Vista previa: ${file.name || 'PDF'}`;
+      content.append(frame);
+    } else if (previewType.startsWith('text/') || extension === 'txt') {
+      const text = document.createElement('pre');
+      try {
+        text.textContent = await blob.text();
+      } catch (error) {
+        text.textContent = `No se pudo leer el archivo: ${error.message}`;
+      }
+      content.append(text);
+    } else {
+      const message = document.createElement('p');
+      message.className = 'file-preview-message';
+      message.textContent = 'Este formato no se puede previsualizar en el navegador. Puedes descargar el archivo para abrirlo con una aplicación compatible.';
+      content.append(message);
+    }
+    $('[data-action="download-preview-file"]', backdrop).addEventListener('click', () => downloadBlob(blob, file.name, previewType));
   }
 
   async function saveSettings() {
@@ -2589,7 +2806,7 @@
       });
     }
     document.body.classList.add('chat-open');
-    $('#sidebar').classList.remove('open');
+    closeMobileSidebar();
     const mobileChatTab = $('.mobile-tab[data-action="chat-toggle"]');
     mobileChatTab?.classList.add('active');
     mobileChatTab?.setAttribute('aria-pressed', 'true');
@@ -3175,6 +3392,14 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     }
     const arithmeticAnswer = explainArithmetic(text);
     if (arithmeticAnswer) return arithmeticAnswer;
+    if (/(?:que (?:hago|debo hacer) primero|por donde empiezo|prioriza(?:r)? mis tareas|ruta de estudio|organiza(?:r)? mi estudio|planifica(?:r)? mi estudio|what should i do first|study route|prioritize my tasks)/.test(lower)) {
+      const english = app.user?.settings?.language === 'en';
+      const route = studyRouteTasks();
+      if (!route.length) return english
+        ? 'You have no pending tasks saved on this device. Add one and I can suggest a next step.'
+        : 'No tienes tareas pendientes guardadas en este dispositivo. Agrega una y te sugeriré por dónde empezar.';
+      return `${english ? 'Based on your saved deadlines and priorities, I suggest:' : 'Según las fechas y prioridades que tienes guardadas, te sugiero:'} ${route.map((item, index) => `${index + 1}. ${item.task.title}${item.task.subject ? ` (${item.task.subject})` : ''} — ${studyRouteReason(item, english)}${Number(item.task.estimate || 0) ? `, about ${item.task.estimate} min` : ''}`).join('; ')}. ${english ? 'This recommendation is calculated locally on your device.' : 'Esta recomendación se calcula localmente en tu dispositivo.'}`;
+    }
     if (mode !== 'taskpro') {
       const offlineAnswer = answerKnownGeneral(lower);
       if (offlineAnswer) return offlineAnswer;
@@ -3204,20 +3429,20 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
         const found = subjects().find(subject => lower.includes(normalizeChatText(subject.name)));
         const english = app.user?.settings?.language === 'en';
         if (found) return english
-          ? `${found.name}${found.instructor ? ` has ${found.instructor} as its instructor` : ' has no instructor assigned yet'}. You can change this in “Subjects”.`
-          : `${found.name}${found.instructor ? ` tiene como instructor a ${found.instructor}` : ' todavía no tiene instructor asignado'}. Puedes cambiarlo desde “Materias”.`;
+          ? `${found.name}${found.instructor ? ` has ${found.instructor} as its instructor` : ' has no instructor assigned yet'}. You can change it in “Subjects” or manage the instructor in “Instructors”.`
+          : `${found.name}${found.instructor ? ` tiene como instructor a ${found.instructor}` : ' todavía no tiene instructor asignado'}. Puedes cambiarlo en “Materias” o administrar el instructor en “Instructores”.`;
         const list = subjects().map(subject => `${subject.name}${subject.instructor ? ` (${subject.instructor})` : ''}`);
         if (english) return list.length
-          ? `Your subjects are: ${list.join('; ')}. Open “Subjects” to add one or assign an instructor. When you create a task, select its subject from the dropdown.`
-          : 'You have not created any subjects yet. Open “Subjects”, choose “Add subject”, and enter a name; instructor is optional. You can apply one instructor to all subjects in the form.';
+          ? `Your subjects are: ${list.join('; ')}. Open “Subjects” to add one; manage the instructor directory from “Instructors”. When creating a task, select its subject from the dropdown.`
+          : 'You have not created any subjects yet. Open “Subjects” to add one and use “Instructors” to register teachers or set a shared default.';
         return list.length
-          ? `Tus materias son: ${list.join('; ')}. Para crear otra o asignarle instructor, abre “Materias”. Al crear una tarea podrás escogerla en una lista desplegable.`
-          : 'Aún no has creado materias. Abre “Materias”, pulsa “Agregar materia” e ingresa su nombre; el instructor es opcional. Puedes reutilizar un instructor en todas tus materias desde el formulario.';
+          ? `Tus materias son: ${list.join('; ')}. Para crear otra, abre “Materias”; administra los instructores desde “Instructores”. Al crear una tarea podrás escoger la materia en una lista.`
+          : 'Aún no has creado materias. Abre “Materias” para agregar una y “Instructores” para registrar docentes o definir el instructor predeterminado para todas.';
       }
-      if (/nota|apunte/.test(lower)) return 'Abre “Notas” para crear una nota. Se guarda automáticamente en este navegador mientras escribes; puedes marcarla como importante, editarla y recuperarla desde la Papelera si la eliminas.';
+      if (/nota|apunte/.test(lower)) return 'Abre “Notas” para crear una nota y pulsa Guardar; Cancelar descarta los cambios. Las importantes quedan arriba y puedes filtrarlas. Si eliminas una nota, puedes recuperarla desde la Papelera.';
       if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” ves las entregas por mes; en “Inicio” aparece el resumen semanal. Usa las flechas del calendario para cambiar de mes.';
       if (/(foto|imagen|avatar).*(perfil)|(perfil).*(foto|imagen|avatar)/.test(lower)) return 'Abre “Perfil” y elige una foto de la galería o pulsa “Tomar foto” para usar la cámara. Se aceptan imágenes compatibles de hasta 10 MB y se guardan optimizadas en este dispositivo.';
-      if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes guardar documentos e imágenes permitidos de hasta 8 MB, descargarlos o enviarlos a la Papelera. Al crear o editar una tarea también puedes adjuntar archivos. Todo queda guardado en este dispositivo; Taskbot no puede leer archivos que no pegues como texto.';
+      if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes previsualizar imágenes, PDF y archivos de texto sin descargarlos, o usar el botón Descargar cuando quieras. Otros formatos como Word y PowerPoint necesitan una aplicación compatible. Los archivos permitidos admiten hasta 8 MB y se guardan en este dispositivo; Taskbot no puede leer su contenido.';
       if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para elegir entre 1 y 1440 minutos por bloque. El historial conserva las sesiones completadas; el temporizador alterna con descansos de 5 minutos y ofrece uno largo cada cuatro ciclos.';
       if (/perfil|configur|idioma|tema|oscuro|letra|seguridad/.test(lower)) return 'En “Perfil” puedes cambiar tu foto y preferencias. En “Configuración” puedes cambiar idioma, tema y tamaño de letra, activar avisos o descargar una copia de seguridad.';
       if (/sin conex|offline|internet|sincron/.test(lower)) return 'La app y sus datos locales pueden usarse sin conexión después de cargarla. Las tareas se sincronizan con el servidor únicamente para programar avisos push cuando has activado esa función; el título y el contenido no se envían. No hay sincronización de tareas entre dispositivos.';
@@ -3332,11 +3557,15 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     app.query = '';
     $('#global-search').value = '';
     app.view = view;
-    $('#sidebar').classList.remove('open');
-    document.body.classList.remove('menu-open');
-    syncSidebarToggle();
+    closeMobileSidebar();
     render();
     $('#content').focus({ preventScroll: true });
+  }
+
+  function closeMobileSidebar() {
+    $('#sidebar').classList.remove('open');
+    document.body.classList.remove('menu-open');
+    if (app.user && !$('#workspace').classList.contains('hidden')) syncSidebarToggle();
   }
 
   function syncSidebarToggle() {
@@ -3372,6 +3601,29 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     syncSidebarToggle();
   }
 
+  function initMobileSidebarGestures() {
+    let start = null;
+    document.addEventListener('touchstart', event => {
+      if (!window.matchMedia('(max-width: 760px)').matches || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      start = { x: touch.clientX, y: touch.clientY, wasOpen: $('#sidebar').classList.contains('open') };
+    }, { passive: true });
+    document.addEventListener('touchend', event => {
+      if (!start || !window.matchMedia('(max-width: 760px)').matches || event.changedTouches.length !== 1) {
+        start = null;
+        return;
+      }
+      const touch = event.changedTouches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      const wasOpen = start.wasOpen;
+      start = null;
+      if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+      if (wasOpen && dx < 0) closeMobileSidebar();
+      else if (!wasOpen && dx > 0 && touch.clientX < 180) toggleSidebar().catch(error => toast(`No se pudo abrir el menú: ${error.message}`));
+    }, { passive: true });
+  }
+
   function goBack() {
     if (app.query) {
       app.query = '';
@@ -3379,9 +3631,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       return render();
     }
     app.view = app.viewHistory.pop() || 'home';
-    $('#sidebar').classList.remove('open');
-    document.body.classList.remove('menu-open');
-    syncSidebarToggle();
+    closeMobileSidebar();
     render();
     $('#content').focus({ preventScroll: true });
   }
@@ -3399,6 +3649,10 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'new-task') return newTask();
     if (action === 'new-subject') return newSubject();
     if (action === 'edit-subject') return newSubject(subjects().find(item => item.id === recordId));
+    if (action === 'new-instructor') return newInstructor();
+    if (action === 'edit-instructor') return newInstructor(instructors().find(item => item.id === recordId));
+    if (action === 'delete-instructor') return deleteInstructor(recordId);
+    if (action === 'filter-notes') { app.noteFilter = button.dataset.filter; return render(); }
     if (action === 'new-grade') return newGrade();
     if (action === 'new-note') return newNote();
     if (action === 'edit-task') return editTask(recordId);
@@ -3430,6 +3684,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     }
     if (action === 'upload-file') return $('#library-upload').click();
     if (action === 'download-file') return downloadFile(button);
+    if (action === 'preview-file') return previewFile(button);
     if (action === 'delete-file') return trashRecord(button.closest('.file-row').dataset.fileId);
     if (action === 'chat-toggle') return showChat();
     if (action === 'ask-taskpro-help') {
@@ -3446,6 +3701,12 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'timer-toggle') return startTimer();
     if (action === 'timer-reset') { clearInterval(app.timer); app.timer = null; app.isRest = false; app.activeStudyMinutes = configuredStudyMinutes(); app.secondsLeft = app.activeStudyMinutes * 60; updateTimerDisplay(); return; }
     if (action === 'focus') return focusMode();
+    if (action === 'start-study-route') {
+      const task = tasks().find(item => item.id === recordId && item.status !== 'completed');
+      if (!task) return toast('Esta tarea ya no está pendiente. Actualiza la ruta de Taskbot.');
+      app.focusId = task.id;
+      return setView('focus');
+    }
     if (action === 'calculate-grade') {
       const current = Number($('#calc-current').value);
       const count = Number($('#calc-count').value);
@@ -3473,6 +3734,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
 
   async function init() {
     initMascotGaze();
+    initMobileSidebarGestures();
     try {
       app.db = await openDatabase();
     } catch (error) {
@@ -3501,6 +3763,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#profile-button')?.addEventListener('click', () => setView('settings'));
     $('#top-profile-button').addEventListener('click', () => setView('profile'));
     $('#menu-toggle').addEventListener('click', () => toggleSidebar().catch(error => toast(`No se pudo cambiar el menú: ${error.message}`)));
+    $('#sidebar-backdrop').addEventListener('click', closeMobileSidebar);
     $('#notification-button').addEventListener('click', enableNotifications);
     $('#sidebar').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#mobile-nav').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
@@ -3508,6 +3771,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#content').addEventListener('submit', event => {
       if (event.target.id === 'practice-form') savePracticeEntry(event).catch(error => toast(`No se guardó la jornada: ${error.message}`));
       if (event.target.id === 'practice-target-form') savePracticeTarget(event).catch(error => toast(`No se guardó la meta: ${error.message}`));
+      if (event.target.id === 'default-instructor-form') saveDefaultInstructor(event).catch(error => toast(`No se guardó el instructor predeterminado: ${error.message}`));
     });
     $('#assist-launcher').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('change', event => {
@@ -3521,11 +3785,13 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     document.addEventListener('keydown', event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); $('#global-search').focus(); }
       if (event.key === 'Escape') {
+        if (app.previewUrl) {
+          URL.revokeObjectURL(app.previewUrl);
+          app.previewUrl = null;
+        }
         $('#modal-root').replaceChildren();
         closeChat();
-        $('#sidebar').classList.remove('open');
-        document.body.classList.remove('menu-open');
-        syncSidebarToggle();
+        closeMobileSidebar();
       }
     });
     $('#content').addEventListener('change', event => {
