@@ -2221,9 +2221,9 @@
     }).join('');
     const totalActual = blocks.filter(block => block.completed).reduce((sum, block) => sum + Number(block.actualMinutes || blockDuration(block)), 0);
     return `<div class="page-heading"><div><span class="eyebrow">${english ? 'A DAY THAT FITS YOUR LIFE' : 'UN DÍA A TU MEDIDA'}</span><h1>${english ? 'Day planner' : 'Plan del día'}</h1><p>${english ? 'Plan classes, study, tasks, exams, and rest; track actual time as you finish.' : 'Organiza clases, estudio, tareas, exámenes y descanso; registra el tiempo real al finalizar.'}</p></div></div>
-      <section class="panel planner-controls"><label>${english ? 'Choose a day' : 'Elige un día'}<input id="planner-date" type="date" value="${esc(date)}"></label><div class="heading-actions"><button class="button button-quiet" data-action="plan-priority-tasks">${english ? 'Plan high-priority tasks' : 'Planear tareas importantes'}</button><button class="button button-primary" data-action="new-day-block">${english ? '+ Add block' : '+ Agregar bloque'}</button></div></section>
+      <section class="panel planner-controls"><label>${english ? 'Choose a day' : 'Elige un día'}<input id="planner-date" type="date" value="${esc(date)}"></label><div class="heading-actions"><button class="button button-primary" data-action="new-day-block">${english ? '+ Add block' : '+ Agregar bloque'}</button></div></section>
       <section class="planner-summary-grid">${summaries}<div class="planner-summary-item planner-total"><span>${english ? 'Planned' : 'Planeado'}</span><strong>${(planned / 60).toLocaleString(dateLocale(), { maximumFractionDigits: 1 })} h</strong></div><div class="planner-summary-item planner-total"><span>${english ? 'Actual completed' : 'Real completado'}</span><strong>${(totalActual / 60).toLocaleString(dateLocale(), { maximumFractionDigits: 1 })} h</strong></div></section>
-      <section class="panel planner-timeline"><div class="panel-heading"><div><h2>${esc(fmtDate(dateFromKey(date), { weekday: 'long', month: 'long', day: 'numeric' }))}</h2><p>${blocks.length} ${english ? 'blocks' : 'bloques'} · ${english ? 'actual time is recorded when you finish a block' : 'el tiempo real se registra al finalizar un bloque'}</p></div></div>${blocks.length ? `<div class="planner-block-list">${rows}</div>` : emptyState(english ? 'No blocks planned' : 'No hay bloques planeados', english ? 'Add your first activity or automatically schedule high-priority tasks.' : 'Agrega una actividad o programa automáticamente las tareas de prioridad alta.', '◷')}</section>`;
+      <section class="panel planner-timeline"><div class="panel-heading"><div><h2>${esc(fmtDate(dateFromKey(date), { weekday: 'long', month: 'long', day: 'numeric' }))}</h2><p>${blocks.length} ${english ? 'blocks' : 'bloques'} · ${english ? 'actual time is recorded when you finish a block' : 'el tiempo real se registra al finalizar un bloque'}</p></div></div>${blocks.length ? `<div class="planner-block-list">${rows}</div>` : emptyState(english ? 'No blocks planned' : 'No hay bloques planeados', english ? 'Add your first activity to the plan.' : 'Agrega tu primera actividad al plan.', '◷')}</section>`;
   }
 
   function showDayBlockModal(existing) {
@@ -2287,52 +2287,6 @@
     });
   }
 
-  async function planPriorityTasks() {
-    const date = app.planDate || localDateInput();
-    const plannedTaskIds = new Set(active('day-block').filter(block => block.date === date && block.taskId).map(block => block.taskId));
-    const dueTasks = tasks().filter(task => task.status !== 'completed' && task.priority === 'high'
-      && task.dueAt && localDateInput(new Date(task.dueAt)) === date && !plannedTaskIds.has(task.id))
-      .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt));
-    if (!dueTasks.length) return toast('No hay tareas importantes pendientes para este día.');
-    let created = 0;
-    for (const task of dueTasks) {
-      const duration = Math.max(15, Math.min(720, Number(task.estimate) || 60));
-      const existing = dayBlocks(date);
-      let start = 9 * 60;
-      let found = false;
-      for (; start + duration <= 23 * 60 + 59; start += 15) {
-        const end = start + duration;
-        if (!existing.some(block => start < timeToMinutes(block.endTime) && end > timeToMinutes(block.startTime))) {
-          found = true;
-          break;
-        }
-      }
-      if (!found) continue;
-      const end = start + duration;
-      const toTime = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-      await saveRecord({
-        id: newId(),
-        type: 'day-block',
-        userId: app.user.document,
-        title: task.title,
-        category: 'task',
-        subjectId: task.subjectId || '',
-        subject: task.subject || '',
-        date,
-        startTime: toTime(start),
-        endTime: toTime(end),
-        taskId: task.id,
-        notes: '',
-        completed: false,
-        createdAt: nowIso(),
-        deleted: false
-      });
-      created += 1;
-    }
-    render();
-    toast(created ? `${created} tarea(s) importante(s) agregada(s) al plan.` : 'No hay espacio libre para programar esas tareas.');
-  }
-
   async function startDayBlock(id) {
     const block = app.records.find(item => item.id === id && item.type === 'day-block' && !item.deleted);
     if (!block || block.completed) return;
@@ -2383,21 +2337,32 @@
     const studyDuration = configuredStudyMinutes();
     const spotifyUrl = app.user.settings?.spotifyUrl || '';
     const spotify = spotifyEmbedInfo(spotifyUrl);
+    const cycle = app.isRest ? (app.cycles % 4 || 4) : (app.cycles % 4) + 1;
+    const timerDuration = (app.isRest ? breakMinutes() : (app.activeStudyMinutes || studyDuration)) * 60;
+    const timerProgress = Math.round(Math.max(0, Math.min(1, 1 - app.secondsLeft / timerDuration)) * 100);
     const selectedMusic = app.musicTracks.some(track => track.id === app.currentMusicId)
       ? app.currentMusicId
       : app.musicTracks[0]?.id || '';
-    return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div><button class="button button-quiet" data-action="focus">◎ Enfocarme en una tarea</button></div>
-      <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span>${taskbotStudyAnimation()}<div class="timer-display-row"><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
-      <section class="panel"><div class="panel-heading"><div><h2>Sesiones completadas</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><div class="form-actions"><button class="button button-soft" data-action="save-study-duration">Guardar duración</button><button class="button button-quiet" data-action="cancel-study-duration">Cancelar</button></div>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
-      <div class="study-playlist spotify-playlist"><div class="panel-heading"><div><h2>Spotify</h2><p>Enlaza una canción, álbum o playlist para reproducirla aquí.</p></div><span class="spotify-mark" aria-hidden="true">●</span></div>
+    const spotifyNote = spotify?.type === 'playlist'
+      ? 'El reproductor conserva el orden de la playlist. Si está activado Aleatorio, desactívalo en Spotify. La duración de cada pista depende de las reglas y la cuenta de Spotify.'
+      : 'Spotify aplica sus propias restricciones de cuenta y disponibilidad; algunas pistas pueden reproducirse solo como muestra.';
+    return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div></div>
+      <section class="panel pomodoro-hero${app.isRest ? ' is-rest' : ''}" aria-label="Modo Concentración">
+        <div class="pomodoro-hero-head"><span class="pomodoro-emblem" aria-hidden="true">◉</span><div><span class="eyebrow">TU ESPACIO DE ESTUDIO</span><h2>Modo Concentración</h2><p>Un bloque a la vez, con pausas para recuperar energía.</p></div><span id="timer-state" class="pomodoro-state">${app.isRest ? 'En descanso' : app.timer ? 'En curso' : 'Listo para empezar'}</span></div>
+        <div class="pomodoro-motivation"><span aria-hidden="true">✦</span><div><strong id="timer-motivation">${app.isRest ? 'Tómate una pausa; también es parte del progreso.' : app.timer ? 'Sigue a tu ritmo, tú puedes.' : 'Cada bloque comienza con un paso.'}</strong><small>Respira, organiza tu espacio y vuelve cuando estés listo.</small></div></div>
+        <div class="pomodoro-stage"><div class="pomodoro-mascot">${taskbotStudyAnimation()}</div><div class="pomodoro-clock"><div class="timer-ring"><span class="timer-time" id="timer-display" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode">${app.isRest ? `Descanso${app.cycles % 4 === 0 ? ' largo' : ''} · ${breakMinutes()} minutos` : `Bloque de estudio · ciclo ${cycle} de 4 · ${app.activeStudyMinutes || studyDuration} min`}</span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
+        <div class="pomodoro-stats"><div class="pomodoro-stat"><span aria-hidden="true">◷</span><div><small>Tiempo estudiado</small><strong id="study-minutes">${studyMinutes()} min</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">↻</span><div><small>Ciclo actual</small><strong id="timer-cycle">${cycle} de 4</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">◌</span><div><small>Progreso del bloque</small><strong id="timer-progress-text">${timerProgress}%</strong></div></div></div>
+        <div class="pomodoro-controls"><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">${app.timer ? 'Pausar' : 'Iniciar'}</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div><button class="button button-soft" data-action="focus">◎ Enfocarme en una tarea</button></div>
+      </section>
+      <div class="study-support-layout"><section class="panel study-history-panel"><div class="panel-heading"><div><h2>Duración e historial</h2><p>Las sesiones completadas se guardan por materia.</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><div class="form-actions"><button class="button button-soft" data-action="save-study-duration">Guardar duración</button><button class="button button-quiet" data-action="cancel-study-duration">Cancelar</button></div><div class="panel-heading study-history-heading"><div><h2>Sesiones completadas</h2><p>${sessions.length} sesiones registradas</p></div></div>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}</section>
+      <section class="panel study-media-panel"><div class="study-playlist spotify-playlist"><div class="panel-heading"><div><h2>Spotify</h2><p>Conecta una canción, álbum o playlist en el reproductor oficial.</p></div><span class="spotify-mark" aria-hidden="true"><svg class="spotify-icon" viewBox="0 0 24 24"><path d="M4.6 8.8c4.6-1.4 10.2-.8 14.3 1.5M5.2 12.1c3.8-1.1 8.5-.6 11.6 1.2M6 15.4c2.8-.8 5.9-.3 8 .9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></div>
         <form id="spotify-form" class="spotify-connect-form"><label>Enlace compartido de Spotify<input name="spotifyUrl" type="url" required maxlength="300" autocomplete="url" placeholder="https://open.spotify.com/playlist/..." value="${esc(spotifyUrl)}"></label><div class="spotify-form-actions"><button class="button button-soft button-small" type="submit">${spotify ? 'Actualizar enlace' : 'Conectar reproductor'}</button><button class="button button-quiet button-small" type="button" data-action="spotify-disconnect" ${spotify ? '' : 'disabled'}>Desconectar</button></div></form>
-        ${spotify ? `<iframe class="spotify-embed" title="Reproductor de Spotify" src="${esc(spotify.src)}" width="100%" height="${spotify.height}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><a class="spotify-open-link" href="${esc(spotify.canonicalUrl)}" target="_blank" rel="noopener noreferrer">Abrir en Spotify ↗</a>` : `<p class="music-empty">Pega un enlace compartido de Spotify. Se abrirá su reproductor oficial; inicia sesión ahí si Spotify te lo solicita. Requiere internet y el botón del temporizador no controla la reproducción.</p>`}
+        ${spotify ? `<iframe class="spotify-embed" title="Reproductor oficial de Spotify" src="${esc(spotify.src)}" width="100%" height="${spotify.height}" loading="eager" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><a class="spotify-open-link" href="${esc(spotify.canonicalUrl)}" target="_blank" rel="noopener noreferrer">${spotify.type === 'playlist' ? 'Abrir playlist en Spotify ↗' : 'Abrir en Spotify ↗'}</a><p class="spotify-playback-note">${spotifyNote}</p>` : `<p class="music-empty">Pega el enlace de Spotify. Inicia sesión en el reproductor si lo solicita; para escuchar la playlist completa, abre Spotify y usa una cuenta compatible. TaskPro no puede omitir las restricciones del servicio.</p>`}
       </div>
-      <div class="study-playlist"><div class="panel-heading"><div><h2>Música local sin conexión</h2><p>Opcional: agrega archivos de audio de tu dispositivo.</p></div></div><label class="music-upload">＋ Agregar canciones<input id="music-upload" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" multiple></label>
+      <div class="study-playlist local-playlist"><div class="panel-heading"><div><h2>Música local sin conexión</h2><p>Opcional: agrega archivos de audio de tu dispositivo.</p></div></div><label class="music-upload">＋ Agregar canciones<input id="music-upload" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" multiple></label>
         <div class="music-player"><select id="music-track-select" aria-label="Seleccionar canción">${app.musicTracks.length ? app.musicTracks.map(track => `<option value="${esc(track.id)}" ${selectedMusic === track.id ? 'selected' : ''}>${esc(track.name)}</option>`).join('') : '<option value="">Agrega canciones a tu playlist</option>'}</select><button class="button button-quiet button-small" data-action="music-toggle" ${app.musicTracks.length ? '' : 'disabled'}>Reproducir</button><button class="button button-quiet button-small" data-action="music-next" aria-label="Siguiente canción" ${app.musicTracks.length ? '' : 'disabled'}>Siguiente →</button></div>
-        ${app.musicTracks.length ? `<div class="music-track-list">${app.musicTracks.map(track => `<div class="music-track"><span>${esc(track.name)} <small>${formatBytes(track.size)}</small></span><button class="icon-quiet" data-action="music-remove" data-id="${esc(track.id)}" aria-label="Quitar ${esc(track.name)} de la playlist">×</button></div>`).join('')}</div>` : '<p class="music-empty">Tus canciones solo se guardan en este dispositivo. El temporizador las reproduce al iniciar el estudio.</p>'}
-      </div>
-      <div class="panel-heading" style="margin-top:20px"><div><h2>Modo concentración</h2><p>Deja solo una tarea en pantalla y trabaja sin distracciones.</p></div></div><button class="button button-soft" data-action="focus">Elegir tarea →</button></section></div>`;
+        ${app.musicTracks.length ? `<div class="music-track-list">${app.musicTracks.map(track => `<div class="music-track"><span>${esc(track.name)} <small>${formatBytes(track.size)}</small></span><button class="icon-quiet" data-action="music-remove" data-id="${esc(track.id)}" aria-label="Quitar ${esc(track.name)} de la playlist">×</button></div>`).join('')}</div>` : '<p class="music-empty">Tus canciones solo se guardan en este dispositivo. Reprodúcelas desde aquí sin conexión.</p>'}
+      </div></section></div>`;
   }
 
   function subjectIcon(subject) {
@@ -2481,8 +2446,16 @@
   function focusView() {
     const unfinished = tasks().filter(item => item.status !== 'completed');
     const task = unfinished.find(item => item.id === app.focusId) || unfinished[0];
-    if (!task) return `<div class="focus-screen"><div class="focus-card"><span class="insight-emoji">🎉</span><h2>No tienes tareas pendientes</h2><p>Agrega una actividad para iniciar una sesión de concentración.</p><button class="button button-primary" data-action="new-task">Crear tarea</button><br><button class="text-button focus-exit" data-action="go-back">Volver</button></div></div>`;
-    return `<div class="focus-screen"><div class="focus-card"><span class="eyebrow">MODO CONCENTRACIÓN</span><div class="timer-ring" style="margin:20px auto"><span id="timer-display" class="timer-time">${formatTimer(app.secondsLeft)}</span></div><span class="tag">${esc(task.subject || 'Sin materia')} · ${Number(task.progress || 0)}% de avance</span><h2>${esc(task.title)}</h2><p>${esc(task.description || 'Un paso a la vez. Concéntrate en esta actividad.')}</p><div class="timer-actions" style="justify-content:center"><button id="timer-toggle" class="button button-primary" data-action="timer-toggle">${app.timer ? 'Pausar Pomodoro' : 'Iniciar Pomodoro'}</button><button class="button button-soft" data-action="toggle-task" data-id="${esc(task.id)}">Marcar lista ✓</button></div><button class="text-button focus-exit" data-action="go-back">Salir del modo concentración</button></div></div>`;
+    if (!task) return `<div class="focus-screen"><div class="focus-card focus-card--empty"><span class="insight-emoji">✦</span><h2>No tienes tareas pendientes</h2><p>Agrega una actividad para iniciar una sesión de concentración.</p><button class="button button-primary" data-action="new-task">Crear tarea</button><button class="text-button focus-exit" data-action="go-back">Volver</button></div></div>`;
+    return `<div class="focus-screen"><section class="focus-card focus-card--taskbot">
+      <div class="focus-card-head"><div><span class="eyebrow">MODO CONCENTRACIÓN</span><span class="tag">${esc(task.subject || 'Sin materia')} · ${Number(task.progress || 0)}% de avance</span></div><button class="icon-quiet focus-close" data-action="go-back" aria-label="Salir del modo concentración">×</button></div>
+      <div class="focus-task-heading"><h2>${esc(task.title)}</h2><p>${esc(task.description || 'Un paso a la vez. Concéntrate en esta actividad.')}</p></div>
+      <div class="pomodoro-motivation focus-motivation"><span aria-hidden="true">✦</span><div><strong id="timer-motivation">${app.isRest ? 'Descansa un momento; tu tarea seguirá aquí.' : app.timer ? 'Sigue a tu ritmo, tú puedes.' : 'Un paso a la vez. Puedes hacerlo.'}</strong><small>Respira y vuelve a tu tarea cuando estés listo.</small></div></div>
+      <div class="focus-stage"><div class="focus-mascot">${taskbotStudyAnimation()}</div><div class="focus-clock"><div class="timer-ring"><span id="timer-display" class="timer-time" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode"></span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
+      <div class="pomodoro-stats focus-stats"><div class="pomodoro-stat"><span aria-hidden="true">◷</span><div><small>Tiempo estudiado</small><strong id="study-minutes">${studyMinutes()} min</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">↻</span><div><small>Ciclo actual</small><strong id="timer-cycle">${app.isRest ? (app.cycles % 4 || 4) : (app.cycles % 4) + 1} de 4</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">✓</span><div><small>Avance de la tarea</small><strong>${Number(task.progress || 0)}%</strong></div></div></div>
+      <div class="focus-controls"><button id="timer-toggle" class="button button-primary" data-action="timer-toggle">${app.timer ? 'Pausar' : 'Iniciar'}</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button><button class="button button-soft" data-action="toggle-task" data-id="${esc(task.id)}">Completar tarea ✓</button></div>
+      <button class="text-button focus-exit" data-action="go-back">Salir del modo concentración</button>
+    </section></div>`;
   }
 
   function emptyState(title, message, icon) {
@@ -2493,6 +2466,7 @@
     if (!app.user) return;
     const content = $('#content');
     $('#workspace').classList.toggle('home-view', app.view === 'home' && !app.query);
+    $('#workspace').classList.toggle('study-focus-view', !app.query && (app.view === 'study' || app.view === 'focus'));
     const lang = STRINGS[app.user.settings?.language || 'es'];
     const names = { ...lang, focus: app.user.settings?.language === 'en' ? 'Focus' : 'Concentración', search: app.user.settings?.language === 'en' ? 'Search results' : 'Resultados de búsqueda' };
     if (app.query) {
@@ -2561,7 +2535,6 @@
         render();
       }
     });
-    form?.querySelector('input:not([type=hidden]), select, textarea')?.focus();
     return { backdrop, form };
   }
 
@@ -3474,19 +3447,37 @@
     const english = app.user?.settings?.language === 'en';
     const display = $('#timer-display');
     if (display) display.textContent = formatTimer(app.secondsLeft);
+    const hero = $('.pomodoro-hero');
+    if (hero) hero.classList.toggle('is-rest', app.isRest);
+    const focusCard = $('.focus-card--taskbot');
+    if (focusCard) focusCard.classList.toggle('is-rest', app.isRest);
+    const cycle = app.isRest ? (app.cycles % 4 || 4) : (app.cycles % 4) + 1;
     const mode = $('#timer-mode');
     if (mode) mode.textContent = app.isRest
       ? `${app.cycles % 4 === 0 ? (english ? 'Long break' : 'Descanso largo') : (english ? 'Break' : 'Descanso')} · ${breakMinutes()} ${english ? 'minutes' : 'minutos'}`
-      : `${english ? 'Study block' : 'Bloque de estudio'} · ${english ? 'cycle' : 'ciclo'} ${(app.cycles % 4) + 1} ${english ? 'of' : 'de'} 4 · ${app.activeStudyMinutes || configuredStudyMinutes()} min`;
+      : `${english ? 'Study block' : 'Bloque de estudio'} · ${english ? 'cycle' : 'ciclo'} ${cycle} ${english ? 'of' : 'de'} 4 · ${app.activeStudyMinutes || configuredStudyMinutes()} min`;
     const toggle = $('#timer-toggle');
     if (toggle) toggle.textContent = app.timer ? (english ? 'Pause' : 'Pausar') : (english ? 'Start' : 'Iniciar');
+    const state = $('#timer-state');
+    if (state) state.textContent = app.isRest ? 'En descanso' : app.timer ? 'En curso' : 'Listo para empezar';
+    const motivation = $('#timer-motivation');
+    if (motivation) motivation.textContent = app.isRest
+      ? 'Tómate una pausa; también es parte del progreso.'
+      : app.timer ? 'Sigue a tu ritmo, tú puedes.' : 'Cada bloque comienza con un paso.';
+    const cycleDisplay = $('#timer-cycle');
+    if (cycleDisplay) cycleDisplay.textContent = `${cycle} de 4`;
+    const minutesDisplay = $('#study-minutes');
+    if (minutesDisplay) minutesDisplay.textContent = `${studyMinutes()} min`;
     const ring = $('.timer-ring');
     const scene = $('[data-taskbot-scene="timer"]');
     if (scene) scene.dataset.mode = app.isRest ? 'rest' : app.timer ? 'focus' : 'ready';
     if (ring) {
       const duration = app.isRest ? breakMinutes() * 60 : (app.activeStudyMinutes || configuredStudyMinutes()) * 60;
       const progress = 1 - app.secondsLeft / duration;
-      ring.style.setProperty('--timer-progress', `${Math.max(0, Math.min(1, progress)) * 360}deg`);
+      const boundedProgress = Math.max(0, Math.min(1, progress));
+      ring.style.setProperty('--timer-progress', `${boundedProgress * 360}deg`);
+      const progressDisplay = $('#timer-progress-text');
+      if (progressDisplay) progressDisplay.textContent = `${Math.round(boundedProgress * 100)}%`;
     }
   }
 
@@ -3679,7 +3670,7 @@
 
     const context = new AudioContextClass();
     const master = context.createGain();
-    master.gain.value = 0.62;
+    master.gain.value = 0;
     master.connect(context.destination);
     app.ambientAudio = { context, master };
     try {
@@ -3689,44 +3680,41 @@
       stopAmbientSound();
       throw new Error(`No se pudo iniciar el sonido relajante: ${error.message}`);
     }
-
-    const melody = [0, 2, 4, 2, 1, null, 3, 2, 5, 4, 2, null, 1, 3, 4, 2];
-    const scale = [261.63, 293.66, 349.23, 392, 440, 523.25];
-    let noteIndex = 0;
-    const playNextNote = () => {
-      if (!app.ambientAudio || app.ambientAudio.context !== context) return;
-      const pitch = melody[noteIndex % melody.length];
-      noteIndex += 1;
-      if (pitch !== null) {
-        const start = context.currentTime;
-        const oscillator = context.createOscillator();
-        const overtone = context.createOscillator();
-        const overtoneLevel = context.createGain();
-        const envelope = context.createGain();
-        oscillator.type = 'sine';
-        oscillator.frequency.value = scale[pitch];
-        overtone.type = 'sine';
-        overtone.frequency.value = scale[pitch] * 2;
-        overtoneLevel.gain.value = 0.16;
-        envelope.gain.setValueAtTime(0.0001, start);
-        envelope.gain.exponentialRampToValueAtTime(0.045, start + 0.35);
-        envelope.gain.exponentialRampToValueAtTime(0.0001, start + 4.1);
-        oscillator.connect(envelope);
-        overtone.connect(overtoneLevel);
-        overtoneLevel.connect(envelope);
-        envelope.connect(master);
-        oscillator.start(start);
-        overtone.start(start);
-        oscillator.stop(start + 4.2);
-        overtone.stop(start + 4.2);
-      }
-      app.ambientTimer = window.setTimeout(playNextNote, 3300);
-    };
-    playNextNote();
+    const now = context.currentTime;
+    master.gain.setTargetAtTime(0.7, now, 1.1);
+    const noiseBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+    const noiseData = noiseBuffer.getChannelData(0);
+    for (let index = 0; index < noiseData.length; index += 1) noiseData[index] = Math.random() * 2 - 1;
+    const noise = context.createBufferSource();
+    const highPass = context.createBiquadFilter();
+    const lowPass = context.createBiquadFilter();
+    const noiseLevel = context.createGain();
+    noise.buffer = noiseBuffer;
+    noise.loop = true;
+    highPass.type = 'highpass';
+    highPass.frequency.value = 150;
+    lowPass.type = 'lowpass';
+    lowPass.frequency.value = 700;
+    noiseLevel.gain.value = 0.12;
+    noise.connect(highPass);
+    highPass.connect(lowPass);
+    lowPass.connect(noiseLevel);
+    noiseLevel.connect(master);
+    noise.start();
+    [174.61, 220, 261.63].forEach(frequency => {
+      const oscillator = context.createOscillator();
+      const level = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+      level.gain.value = 0.035;
+      oscillator.connect(level);
+      level.connect(master);
+      oscillator.start();
+    });
     updateAmbientSoundButton();
     toast(app.user?.settings?.language === 'en'
-      ? 'Relaxing sound is playing offline. Use the sound button to stop it.'
-      : 'El sonido relajante está activo y funciona sin internet. Usa el botón de sonido para detenerlo.');
+      ? 'Soft rain and ambient tones are playing offline.'
+      : 'Suena lluvia suave con tonos ambientales; funciona sin internet.');
   }
 
   function stopAmbientSound() {
@@ -4895,7 +4883,6 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'filter-tasks') { app.taskFilter = button.dataset.filter; return render(); }
     if (action === 'new-day-block') return showDayBlockModal();
     if (action === 'edit-day-block') return showDayBlockModal(app.records.find(item => item.id === recordId && item.type === 'day-block'));
-    if (action === 'plan-priority-tasks') return planPriorityTasks();
     if (action === 'start-day-block') return startDayBlock(recordId);
     if (action === 'finish-day-block') return finishDayBlock(recordId);
     if (action === 'month-prev') { app.month = new Date(app.month.getFullYear(), app.month.getMonth() - 1, 1); return render(); }
