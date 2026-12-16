@@ -20,6 +20,61 @@
     es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', instructors: 'Instructores', practices: 'Prácticas empresariales', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso' },
     en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', instructors: 'Instructors', practices: 'Work placement', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide' }
   };
+  const FONT_OPTIONS = [
+    { id: 'dm-sans', name: 'DM Sans', family: "'DM Sans', 'Segoe UI', sans-serif" },
+    { id: 'arial', name: 'Arial', family: 'Arial, sans-serif' },
+    { id: 'helvetica', name: 'Helvetica', family: 'Helvetica, Arial, sans-serif' },
+    { id: 'verdana', name: 'Verdana', family: 'Verdana, sans-serif' },
+    { id: 'tahoma', name: 'Tahoma', family: 'Tahoma, sans-serif' },
+    { id: 'trebuchet', name: 'Trebuchet MS', family: "'Trebuchet MS', sans-serif" },
+    { id: 'segoe', name: 'Segoe UI', family: "'Segoe UI', sans-serif" },
+    { id: 'calibri', name: 'Calibri', family: 'Calibri, sans-serif' },
+    { id: 'candara', name: 'Candara', family: 'Candara, sans-serif' },
+    { id: 'corbel', name: 'Corbel', family: 'Corbel, sans-serif' },
+    { id: 'century-gothic', name: 'Century Gothic', family: "'Century Gothic', sans-serif" },
+    { id: 'gill-sans', name: 'Gill Sans', family: "'Gill Sans', sans-serif" },
+    { id: 'optima', name: 'Optima', family: 'Optima, sans-serif' },
+    { id: 'futura', name: 'Futura', family: 'Futura, sans-serif' },
+    { id: 'avenir', name: 'Avenir Next', family: "'Avenir Next', sans-serif" },
+    { id: 'roboto', name: 'Roboto', family: 'Roboto, sans-serif' },
+    { id: 'open-sans', name: 'Open Sans', family: "'Open Sans', sans-serif" },
+    { id: 'lato', name: 'Lato', family: 'Lato, sans-serif' },
+    { id: 'montserrat', name: 'Montserrat', family: 'Montserrat, sans-serif' },
+    { id: 'poppins', name: 'Poppins', family: 'Poppins, sans-serif' },
+    { id: 'nunito', name: 'Nunito', family: 'Nunito, sans-serif' },
+    { id: 'raleway', name: 'Raleway', family: 'Raleway, sans-serif' },
+    { id: 'ubuntu', name: 'Ubuntu', family: 'Ubuntu, sans-serif' },
+    { id: 'fira-sans', name: 'Fira Sans', family: "'Fira Sans', sans-serif" },
+    { id: 'pt-sans', name: 'PT Sans', family: "'PT Sans', sans-serif" },
+    { id: 'noto-sans', name: 'Noto Sans', family: "'Noto Sans', sans-serif" },
+    { id: 'source-sans', name: 'Source Sans 3', family: "'Source Sans 3', sans-serif" },
+    { id: 'inter', name: 'Inter', family: 'Inter, sans-serif' },
+    { id: 'manrope', name: 'Manrope', family: 'Manrope, sans-serif' },
+    { id: 'georgia', name: 'Georgia', family: 'Georgia, serif' },
+    { id: 'times', name: 'Times New Roman', family: "'Times New Roman', serif" },
+    { id: 'palatino', name: 'Palatino Linotype', family: "'Palatino Linotype', serif" },
+    { id: 'book-antiqua', name: 'Book Antiqua', family: "'Book Antiqua', serif" },
+    { id: 'garamond', name: 'Garamond', family: 'Garamond, serif' },
+    { id: 'cambria', name: 'Cambria', family: 'Cambria, serif' },
+    { id: 'constantia', name: 'Constantia', family: 'Constantia, serif' },
+    { id: 'baskerville', name: 'Baskerville', family: 'Baskerville, serif' },
+    { id: 'didot', name: 'Didot', family: 'Didot, serif' },
+    { id: 'merriweather', name: 'Merriweather', family: 'Merriweather, serif' },
+    { id: 'libre-baskerville', name: 'Libre Baskerville', family: "'Libre Baskerville', serif" },
+    { id: 'lora', name: 'Lora', family: 'Lora, serif' },
+    { id: 'playfair', name: 'Playfair Display', family: "'Playfair Display', serif" },
+    { id: 'courier', name: 'Courier New', family: "'Courier New', monospace" },
+    { id: 'consolas', name: 'Consolas', family: 'Consolas, monospace' },
+    { id: 'lucida-console', name: 'Lucida Console', family: "'Lucida Console', monospace" },
+    { id: 'monaco', name: 'Monaco', family: 'Monaco, monospace' },
+    { id: 'menlo', name: 'Menlo', family: 'Menlo, monospace' },
+    { id: 'comic-sans', name: 'Comic Sans MS', family: "'Comic Sans MS', cursive" },
+    { id: 'impact', name: 'Impact', family: 'Impact, fantasy' },
+    { id: 'brush-script', name: 'Brush Script MT', family: "'Brush Script MT', cursive" }
+  ];
+  const BACKGROUND_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+  const MAX_BACKGROUND_IMAGE_SIZE = 2 * 1024 * 1024;
+  const BACKGROUND_IMAGE_PATTERN = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
   const TASKPRO_GUIDE = [
     {
       title: { es: 'Materias e instructores', en: 'Subjects and instructors' },
@@ -112,6 +167,8 @@
     voiceConversation: false,
     voiceAwaitingReply: false,
     previewUrl: null,
+    clearBackgroundImage: false,
+    pendingBackgroundImage: '',
     chatController: null,
     cycles: 0,
     toastTimer: null
@@ -457,6 +514,9 @@
     ,'Abrir perfil': 'Open profile'
     ,'Configuración de perfil': 'Profile settings'
     ,'Activar recordatorios': 'Enable reminders'
+    ,'Notificaciones': 'Notifications'
+    ,'TASKPRO · AVISOS': 'TASKPRO · NOTIFICATIONS'
+    ,'Cerrar': 'Close'
     ,'Cerrar sesión': 'Sign out'
     ,'TaskPro · Tu progreso, a tu manera.': 'TaskPro · Your progress, your way.'
     ,'PLANEA CON CALMA': 'PLAN AHEAD'
@@ -1261,8 +1321,8 @@
     $('#workspace').classList.remove('hidden');
     $('#workspace').classList.toggle('sidebar-collapsed', Boolean(app.user.settings?.sidebarCollapsed));
     syncSidebarToggle();
-    document.body.classList.toggle('dark', app.user.settings?.theme === 'dark');
-    document.body.classList.toggle('large-text', Boolean(app.user.settings?.largeText));
+    applyVisualPreferences();
+    updateNotificationButton();
     updateAvatar($('#top-avatar'), app.user);
     app.activeStudyMinutes = configuredStudyMinutes();
     app.secondsLeft = app.activeStudyMinutes * 60;
@@ -1297,6 +1357,10 @@
     clearInterval(app.reminderTimer);
     app.reminderTimer = null;
     app.user = null;
+    app.clearBackgroundImage = false;
+    app.pendingBackgroundImage = '';
+    applyVisualPreferences({});
+    updateNotificationButton();
     $('#workspace').classList.add('hidden');
     $('#auth').classList.remove('hidden');
     $('#login-form').reset();
@@ -1729,12 +1793,21 @@
   function settingsView() {
     const settings = app.user.settings || {};
     const trash = app.records.filter(item => item.deleted);
+    const selectedFont = FONT_OPTIONS.some(font => font.id === settings.fontFamily) ? settings.fontFamily : FONT_OPTIONS[0].id;
+    const backgroundColor = /^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '') ? settings.backgroundColor : '#f6f2ff';
+    const backgroundImageStatus = app.clearBackgroundImage
+      ? 'La imagen actual se quitará cuando guardes las preferencias.'
+      : app.pendingBackgroundImage
+        ? 'Imagen seleccionada; pulsa Guardar preferencias para aplicarla.'
+      : settings.backgroundImage
+        ? 'Hay una imagen guardada y aplicada al fondo de TaskPro y Taskbot.'
+        : 'Puedes usar PNG, JPG, WebP o GIF de hasta 2 MB; la imagen se guarda solo en este dispositivo.';
     const emailStatus = app.user.emailVerified
       ? 'Correo verificado. Puedes recuperar tu contraseña mediante un código enviado a esta dirección.'
       : 'Verifica tu Gmail para proteger la recuperación de tu contraseña.';
     return `<div class="page-heading"><div><span class="eyebrow">A TU MANERA</span><h1>Configuración</h1><p>Personaliza TaskPro y administra tus datos locales.</p></div></div>
       <div class="settings-grid"><section class="panel"><h2>Mi perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><button class="button button-soft" style="margin-top:14px" data-action="save-profile">Guardar perfil</button></section>
-      <section class="panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
+      <section class="panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tipo de letra (50 opciones)<select id="setting-font">${FONT_OPTIONS.map(font => `<option value="${font.id}" ${selectedFont === font.id ? 'selected' : ''}>${font.name}</option>`).join('')}</select></label><p id="font-preview" class="font-preview">Vista previa · TaskPro organiza tu día.</p><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><label class="settings-field">Color de fondo<input id="setting-background-color" type="color" value="${backgroundColor}"></label><label class="settings-field">Imagen de fondo (también se aplica a Taskbot)<input id="setting-background-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small id="background-image-status">${backgroundImageStatus}</small></label><div id="setting-background-preview" class="background-preview" role="img" aria-label="Vista previa del fondo"><span>Vista previa del fondo</span></div><button class="button button-quiet button-small" data-action="clear-background-image">${app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo'}</button><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
       <section class="panel"><h2>Recuperación de cuenta</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">${emailStatus}</p>${app.user.emailVerified ? '' : '<button class="button button-soft button-small" data-action="verify-email">Verificar correo</button>'}</section>
       <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Los datos de estudio se guardan en este dispositivo. La cuenta y la verificación de correo permiten iniciar sesión y recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
       <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><button class="button button-quiet button-small" style="margin-top:12px" data-view="trash">Abrir Papelera (${trash.length})</button></section>
@@ -1810,6 +1883,8 @@
     if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true"></span> ${esc(lang.chat)}`;
     const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, subjects: subjectsView, instructors: instructorsView, practices: practicesView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView };
     content.innerHTML = (views[app.view] || homeView)();
+    applyVisualPreferences();
+    updateNotificationButton();
     const motto = $('#daily-motto');
     if (motto) motto.textContent = dailyPhrase();
     addPageBack(content);
@@ -2340,18 +2415,83 @@
     $('[data-action="download-preview-file"]', backdrop).addEventListener('click', () => downloadBlob(blob, file.name, previewType));
   }
 
+  async function readBackgroundImage(file) {
+    if (!BACKGROUND_IMAGE_TYPES.has(file.type)) {
+      throw new Error('Elige una imagen PNG, JPG, WebP o GIF.');
+    }
+    if (file.size > MAX_BACKGROUND_IMAGE_SIZE) {
+      throw new Error('La imagen de fondo debe pesar como máximo 2 MB.');
+    }
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error || new Error('No se pudo leer la imagen de fondo.'));
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(file);
+    });
+    if (typeof dataUrl !== 'string' || !BACKGROUND_IMAGE_PATTERN.test(dataUrl)) {
+      throw new Error('No se pudo validar la imagen seleccionada.');
+    }
+    return dataUrl;
+  }
+
+  function applyVisualPreferences(settings = app.user?.settings || {}) {
+    const font = FONT_OPTIONS.find(option => option.id === settings.fontFamily) || FONT_OPTIONS[0];
+    document.documentElement.style.setProperty('--app-font', font.family);
+    const color = /^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '') ? settings.backgroundColor : '';
+    if (color) document.documentElement.style.setProperty('--user-background-color', color);
+    else document.documentElement.style.removeProperty('--user-background-color');
+    const savedImage = typeof settings.backgroundImage === 'string'
+      && settings.backgroundImage.length <= MAX_BACKGROUND_IMAGE_SIZE * 1.5 + 128
+      && BACKGROUND_IMAGE_PATTERN.test(settings.backgroundImage)
+      ? settings.backgroundImage
+      : '';
+    const image = app.clearBackgroundImage ? '' : savedImage;
+    const previewImage = app.view === 'settings' && app.pendingBackgroundImage ? app.pendingBackgroundImage : image;
+    if (image) document.documentElement.style.setProperty('--user-background-image', `url("${image}")`);
+    else document.documentElement.style.removeProperty('--user-background-image');
+    document.body.classList.toggle('has-user-background-image', Boolean(image));
+    document.body.classList.toggle('dark', settings.theme === 'dark');
+    document.body.classList.toggle('large-text', Boolean(settings.largeText));
+    const fontPreview = $('#font-preview');
+    if (fontPreview) {
+      fontPreview.style.fontFamily = font.family;
+      fontPreview.textContent = `Vista previa · ${font.name}: TaskPro organiza tu día.`;
+    }
+    const backgroundPreview = $('#setting-background-preview');
+    if (backgroundPreview) {
+      backgroundPreview.style.backgroundColor = color || '#f6f2ff';
+      backgroundPreview.style.backgroundImage = previewImage
+        ? `linear-gradient(rgba(255,255,255,.28), rgba(255,255,255,.28)), url("${previewImage}")`
+        : 'linear-gradient(135deg, #eee7ff, #e2f8e9)';
+    }
+  }
+
   async function saveSettings() {
-    app.user.settings = {
-      ...(app.user.settings || {}),
-      language: $('#setting-language').value,
-      theme: $('#setting-theme').value,
-      largeText: $('#setting-text')?.value === 'large'
+    const previousSettings = app.user.settings || {};
+    const selectedFile = $('#setting-background-image').files[0];
+    let backgroundImage = previousSettings.backgroundImage || '';
+    if (app.clearBackgroundImage) backgroundImage = '';
+    else if (app.pendingBackgroundImage) backgroundImage = app.pendingBackgroundImage;
+    else if (selectedFile) backgroundImage = await readBackgroundImage(selectedFile);
+    const user = {
+      ...app.user,
+      settings: {
+        ...previousSettings,
+        language: $('#setting-language').value,
+        theme: $('#setting-theme').value,
+        largeText: $('#setting-text')?.value === 'large',
+        fontFamily: $('#setting-font').value,
+        backgroundColor: $('#setting-background-color').value,
+        backgroundImage
+      }
     };
-    await storeRequest('users', 'put', app.user);
-    document.body.classList.toggle('dark', app.user.settings.theme === 'dark');
-    document.body.classList.toggle('large-text', Boolean(app.user.settings.largeText));
+    await storeRequest('users', 'put', user);
+    app.user = user;
+    app.clearBackgroundImage = false;
+    app.pendingBackgroundImage = '';
+    applyVisualPreferences();
     render();
-    toast('Preferencia guardada.');
+    toast('Preferencias guardadas en este dispositivo.');
   }
 
   async function saveStudyDuration() {
@@ -2596,6 +2736,21 @@
     }
   }
 
+  function updateNotificationButton() {
+    const button = $('#notification-button');
+    if (!button) return;
+    const active = Boolean(app.user && app.pushReady);
+    const english = app.user?.settings?.language === 'en';
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-label', active
+      ? (english ? 'View TaskPro notifications' : 'Ver notificaciones de TaskPro')
+      : (english ? 'Enable TaskPro notifications' : 'Activar avisos de TaskPro'));
+    button.title = active
+      ? (english ? 'View notifications' : 'Ver notificaciones')
+      : (english ? 'Enable task reminders' : 'Activar avisos de tareas');
+  }
+
   function createPushToken() {
     const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
     try {
@@ -2650,6 +2805,7 @@
     if (!token || !app.user || !('Notification' in window) || Notification.permission !== 'granted'
       || !('serviceWorker' in navigator) || !('PushManager' in window)) {
       app.pushReady = false;
+      updateNotificationButton();
       return false;
     }
 
@@ -2657,6 +2813,7 @@
     const subscription = subscriptionOverride || await registration.pushManager.getSubscription();
     if (!subscription) {
       app.pushReady = false;
+      updateNotificationButton();
       throw new Error('No hay una suscripción de este dispositivo. Vuelve a activar los avisos push.');
     }
 
@@ -2679,6 +2836,7 @@
       body: { reminders }
     });
     app.pushReady = true;
+    updateNotificationButton();
     return true;
   }
 
@@ -2688,6 +2846,7 @@
       await syncPushReminders();
     } catch (error) {
       app.pushReady = false;
+      updateNotificationButton();
       console.error('TaskPro push reminder sync failed.', error);
       toast(`Los datos se guardaron en este dispositivo, pero no se sincronizaron los avisos: ${error.message}`);
     }
@@ -2703,6 +2862,7 @@
       toast(`Se cerrará la sesión, pero no se pudieron quitar los avisos del servidor: ${error.message}`);
     }
     app.pushReady = false;
+    updateNotificationButton();
   }
 
   async function enableNotifications() {
@@ -2733,11 +2893,12 @@
       if (!await syncPushReminders(subscription)) {
         throw new Error('No se pudo sincronizar la programación de avisos de esta cuenta.');
       }
-      $('#notification-dot').style.background = '#79b08c';
+      updateNotificationButton();
       toast('Avisos push activados. Llegarán aunque cierres TaskPro, si el dispositivo está conectado y permite notificaciones.');
       checkReminders();
     } catch (error) {
       app.pushReady = false;
+      updateNotificationButton();
       console.error('TaskPro push activation failed.', error);
       toast(`No se pudieron activar los avisos push: ${error.message}`);
     }
@@ -2745,7 +2906,11 @@
 
   async function disableNotifications() {
     const token = readPushToken();
-    if (!token) return toast('No hay avisos push activados en este dispositivo.');
+    if (!token) {
+      app.pushReady = false;
+      updateNotificationButton();
+      return toast('No hay avisos push activados en este dispositivo.');
+    }
     let serverRemoved = false;
     try {
       await pushApiRequest('push-subscription.php', { token, method: 'DELETE' });
@@ -2769,10 +2934,74 @@
       console.error('TaskPro could not clear the local push token.', error);
     }
     app.pushReady = false;
-    $('#notification-dot').style.background = '#e69680';
+    updateNotificationButton();
     toast(serverRemoved && browserRemoved
       ? 'Avisos push desactivados en este dispositivo.'
       : 'Se intentó desactivar los avisos, pero no se pudo confirmar la limpieza completa. Conéctate y vuelve a intentarlo.');
+  }
+
+  function notificationItems() {
+    const now = Date.now();
+    const horizon = now + 7 * 24 * 60 * 60 * 1000;
+    const items = tasks().filter(task => task.status !== 'completed' && task.dueAt).map(task => {
+      const due = new Date(task.dueAt).getTime();
+      if (!Number.isFinite(due) || due > horizon) return null;
+      const when = new Intl.DateTimeFormat(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(due));
+      const english = app.user?.settings?.language === 'en';
+      return {
+        kind: 'task',
+        overdue: due < now,
+        sortAt: due,
+        title: task.title,
+        detail: `${task.subject ? `${task.subject} · ` : ''}${english ? (due < now ? 'Overdue' : 'Due') : (due < now ? 'Vencimiento atrasado' : 'Entrega')}: ${when}`
+      };
+    }).filter(Boolean);
+    for (const note of notes().filter(item => item.important)) {
+      const updated = new Date(note.updatedAt || note.createdAt || 0).getTime();
+      items.push({
+        kind: 'note',
+        overdue: false,
+        sortAt: Number.isFinite(updated) ? updated : 0,
+        title: note.title,
+        detail: note.body ? note.body.trim().slice(0, 120) : (app.user?.settings?.language === 'en' ? 'Important note' : 'Nota marcada como importante')
+      });
+    }
+    return items.sort((a, b) => a.sortAt - b.sortAt).slice(0, 30);
+  }
+
+  function renderNotificationCenter(backdrop) {
+    const english = app.user?.settings?.language === 'en';
+    const items = notificationItems();
+    $('#notification-status', backdrop).textContent = app.pushReady
+      ? (english ? 'Push notifications are active on this device. You can turn them off here.' : 'Los avisos push están activos en este dispositivo. Puedes desactivarlos aquí.')
+      : (english ? 'Push notifications are off. Enable them to receive task reminders when TaskPro is closed.' : 'Los avisos push están desactivados. Actívalos para recibir recordatorios aunque TaskPro esté cerrada.');
+    $('#notification-list', backdrop).innerHTML = items.length
+      ? items.map(item => `<article class="notification-item ${item.overdue ? 'overdue' : ''}"><span class="notification-item-icon" aria-hidden="true">${item.kind === 'note' ? '✦' : '♧'}</span><div class="notification-item-copy"><strong>${esc(item.title)}</strong><small>${esc(item.detail)}</small></div><time>${item.kind === 'note' ? (english ? 'Important' : 'Importante') : (item.overdue ? (english ? 'Overdue' : 'Atrasada') : (english ? 'Upcoming' : 'Próxima'))}</time></article>`).join('')
+      : `<div class="empty-state"><span class="empty-graphic" aria-hidden="true">♧</span><strong>${english ? 'You are all caught up' : 'Todo al día'}</strong><p>${english ? 'Upcoming tasks and important notes will appear here.' : 'Aquí aparecerán las tareas próximas y las notas importantes.'}</p></div>`;
+    const toggle = $('#notification-center-toggle', backdrop);
+    toggle.textContent = app.pushReady
+      ? (english ? 'Turn off notifications' : 'Desactivar avisos')
+      : (english ? 'Enable notifications' : 'Activar avisos');
+    toggle.setAttribute('aria-pressed', String(app.pushReady));
+  }
+
+  function showNotificationCenter() {
+    const { backdrop } = showModal('notifications-modal-template');
+    renderNotificationCenter(backdrop);
+    $('#notification-center-toggle', backdrop).addEventListener('click', async event => {
+      const toggle = event.currentTarget;
+      toggle.disabled = true;
+      if (app.pushReady) await disableNotifications();
+      else await enableNotifications();
+      updateNotificationButton();
+      renderNotificationCenter(backdrop);
+      toggle.disabled = false;
+    });
+  }
+
+  async function handleNotificationButton() {
+    if (app.pushReady) return showNotificationCenter();
+    await enableNotifications();
   }
 
   async function checkReminders() {
@@ -3724,6 +3953,18 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'restore-record') return restoreRecord(button.dataset.id);
     if (action === 'purge-record') return restoreRecord(button.dataset.id, true);
     if (action === 'save-settings') return saveSettings();
+    if (action === 'clear-background-image') {
+      app.clearBackgroundImage = !app.clearBackgroundImage;
+      app.pendingBackgroundImage = '';
+      $('#setting-background-image').value = '';
+      const status = $('#background-image-status');
+      if (status) status.textContent = app.clearBackgroundImage
+        ? 'La imagen actual se quitará cuando guardes las preferencias.'
+        : 'Puedes usar PNG, JPG, WebP o GIF de hasta 2 MB; la imagen se guarda solo en este dispositivo.';
+      button.textContent = app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo';
+      applyVisualPreferences();
+      return;
+    }
     if (action === 'save-profile') return profileSave();
     if (action === 'save-study-duration') return saveStudyDuration();
     if (action === 'verify-email') return verifyAccountEmail();
@@ -3764,7 +4005,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#top-profile-button').addEventListener('click', () => setView('profile'));
     $('#menu-toggle').addEventListener('click', () => toggleSidebar().catch(error => toast(`No se pudo cambiar el menú: ${error.message}`)));
     $('#sidebar-backdrop').addEventListener('click', closeMobileSidebar);
-    $('#notification-button').addEventListener('click', enableNotifications);
+    $('#notification-button').addEventListener('click', () => handleNotificationButton().catch(error => toast(`No se pudo abrir el centro de notificaciones: ${error.message}`)));
     $('#sidebar').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#mobile-nav').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
@@ -3800,6 +4041,48 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
         storeRequest('users', 'put', app.user)
           .then(() => { render(); toast('Idioma actualizado.'); })
           .catch(error => toast(`No se pudo guardar el idioma: ${error.message}`));
+      }
+      if (event.target.id === 'setting-font') {
+        const font = FONT_OPTIONS.find(option => option.id === event.target.value);
+        const preview = $('#font-preview');
+        if (font && preview) {
+          preview.style.fontFamily = font.family;
+          preview.textContent = `Vista previa · ${font.name}: TaskPro organiza tu día.`;
+        }
+      }
+      if (event.target.id === 'setting-background-color') {
+        const preview = $('#setting-background-preview');
+        if (preview) preview.style.backgroundColor = event.target.value;
+      }
+      if (event.target.id === 'setting-background-image') {
+        const input = event.target;
+        const file = input.files[0];
+        app.pendingBackgroundImage = '';
+        if (file) {
+          if (!BACKGROUND_IMAGE_TYPES.has(file.type) || file.size > MAX_BACKGROUND_IMAGE_SIZE) {
+            input.value = '';
+            toast('Elige una imagen PNG, JPG, WebP o GIF de hasta 2 MB.');
+            return;
+          }
+          app.clearBackgroundImage = false;
+          const status = $('#background-image-status');
+          if (status) status.textContent = `${file.name} · pulsa Guardar preferencias para aplicarla.`;
+          readBackgroundImage(file).then(dataUrl => {
+            if (input.files[0] !== file) return;
+            app.pendingBackgroundImage = dataUrl;
+            const preview = $('#setting-background-preview');
+            if (preview) {
+              const color = $('#setting-background-color')?.value || '#f6f2ff';
+              preview.style.backgroundColor = color;
+              preview.style.backgroundImage = `linear-gradient(rgba(255,255,255,.28), rgba(255,255,255,.28)), url("${dataUrl}")`;
+            }
+          }).catch(error => {
+            if (input.files[0] === file) input.value = '';
+            app.pendingBackgroundImage = '';
+            if (status) status.textContent = error.message;
+            toast(`No se pudo preparar la imagen de fondo: ${error.message}`);
+          });
+        }
       }
       if (event.target.id === 'library-upload' && event.target.files.length) uploadLibraryFiles(event.target.files);
       if (event.target.id === 'backup-input' && event.target.files[0]) importBackup(event.target.files[0]);
