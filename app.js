@@ -131,8 +131,8 @@
     {
       title: { es: 'Estudio y concentración', en: 'Study and focus' },
       body: {
-        es: 'En Tiempo de estudio configura la duración y pulsa Iniciar. Puedes enlazar una canción, álbum o playlist de Spotify desde su reproductor integrado (requiere internet y puede pedirte iniciar sesión); también puedes cargar audio local para estudiar sin conexión. Taskbot te acompaña junto al temporizador y la aplicación registra las sesiones completadas.',
-        en: 'In Study time, choose the session length and press Start. You can link a Spotify track, album, or playlist using its embedded player (requires internet and may ask you to sign in); you can also add local audio to study offline. Taskbot keeps you company beside the timer, and completed sessions are recorded.'
+        es: 'En Tiempo de estudio configura la duración y pulsa Iniciar. Puedes enlazar canciones y playlists con los reproductores oficiales de YouTube/YouTube Music o Spotify (requieren internet; YouTube puede mostrar anuncios y Spotify conserva sus límites); también puedes cargar audio local para estudiar sin conexión. Taskbot te acompaña junto al temporizador y la aplicación registra las sesiones completadas.',
+        en: 'In Study time, choose the session length and press Start. You can link songs and playlists using the official YouTube/YouTube Music or Spotify players (internet required; YouTube may show ads and Spotify keeps its own limits); you can also add local audio to study offline. Taskbot keeps you company beside the timer, and completed sessions are recorded.'
       }
     },
     {
@@ -183,7 +183,6 @@
     clearBackgroundImage: false,
     pendingBackgroundImage: '',
     ambientAudio: null,
-    ambientTimer: null,
     syncTimer: null,
     syncing: false,
     syncingUser: null,
@@ -2337,6 +2336,9 @@
     const studyDuration = configuredStudyMinutes();
     const spotifyUrl = app.user.settings?.spotifyUrl || '';
     const spotify = spotifyEmbedInfo(spotifyUrl);
+    const youtubeUrl = app.user.settings?.youtubeUrl || '';
+    const youtube = youtubeEmbedInfo(youtubeUrl);
+    const ambientSoundId = app.user.settings?.ambientSoundId || '';
     const cycle = app.isRest ? (app.cycles % 4 || 4) : (app.cycles % 4) + 1;
     const timerDuration = (app.isRest ? breakMinutes() : (app.activeStudyMinutes || studyDuration)) * 60;
     const timerProgress = Math.round(Math.max(0, Math.min(1, 1 - app.secondsLeft / timerDuration)) * 100);
@@ -2355,13 +2357,17 @@
         <div class="pomodoro-controls"><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">${app.timer ? 'Pausar' : 'Iniciar'}</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div><button class="button button-soft" data-action="focus">◎ Enfocarme en una tarea</button></div>
       </section>
       <div class="study-support-layout"><section class="panel study-history-panel"><div class="panel-heading"><div><h2>Duración e historial</h2><p>Las sesiones completadas se guardan por materia.</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><div class="form-actions"><button class="button button-soft" data-action="save-study-duration">Guardar duración</button><button class="button button-quiet" data-action="cancel-study-duration">Cancelar</button></div><div class="panel-heading study-history-heading"><div><h2>Sesiones completadas</h2><p>${sessions.length} sesiones registradas</p></div></div>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}</section>
-      <section class="panel study-media-panel"><div class="study-playlist spotify-playlist"><div class="panel-heading"><div><h2>Spotify</h2><p>Conecta una canción, álbum o playlist en el reproductor oficial.</p></div><span class="spotify-mark" aria-hidden="true"><svg class="spotify-icon" viewBox="0 0 24 24"><path d="M4.6 8.8c4.6-1.4 10.2-.8 14.3 1.5M5.2 12.1c3.8-1.1 8.5-.6 11.6 1.2M6 15.4c2.8-.8 5.9-.3 8 .9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></div>
+      <section class="panel study-media-panel"><div class="study-playlist youtube-playlist"><div class="panel-heading"><div><h2>YouTube / YouTube Music</h2><p>Reproduce videos y playlists completos gratis en el reproductor oficial; puede haber anuncios o restricciones.</p></div><span class="youtube-mark" aria-hidden="true">▶</span></div>
+        <form id="youtube-form" class="spotify-connect-form"><label>Enlace de una canción, video o playlist<input name="youtubeUrl" type="url" required maxlength="500" autocomplete="url" placeholder="https://music.youtube.com/watch?v=..." value="${esc(youtubeUrl)}"></label><div class="spotify-form-actions"><button class="button button-soft button-small" type="submit">${youtube ? 'Actualizar enlace' : 'Conectar YouTube'}</button><button class="button button-quiet button-small" type="button" data-action="youtube-disconnect" ${youtube ? '' : 'disabled'}>Desconectar</button></div></form>
+        ${youtube ? `<iframe class="youtube-embed" title="Reproductor oficial de YouTube" src="${esc(youtube.src)}" width="100%" height="${youtube.height}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><a class="spotify-open-link" href="${esc(youtube.canonicalUrl)}" target="_blank" rel="noopener noreferrer">Abrir en YouTube ↗</a><p class="spotify-playback-note">La reproducción completa depende de la disponibilidad del video, el país y las reglas de YouTube; pueden aparecer anuncios.</p>` : `<p class="music-empty">Pega un enlace de YouTube o YouTube Music. No requiere una API de pago; la disponibilidad y los anuncios dependen de YouTube.</p>`}
+      </div>
+      <div class="study-playlist spotify-playlist"><div class="panel-heading"><div><h2>Spotify</h2><p>Conecta una canción, álbum o playlist en el reproductor oficial.</p></div><span class="spotify-mark" aria-hidden="true"><svg class="spotify-icon" viewBox="0 0 24 24"><path d="M4.6 8.8c4.6-1.4 10.2-.8 14.3 1.5M5.2 12.1c3.8-1.1 8.5-.6 11.6 1.2M6 15.4c2.8-.8 5.9-.3 8 .9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></div>
         <form id="spotify-form" class="spotify-connect-form"><label>Enlace compartido de Spotify<input name="spotifyUrl" type="url" required maxlength="300" autocomplete="url" placeholder="https://open.spotify.com/playlist/..." value="${esc(spotifyUrl)}"></label><div class="spotify-form-actions"><button class="button button-soft button-small" type="submit">${spotify ? 'Actualizar enlace' : 'Conectar reproductor'}</button><button class="button button-quiet button-small" type="button" data-action="spotify-disconnect" ${spotify ? '' : 'disabled'}>Desconectar</button></div></form>
         ${spotify ? `<iframe class="spotify-embed" title="Reproductor oficial de Spotify" src="${esc(spotify.src)}" width="100%" height="${spotify.height}" loading="eager" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><a class="spotify-open-link" href="${esc(spotify.canonicalUrl)}" target="_blank" rel="noopener noreferrer">${spotify.type === 'playlist' ? 'Abrir playlist en Spotify ↗' : 'Abrir en Spotify ↗'}</a><p class="spotify-playback-note">${spotifyNote}</p>` : `<p class="music-empty">Pega el enlace de Spotify. Inicia sesión en el reproductor si lo solicita; para escuchar la playlist completa, abre Spotify y usa una cuenta compatible. TaskPro no puede omitir las restricciones del servicio.</p>`}
       </div>
       <div class="study-playlist local-playlist"><div class="panel-heading"><div><h2>Música local sin conexión</h2><p>Opcional: agrega archivos de audio de tu dispositivo.</p></div></div><label class="music-upload">＋ Agregar canciones<input id="music-upload" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" multiple></label>
         <div class="music-player"><select id="music-track-select" aria-label="Seleccionar canción">${app.musicTracks.length ? app.musicTracks.map(track => `<option value="${esc(track.id)}" ${selectedMusic === track.id ? 'selected' : ''}>${esc(track.name)}</option>`).join('') : '<option value="">Agrega canciones a tu playlist</option>'}</select><button class="button button-quiet button-small" data-action="music-toggle" ${app.musicTracks.length ? '' : 'disabled'}>Reproducir</button><button class="button button-quiet button-small" data-action="music-next" aria-label="Siguiente canción" ${app.musicTracks.length ? '' : 'disabled'}>Siguiente →</button></div>
-        ${app.musicTracks.length ? `<div class="music-track-list">${app.musicTracks.map(track => `<div class="music-track"><span>${esc(track.name)} <small>${formatBytes(track.size)}</small></span><button class="icon-quiet" data-action="music-remove" data-id="${esc(track.id)}" aria-label="Quitar ${esc(track.name)} de la playlist">×</button></div>`).join('')}</div>` : '<p class="music-empty">Tus canciones solo se guardan en este dispositivo. Reprodúcelas desde aquí sin conexión.</p>'}
+        ${app.musicTracks.length ? `<div class="music-track-list">${app.musicTracks.map(track => `<div class="music-track"><span>${esc(track.name)} <small>${formatBytes(track.size)}${track.id === ambientSoundId ? ' · Sonido de notificaciones' : ''}</small></span><div class="music-track-actions"><button class="button button-quiet button-small" data-action="set-ambient-sound" data-id="${esc(track.id)}" aria-pressed="${track.id === ambientSoundId}">${track.id === ambientSoundId ? 'Seleccionado' : 'Usar en avisos'}</button><button class="icon-quiet" data-action="music-remove" data-id="${esc(track.id)}" aria-label="Quitar ${esc(track.name)} de la playlist">×</button></div></div>`).join('')}</div>` : '<p class="music-empty">Tus canciones solo se guardan en este dispositivo. Al pulsar el altavoz, puedes elegir un archivo para usarlo sin conexión.</p>'}
       </div></section></div>`;
   }
 
@@ -3410,37 +3416,106 @@
     };
   }
 
-  async function saveSpotifyLink(event) {
+  function youtubeEmbedInfo(sharedUrl) {
+    if (typeof sharedUrl !== 'string') return null;
+    let url;
+    try {
+      url = new URL(sharedUrl);
+    } catch {
+      return null;
+    }
+    const hosts = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'];
+    if (url.protocol !== 'https:' || !hosts.includes(url.hostname) || url.username || url.password) return null;
+    const videoPattern = /^[A-Za-z0-9_-]{11}$/;
+    const listPattern = /^[A-Za-z0-9_-]{2,128}$/;
+    let videoId = '';
+    if (url.hostname === 'youtu.be') {
+      videoId = url.pathname.split('/').filter(Boolean)[0] || '';
+    } else if (url.pathname === '/watch') {
+      videoId = url.searchParams.get('v') || '';
+    } else {
+      videoId = url.pathname.match(/^\/(?:embed|shorts)\/([A-Za-z0-9_-]{11})\/?$/)?.[1] || '';
+    }
+    const providedListId = url.searchParams.get('list') || '';
+    const playlistId = listPattern.test(providedListId) ? providedListId : '';
+    if (!videoPattern.test(videoId)) videoId = '';
+    if (!videoId && !playlistId) return null;
+
+    const query = new URLSearchParams();
+    if (playlistId) query.set('list', playlistId);
+    query.set('rel', '0');
+    const type = playlistId ? 'playlist' : 'video';
+    return {
+      type,
+      canonicalUrl: videoId
+        ? `https://www.youtube.com/watch?v=${videoId}${playlistId ? `&list=${playlistId}` : ''}`
+        : `https://www.youtube.com/playlist?list=${playlistId}`,
+      src: videoId
+        ? `https://www.youtube-nocookie.com/embed/${videoId}?${query.toString()}`
+        : `https://www.youtube-nocookie.com/embed/videoseries?${query.toString()}`,
+      height: playlistId ? 352 : 220
+    };
+  }
+
+  async function saveOnlineMusicLink(event, { inputName, settingKey, parser, service, invalidMessage }) {
     event.preventDefault();
     const form = event.target;
     if (!form.reportValidity()) return;
-    const spotify = spotifyEmbedInfo(form.elements.spotifyUrl.value.trim());
-    if (!spotify) return toast('Pega un enlace seguro de Spotify a una canción, álbum, playlist, episodio o artista.');
+    const player = parser(form.elements[inputName].value.trim());
+    if (!player) return toast(invalidMessage);
     const previousSettings = app.user.settings || {};
-    app.user.settings = { ...previousSettings, spotifyUrl: spotify.canonicalUrl };
+    app.user.settings = { ...previousSettings, [settingKey]: player.canonicalUrl };
     try {
       await storeRequest('users', 'put', app.user);
     } catch (error) {
       app.user.settings = previousSettings;
-      return toast(`No se guardó el enlace de Spotify: ${error.message}`);
+      return toast(`No se guardó el enlace de ${service}: ${error.message}`);
     }
     render();
-    toast('Reproductor de Spotify conectado. Pulsa reproducir en el reproductor.');
+    toast(`Reproductor de ${service} conectado. Pulsa reproducir en el reproductor.`);
+  }
+
+  function saveSpotifyLink(event) {
+    return saveOnlineMusicLink(event, {
+      inputName: 'spotifyUrl',
+      settingKey: 'spotifyUrl',
+      parser: spotifyEmbedInfo,
+      service: 'Spotify',
+      invalidMessage: 'Pega un enlace seguro de Spotify a una canción, álbum, playlist, episodio o artista.'
+    });
+  }
+
+  function saveYouTubeLink(event) {
+    return saveOnlineMusicLink(event, {
+      inputName: 'youtubeUrl',
+      settingKey: 'youtubeUrl',
+      parser: youtubeEmbedInfo,
+      service: 'YouTube',
+      invalidMessage: 'Pega un enlace seguro de YouTube o YouTube Music a una canción o playlist.'
+    });
   }
 
   async function disconnectSpotify() {
+    return disconnectOnlineMusic('spotifyUrl', 'Spotify');
+  }
+
+  async function disconnectYouTube() {
+    return disconnectOnlineMusic('youtubeUrl', 'YouTube');
+  }
+
+  async function disconnectOnlineMusic(settingKey, service) {
     const previousSettings = app.user.settings || {};
     const nextSettings = { ...previousSettings };
-    delete nextSettings.spotifyUrl;
+    delete nextSettings[settingKey];
     app.user.settings = nextSettings;
     try {
       await storeRequest('users', 'put', app.user);
     } catch (error) {
       app.user.settings = previousSettings;
-      return toast(`No se desconectó Spotify: ${error.message}`);
+      return toast(`No se desconectó ${service}: ${error.message}`);
     }
     render();
-    toast('Se quitó el reproductor de Spotify.');
+    toast(`Se quitó el reproductor de ${service}.`);
   }
 
   function updateTimerDisplay() {
@@ -3492,7 +3567,7 @@
     }
   }
 
-  async function addMusicFiles(fileList) {
+  async function addMusicFiles(fileList, { silent = false } = {}) {
     const files = [...fileList];
     if (!files.length) return;
     const supportedExtensions = /\.(?:mp3|m4a|aac|wav|ogg|opus|webm|flac)$/i;
@@ -3501,6 +3576,7 @@
     if (invalid) {
       throw new Error(`${invalid.name}: selecciona audio compatible de hasta 25 MB.`);
     }
+    const addedTracks = [];
     for (const file of files) {
       const extension = file.name.split('.').pop().toLowerCase();
       const inferredType = {
@@ -3510,12 +3586,14 @@
       const type = file.type.startsWith('audio/') ? file.type : inferredType;
       const track = { id: newId(), userId: app.user.document, name: file.name, type, size: file.size, blob: file, createdAt: nowIso() };
       await storeRequest('music', 'put', track);
+      addedTracks.push(track);
     }
     app.musicTracks = (await storeRequest('music', 'getAllByUser', app.user.document))
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     if (!app.currentMusicId && app.musicTracks.length) app.currentMusicId = app.musicTracks[0].id;
     if (app.view === 'study') render();
-    toast(files.length === 1 ? 'Canción agregada a tu playlist offline.' : `${files.length} canciones agregadas a tu playlist offline.`);
+    if (!silent) toast(files.length === 1 ? 'Canción agregada a tu playlist offline.' : `${files.length} canciones agregadas a tu playlist offline.`);
+    return addedTracks;
   }
 
   async function playMusicTrack(trackId = app.currentMusicId) {
@@ -3560,7 +3638,9 @@
 
   async function removeMusicTrack(id) {
     const wasPlaying = app.currentMusicId === id && !$('#study-audio').paused;
+    if (app.user.settings?.ambientSoundId === id) await saveAmbientSoundSelection('');
     await storeRequest('music', 'delete', id);
+    if (app.ambientAudio?.trackId === id) stopAmbientSound();
     app.musicTracks = app.musicTracks.filter(track => track.id !== id);
     if (app.currentMusicId === id) {
       $('#study-audio').pause();
@@ -3586,7 +3666,7 @@
       return;
     }
     if (!app.isRest && !app.activeStudyMinutes) app.activeStudyMinutes = configuredStudyMinutes();
-    if (!app.isRest && app.musicTracks.length && !spotifyEmbedInfo(app.user.settings?.spotifyUrl)) {
+    if (!app.isRest && !app.ambientAudio && app.musicTracks.length && !spotifyEmbedInfo(app.user.settings?.spotifyUrl) && !youtubeEmbedInfo(app.user.settings?.youtubeUrl)) {
       try {
         await playMusicTrack(app.currentMusicId);
         app.musicStartedByTimer = true;
@@ -3648,10 +3728,13 @@
     const button = $('#ambient-sound-button');
     if (!button) return;
     const active = Boolean(app.ambientAudio);
+    const hasSelectedTrack = app.musicTracks.some(track => track.id === app.user?.settings?.ambientSoundId);
     const english = app.user?.settings?.language === 'en';
     const label = active
       ? (english ? 'Stop relaxing sound' : 'Detener sonido relajante')
-      : (english ? 'Play relaxing sound' : 'Reproducir sonido relajante');
+      : hasSelectedTrack
+        ? (english ? 'Play relaxing sound' : 'Reproducir sonido relajante')
+        : (english ? 'Choose relaxing sound' : 'Elegir sonido relajante');
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-pressed', String(active));
     button.setAttribute('aria-label', label);
@@ -3665,75 +3748,78 @@
       return;
     }
 
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) throw new Error('Este navegador no admite sonido sin conexión.');
+    const track = app.musicTracks.find(item => item.id === app.user?.settings?.ambientSoundId);
+    if (!track) {
+      $('#ambient-sound-upload').click();
+      return;
+    }
+    await playAmbientSoundTrack(track);
+  }
 
-    const context = new AudioContextClass();
-    const master = context.createGain();
-    master.gain.value = 0;
-    master.connect(context.destination);
-    app.ambientAudio = { context, master };
+  async function playAmbientSoundTrack(track) {
+    if (!track?.blob) throw new Error('No se encontró el archivo de sonido guardado en este dispositivo.');
+    if (app.ambientAudio) stopAmbientSound();
+    const blob = track.blob.type === track.type ? track.blob : new Blob([track.blob], { type: track.type || 'audio/mpeg' });
+    const url = URL.createObjectURL(blob);
+    const player = document.createElement('audio');
+    player.preload = 'auto';
+    player.loop = true;
+    player.volume = 0.42;
+    player.src = url;
+    app.ambientAudio = { player, url, trackId: track.id };
     try {
-      await context.resume();
-      if (context.state !== 'running') throw new Error('El navegador no permitió iniciar el sonido.');
+      await player.play();
     } catch (error) {
       stopAmbientSound();
-      throw new Error(`No se pudo iniciar el sonido relajante: ${error.message}`);
+      throw new Error(`No se pudo reproducir ${track.name}: ${error.message}`);
     }
-    const now = context.currentTime;
-    master.gain.setTargetAtTime(0.7, now, 1.1);
-    const noiseBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
-    const noiseData = noiseBuffer.getChannelData(0);
-    for (let index = 0; index < noiseData.length; index += 1) noiseData[index] = Math.random() * 2 - 1;
-    const noise = context.createBufferSource();
-    const highPass = context.createBiquadFilter();
-    const lowPass = context.createBiquadFilter();
-    const noiseLevel = context.createGain();
-    noise.buffer = noiseBuffer;
-    noise.loop = true;
-    highPass.type = 'highpass';
-    highPass.frequency.value = 150;
-    lowPass.type = 'lowpass';
-    lowPass.frequency.value = 700;
-    noiseLevel.gain.value = 0.12;
-    noise.connect(highPass);
-    highPass.connect(lowPass);
-    lowPass.connect(noiseLevel);
-    noiseLevel.connect(master);
-    noise.start();
-    [174.61, 220, 261.63].forEach(frequency => {
-      const oscillator = context.createOscillator();
-      const level = context.createGain();
-      oscillator.type = 'sine';
-      oscillator.frequency.value = frequency;
-      level.gain.value = 0.035;
-      oscillator.connect(level);
-      level.connect(master);
-      oscillator.start();
-    });
     updateAmbientSoundButton();
-    toast(app.user?.settings?.language === 'en'
-      ? 'Soft rain and ambient tones are playing offline.'
-      : 'Suena lluvia suave con tonos ambientales; funciona sin internet.');
+    toast('Sonido relajante reproduciéndose sin conexión en este dispositivo.');
+  }
+
+  async function saveAmbientSoundSelection(trackId) {
+    const track = trackId ? app.musicTracks.find(item => item.id === trackId) : null;
+    if (trackId && !track) throw new Error('El sonido seleccionado no está disponible en este dispositivo.');
+    if (app.ambientAudio?.trackId !== trackId) stopAmbientSound();
+    const previousSettings = app.user.settings || {};
+    const nextSettings = { ...previousSettings };
+    if (trackId) nextSettings.ambientSoundId = trackId;
+    else delete nextSettings.ambientSoundId;
+    app.user.settings = nextSettings;
+    try {
+      await storeRequest('users', 'put', app.user);
+    } catch (error) {
+      app.user.settings = previousSettings;
+      throw new Error(`No se pudo guardar el sonido local: ${error.message}`);
+    }
+    return track;
+  }
+
+  async function importAmbientSound(event) {
+    const input = event.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const [track] = await addMusicFiles([file], { silent: true });
+      if (!track) throw new Error('No se pudo guardar el archivo seleccionado.');
+      await saveAmbientSoundSelection(track.id);
+      render();
+      await playAmbientSoundTrack(track);
+    } catch (error) {
+      toast(`No se pudo guardar el sonido relajante: ${error.message}`);
+    } finally {
+      input.value = '';
+    }
   }
 
   function stopAmbientSound() {
     const audio = app.ambientAudio;
     if (!audio) return;
-    window.clearTimeout(app.ambientTimer);
-    app.ambientTimer = null;
     app.ambientAudio = null;
-    const { context, master } = audio;
-    try {
-      master.gain.cancelScheduledValues(context.currentTime);
-      master.gain.setTargetAtTime(0, context.currentTime, 0.2);
-      window.setTimeout(() => {
-        if (context.state !== 'closed') context.close().catch(error => console.warn('No se pudo cerrar el audio ambiental.', error));
-      }, 900);
-    } catch (error) {
-      console.warn('No se pudo detener el audio ambiental de forma gradual.', error);
-      if (context.state !== 'closed') context.close().catch(closeError => console.warn('No se pudo cerrar el audio ambiental.', closeError));
-    }
+    audio.player.pause();
+    audio.player.removeAttribute('src');
+    audio.player.load();
+    URL.revokeObjectURL(audio.url);
     updateAmbientSoundButton();
   }
 
@@ -4938,7 +5024,13 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'music-toggle') return toggleMusicPlayback();
     if (action === 'music-next') return playNextMusicTrack();
     if (action === 'music-remove') return removeMusicTrack(recordId);
+    if (action === 'set-ambient-sound') {
+      const track = await saveAmbientSoundSelection(recordId);
+      render();
+      return toast(`${track.name} quedó como sonido de notificaciones.`);
+    }
     if (action === 'spotify-disconnect') return disconnectSpotify();
+    if (action === 'youtube-disconnect') return disconnectYouTube();
     if (action === 'focus') return focusMode();
     if (action === 'start-study-route') {
       const task = tasks().find(item => item.id === recordId && item.status !== 'completed');
@@ -5020,6 +5112,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#sidebar-backdrop').addEventListener('click', closeMobileSidebar);
     $('#notification-button').addEventListener('click', () => handleNotificationButton().catch(error => toast(`No se pudo abrir el centro de notificaciones: ${error.message}`)));
     $('#ambient-sound-button').addEventListener('click', () => toggleAmbientSound().catch(error => toast(error.message)));
+    $('#ambient-sound-upload').addEventListener('change', event => importAmbientSound(event));
     $('#sidebar').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#mobile-nav').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
@@ -5029,6 +5122,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       if (event.target.id === 'practice-target-form') savePracticeTarget(event).catch(error => toast(`No se guardó la meta: ${error.message}`));
       if (event.target.id === 'default-instructor-form') saveDefaultInstructor(event).catch(error => toast(`No se guardó el instructor predeterminado: ${error.message}`));
       if (event.target.id === 'spotify-form') saveSpotifyLink(event).catch(error => toast(`No se pudo conectar Spotify: ${error.message}`));
+      if (event.target.id === 'youtube-form') saveYouTubeLink(event).catch(error => toast(`No se pudo conectar YouTube: ${error.message}`));
     });
     $('#assist-launcher').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('change', event => {
@@ -5138,8 +5232,9 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       if (app.musicTracks.length) playNextMusicTrack().catch(error => toast(error.message));
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && app.ambientAudio?.context.state === 'suspended') {
-        app.ambientAudio.context.resume().catch(error => {
+      const player = app.ambientAudio?.player;
+      if (document.visibilityState === 'visible' && player?.paused) {
+        player.play().catch(error => {
           console.warn('No se pudo reanudar el sonido relajante.', error);
           toast('El navegador pausó el sonido. Toca el botón de sonido para reanudarlo.');
         });

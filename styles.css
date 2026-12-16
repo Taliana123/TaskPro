@@ -65,7 +65,7 @@ h1, h2, h3, p { margin-top: 0; }
 .side-brand .brand { gap: 0; font-size: 16px; }
 .side-brand .brand::after { flex: 0 0 16px; }
 .auth-panel { display: grid; place-items: center; padding: 48px 25px; background: linear-gradient(145deg, #fbf9ff, #f3edff); }
-.auth-form-wrap { width: min(100%, 440px); border: 1px solid #cdb9ff; border-radius: 20px; padding: clamp(22px, 3vw, 34px); background: var(--surface); box-shadow: 0 15px 40px rgba(104,83,151,.12); }
+.auth-form-wrap { display: flex; width: min(100%, 440px); min-height: 620px; flex-direction: column; border: 1px solid #cdb9ff; border-radius: 20px; padding: clamp(22px, 3vw, 34px); background: var(--surface); box-shadow: 0 15px 40px rgba(104,83,151,.12); }
 .mobile-brand { display: none; align-items: center; gap: 8px; margin-bottom: 33px; font: 600 21px var(--app-font); }
 .sena-logo-mobile { flex: 0 0 42px; width: 42px; height: 42px; object-fit: contain; }
 .auth-tabs { display: flex; justify-content: center; gap: 18px; margin: 0 0 30px; border-bottom: 1px solid var(--line); }
@@ -74,6 +74,8 @@ h1, h2, h3, p { margin-top: 0; }
 .auth-tab.active::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: var(--green); content: ""; }
 .auth-form h2 { margin: 0 0 8px; font: 750 27px var(--app-font); letter-spacing: -.8px; text-align: center; }
 .auth-form > p:not(.form-footnote) { margin-bottom: 25px; color: var(--muted); text-align: center; }
+.auth-form-wrap > #login-form:not(.hidden) { display: flex; flex: 1; flex-direction: column; }
+#login-form > .form-footnote { margin-top: auto; padding-top: 15px; }
 .auth-form label, .modal-form label { display: grid; gap: 8px; margin: 0 0 17px; color: #52635b; font-size: 12px; font-weight: 600; }
 .auth-form input, .auth-form select, .modal-form input, .modal-form select, .modal-form textarea, .settings-field input, .settings-field select { width: 100%; min-width: 0; border: 1px solid #e1d8f6; border-radius: 9px; padding: 12px 13px; background: var(--surface-soft); color: var(--ink); }
 .auth-form input::placeholder, .modal-form input::placeholder, .modal-form textarea::placeholder { color: #a7b2ac; }
@@ -90,6 +92,7 @@ h1, h2, h3, p { margin-top: 0; }
 .auth-return { display: block; margin: 15px auto 0; }
 .notice { margin: -20px 0 24px; border-radius: 8px; padding: 11px 13px; background: var(--rose); color: #945050; font-size: 12px; line-height: 1.5; }
 .notice.success { background: var(--mint); color: var(--green-dark); }
+.auth-form-wrap > .notice { margin: 0 0 20px; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 11px; min-height: 40px; border: 1px solid transparent; border-radius: 9px; padding: 9px 15px; font-weight: 600; cursor: pointer; transition: transform .15s, background .15s, box-shadow .15s; }
 .button:hover { transform: translateY(-1px); }
@@ -521,6 +524,8 @@ h1, h2, h3, p { margin-top: 0; }
 .spotify-playlist .panel-heading { align-items: flex-start; }
 .spotify-mark { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: 50%; background: #1ed760; color: #10251a; }
 .spotify-icon { display: block; width: 24px; height: 24px; }
+.youtube-mark { display: grid; width: 34px; height: 26px; flex: 0 0 34px; place-items: center; border-radius: 8px; background: #e85a5a; color: #fff; font-size: 15px; }
+.youtube-embed { display: block; width: 100%; height: clamp(200px, 56.25vw, 352px); border: 0; border-radius: 12px; background: #151515; }
 .spotify-connect-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
 .spotify-connect-form label { display: grid; min-width: 0; gap: 6px; color: var(--muted); font-size: 10px; font-weight: 600; }
 .spotify-connect-form input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; background: var(--surface-soft); color: var(--ink); font-size: 11px; }
@@ -537,6 +542,8 @@ h1, h2, h3, p { margin-top: 0; }
 .music-track-list { display: grid; gap: 5px; max-height: 145px; overflow-y: auto; margin-top: 8px; }
 .music-track { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; border-bottom: 1px solid var(--line); padding: 6px 0; color: var(--ink); font-size: 10px; }
 .music-track > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-track-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
+.music-track-actions .button { min-height: 28px; padding: 4px 7px; font-size: 9px; white-space: nowrap; }
 .music-track small { color: var(--muted); }
 .music-empty { margin: 10px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 #study-audio { display: none; }
@@ -815,7 +822,7 @@ body.large-text .nav-item, body.large-text .task-title, body.large-text .panel-h
   .auth-decoration, .auth-footer, .mobile-brand { display: none; }
   .auth-robot { position: relative; grid-column: 2; grid-row: 1; right: auto; bottom: auto; align-self: center; justify-self: center; width: 100%; max-width: 132px; transform: none; }
   .auth-panel { min-height: auto; padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
-  .auth-form-wrap { width: min(100%, 460px); padding: 16px; }
+  .auth-form-wrap { width: min(100%, 460px); min-height: 620px; padding: 16px; }
   .auth-tabs { margin-bottom: 16px; }
   .auth-form h2 { font-size: 22px; }
   .auth-form > p:not(.form-footnote) { margin-bottom: 14px; }
