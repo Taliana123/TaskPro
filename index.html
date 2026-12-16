@@ -101,6 +101,7 @@
         <button data-view="home" class="nav-item mobile-menu-duplicate"><span>⌂</span> Inicio</button>
         <button data-view="tasks" class="nav-item mobile-menu-duplicate"><span>▤</span> Mis tareas <b id="task-count" class="nav-count">0</b></button>
         <button data-view="calendar" class="nav-item mobile-menu-duplicate"><span>▦</span> Calendario</button>
+        <button data-view="plan" class="nav-item"><span>◷</span> Plan del día</button>
         <button data-view="notes" class="nav-item"><span>▧</span> Notas</button>
         <button data-view="profile" class="nav-item mobile-menu-duplicate"><span>♙</span> Perfil</button>
         <button data-action="chat-toggle" class="nav-item mobile-menu-duplicate"><span class="nav-assistant-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot"></span> Taskbot</button>
@@ -235,11 +236,53 @@
         <form id="note-form" class="modal-form">
           <input type="hidden" name="id">
           <label>Título<input name="title" required maxlength="120" placeholder="Una idea para recordar"></label>
-          <label>Materia<input name="subject" maxlength="60" placeholder="Opcional"></label>
+          <label>Materia<select name="subjectId"><option value="">General / Sin materia</option></select></label>
           <label>Nota<textarea name="body" rows="9" maxlength="12000" placeholder="Escribe aquí..."></textarea></label>
           <label class="checkbox-label"><input type="checkbox" name="important"> Marcar como importante</label>
           <div class="modal-actions"><button type="button" class="button button-quiet" data-close>Cancelar</button><button type="submit" class="button button-primary">Guardar nota</button></div>
         </form>
+      </section>
+    </div>
+  </template>
+  <template id="day-block-modal-template">
+    <div class="modal-backdrop" data-close>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="day-block-modal-title">
+        <button class="modal-close" data-close aria-label="Cerrar">×</button>
+        <span class="eyebrow">ORGANIZA TU JORNADA</span>
+        <h2 id="day-block-modal-title">Nuevo bloque</h2>
+        <form id="day-block-form" class="modal-form">
+          <input type="hidden" name="id">
+          <input type="hidden" name="taskId">
+          <label>Actividad<input name="title" required maxlength="120" placeholder="Ej. Repasar para el examen"></label>
+          <div class="form-grid">
+            <label>Tipo<select name="category" required><option value="class">Clase</option><option value="study">Estudio</option><option value="task">Tarea</option><option value="exam">Examen</option><option value="break">Descanso</option></select></label>
+            <label>Materia<select name="subjectId"><option value="">General / Sin materia</option></select></label>
+            <label>Fecha<input name="date" type="date" required></label>
+            <label>Hora de inicio<input name="startTime" type="time" required></label>
+            <label>Hora de fin<input name="endTime" type="time" required></label>
+          </div>
+          <label>Notas (opcional)<textarea name="notes" rows="2" maxlength="500" placeholder="Detalles para este bloque"></textarea></label>
+          <div class="modal-actions"><button type="button" class="button button-quiet" data-close>Cancelar</button><button type="submit" class="button button-primary">Guardar bloque</button></div>
+        </form>
+      </section>
+    </div>
+  </template>
+  <template id="completion-modal-template">
+    <div class="modal-backdrop completion-backdrop" data-close>
+      <section class="completion-card" role="dialog" aria-modal="true" aria-labelledby="completion-heading">
+        <button class="modal-close" data-close aria-label="Cerrar">×</button>
+        <div class="completion-confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <span class="completion-check" aria-hidden="true">✓</span>
+        <button type="button" class="completion-mascot" data-taskbot-mascot aria-label="Taskbot celebra contigo" title="Taskbot celebra contigo">
+          <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true">
+            <span class="taskbot-mascot__sheet taskbot-mascot__directions is-visible" data-mascot-directions></span>
+            <span class="taskbot-mascot__sheet taskbot-mascot__reactions" data-mascot-reactions></span>
+          </span>
+        </button>
+        <span class="eyebrow">¡UN LOGRO MÁS!</span>
+        <h2 id="completion-heading">¡Lo lograste!</h2>
+        <p>Terminaste <strong class="completion-title"></strong>. Cada paso cuenta.</p>
+        <button type="button" class="button button-primary" data-close>Seguir con mi día</button>
       </section>
     </div>
   </template>

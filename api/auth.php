@@ -219,7 +219,7 @@ function taskproAuthSyncRecords(PDO $db, array $data): never
         pushResponse(400, ['error' => 'La cantidad de registros para sincronizar no es válida.']);
     }
 
-    $allowedTypes = ['task', 'note', 'study', 'subject', 'instructor', 'practice', 'practice-settings'];
+    $allowedTypes = ['task', 'note', 'study', 'subject', 'instructor', 'practice', 'practice-settings', 'day-block'];
     $versions = [];
     $conflicts = [];
     $db->beginTransaction();

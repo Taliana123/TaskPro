@@ -8,7 +8,7 @@
   const MAX_FILE_SIZE = 8 * 1024 * 1024;
   const MAX_MUSIC_FILE_SIZE = 25 * 1024 * 1024;
   const MAX_PROFILE_IMAGE_SIZE = 10 * 1024 * 1024;
-  const SYNCABLE_RECORD_TYPES = new Set(['task', 'note', 'study', 'subject', 'instructor', 'practice', 'practice-settings']);
+  const SYNCABLE_RECORD_TYPES = new Set(['task', 'note', 'study', 'subject', 'instructor', 'practice', 'practice-settings', 'day-block']);
   const PRACTICE_SETTINGS_ID = '00000000-0000-4000-8000-000000000001';
   const ALLOWED_TYPES = new Set([
     'application/pdf', 'application/msword',
@@ -20,8 +20,8 @@
     'text/plain', 'image/png', 'image/jpeg', 'image/webp'
   ]);
   const STRINGS = {
-    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', instructors: 'Instructores', practices: 'Prácticas empresariales', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso' },
-    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', instructors: 'Instructors', practices: 'Work placement', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide' }
+    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', plan: 'Plan del día', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', instructors: 'Instructores', practices: 'Prácticas empresariales', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso' },
+    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', plan: 'Day planner', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', instructors: 'Instructors', practices: 'Work placement', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide' }
   };
   const FONT_OPTIONS = [
     { id: 'dm-sans', name: 'DM Sans', family: "'DM Sans', 'Segoe UI', sans-serif" },
@@ -89,8 +89,8 @@
     {
       title: { es: 'Tareas y calendario', en: 'Tasks and calendar' },
       body: {
-        es: 'En Mis tareas crea una actividad, selecciona materia, prioridad, fecha y hora de entrega, tiempo estimado y recordatorios. También puedes adjuntar archivos. Cada tarea aparece automáticamente en el calendario. Al terminarla, márcala como completada; no tienes que ingresar una nota en ese momento.',
-        en: 'In My tasks, create an activity and select its subject, priority, due date and time, estimated time, and reminders. You can also attach files. Each task appears automatically in the calendar. Mark it complete when finished; you do not need to enter a grade then.'
+        es: 'En Mis tareas crea una actividad, selecciona materia, prioridad, fecha y hora de entrega, tiempo estimado y recordatorios. Las tareas se agrupan por materia y aparecen en el calendario. Al terminar una, márcala como completada para ver la celebración de Taskbot; no tienes que ingresar una nota en ese momento.',
+        en: 'In My tasks, create an activity and select its subject, priority, due date and time, estimated time, and reminders. Tasks are grouped by subject and appear on the calendar. Mark a task complete when finished to see Taskbot celebrate; you do not need to enter a grade then.'
       }
     },
     {
@@ -103,8 +103,15 @@
     {
       title: { es: 'Notas, archivos y papelera', en: 'Notes, files, and trash' },
       body: {
-        es: 'En Notas, marca las importantes para que queden arriba, o filtra solo esas. La nota se guarda al confirmar; Cancelar descarta los cambios. En Biblioteca puedes previsualizar imágenes, PDF y texto dentro de la app o descargar el archivo. Los eliminados se recuperan desde Papelera.',
-        en: 'In Notes, mark important items to pin them at the top or filter for them. Notes save when confirmed; Cancel discards changes. In Library, preview images, PDFs, and text in the app, or download a file. Deleted items can be restored from Trash.'
+        es: 'Desde Materias abre o crea apuntes ligados a cada asignatura. En Notas, marca las importantes para que queden arriba, o filtra solo esas. La nota se guarda al confirmar; Cancelar descarta los cambios. En Biblioteca puedes previsualizar imágenes, PDF y texto dentro de la app o descargar el archivo. Los eliminados se recuperan desde Papelera.',
+        en: 'Open or create notes linked to each subject from Subjects. In Notes, mark important items to pin them at the top or filter for them. Notes save when confirmed; Cancel discards changes. In Library, preview images, PDFs, and text in the app, or download a file. Deleted items can be restored from Trash.'
+      }
+    },
+    {
+      title: { es: 'Plan del día', en: 'Day planner' },
+      body: {
+        es: 'Divide tu día en bloques para clases, estudio, tareas, exámenes y descanso. Registra el inicio y fin para ver el tiempo real de cada actividad. El botón de plan prioritario organiza solo las tareas marcadas con importancia alta.',
+        en: 'Split your day into class, study, task, exam, and rest blocks. Record each start and finish to see actual time spent. The priority planner schedules only tasks marked high importance.'
       }
     },
     {
@@ -124,8 +131,8 @@
     {
       title: { es: 'Estudio y concentración', en: 'Study and focus' },
       body: {
-        es: 'En Tiempo de estudio configura la duración, carga archivos de audio propios a Mi playlist offline y pulsa Iniciar. La música se reproduce desde este dispositivo mientras funciona el temporizador; la aplicación registra las sesiones completadas.',
-        en: 'In Study time, choose the session length, add your own audio files to My offline playlist, and press Start. Music plays from this device while the timer runs; completed sessions are recorded.'
+        es: 'En Tiempo de estudio configura la duración, carga archivos de audio propios a Mi playlist offline y pulsa Iniciar. Taskbot te acompaña junto al temporizador; la música se reproduce desde este dispositivo y la aplicación registra las sesiones completadas.',
+        en: 'In Study time, choose the session length, add your own audio files to My offline playlist, and press Start. Taskbot keeps you company beside the timer; music plays from this device and completed sessions are recorded.'
       }
     },
     {
@@ -151,7 +158,10 @@
     viewHistory: [],
     query: '',
     taskFilter: 'all',
+    taskSubjectFilter: 'all',
     noteFilter: 'all',
+    noteSubjectFilter: 'all',
+    planDate: '',
     month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     practiceMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     selectedPracticeDate: null,
@@ -1738,6 +1748,7 @@
     if (app.taskFilter === 'pending') list = list.filter(item => item.status !== 'completed');
     if (app.taskFilter === 'completed') list = list.filter(item => item.status === 'completed');
     if (app.taskFilter === 'high') list = list.filter(item => item.priority === 'high');
+    if (app.taskSubjectFilter !== 'all') list = list.filter(item => (item.subjectId || '') === app.taskSubjectFilter);
     if (app.query) {
       const query = app.query.toLocaleLowerCase();
       list = list.filter(item => `${item.title} ${item.subject} ${item.description}`.toLocaleLowerCase().includes(query));
@@ -1891,13 +1902,22 @@
 
   function taskView() {
     const list = filteredTasks();
+    const grouped = new Map();
+    list.forEach(task => {
+      const subject = subjects().find(item => item.id === task.subjectId);
+      const key = task.subjectId || '';
+      if (!grouped.has(key)) grouped.set(key, { name: subject?.name || task.subject || 'Sin materia', tasks: [] });
+      grouped.get(key).tasks.push(task);
+    });
+    const groups = [...grouped.values()].map(group => `<section class="task-subject-group"><h2>${esc(group.name)} <span>${group.tasks.length}</span></h2><div class="full-task-list">${group.tasks.map(task => taskRow(task, true)).join('')}</div></section>`).join('');
+    const subjectFilter = `<label class="subject-task-filter"><span>Materia</span><select id="task-subject-filter"><option value="all" ${app.taskSubjectFilter === 'all' ? 'selected' : ''}>Todas las materias</option><option value="" ${app.taskSubjectFilter === '' ? 'selected' : ''}>Sin materia</option>${subjects().map(subject => `<option value="${esc(subject.id)}" ${app.taskSubjectFilter === subject.id ? 'selected' : ''}>${esc(subject.name)}</option>`).join('')}</select></label>`;
     return `<div class="page-heading"><div><span class="eyebrow">MANTÉN EL RITMO</span><h1>Mis tareas</h1><p>Todo lo que tienes pendiente, en un solo lugar.</p></div><div class="heading-actions"><button class="button button-primary" data-action="new-task">＋ Agregar tarea</button></div></div>
       <div class="panel subject-hint"><span>📚</span><p>Elige la materia al crear una tarea. <button class="text-button" data-view="subjects">Crear o administrar materias →</button></p></div>
       <div class="filters-row" role="group" aria-label="Filtrar tareas">
         ${[['all','Todas'],['pending','Pendientes'],['high','Prioridad alta'],['completed','Completadas']].map(([value,label]) => `<button class="filter-chip ${app.taskFilter === value ? 'active' : ''}" data-action="filter-tasks" data-filter="${value}">${label}</button>`).join('')}
-        <button class="filter-chip" data-action="focus">◎ Modo concentración</button>
+        ${subjectFilter}<button class="filter-chip" data-action="focus">◎ Modo concentración</button>
       </div>
-      <section class="panel"><div class="full-task-list">${list.length ? list.map(item => taskRow(item, true)).join('') : emptyState('No hay tareas en esta vista', 'Cambia el filtro o agrega una nueva tarea.', '▤')}</div></section>`;
+      ${list.length ? groups : `<section class="panel">${emptyState('No hay tareas en esta vista', 'Cambia el filtro o agrega una nueva tarea.', '▤')}</section>`}`;
   }
 
   function subjectsView() {
@@ -1909,11 +1929,15 @@
       : 'Crea tus materias y selecciona sus instructores desde el directorio.';
     const instructorLabel = english ? 'Instructor' : 'Instructor';
     const addLabel = english ? '＋ Add subject' : '＋ Agregar materia';
-    const cards = list.map(subject => `<article class="subject-card" data-id="${esc(subject.id)}">
+    const cards = list.map(subject => {
+      const subjectTasks = tasks().filter(task => task.subjectId === subject.id);
+      const subjectNotes = notes().filter(note => note.subjectId === subject.id || (!note.subjectId && normalizeChatText(note.subject || '') === normalizeChatText(subject.name)));
+      return `<article class="subject-card" data-id="${esc(subject.id)}">
       <span class="subject-icon" aria-hidden="true">${subjectIcon(subject.name)}</span>
-      <div class="subject-card-copy"><h2>${esc(subject.name)}</h2><p>${instructorLabel}: ${esc(subject.instructor || (english ? 'Not assigned' : 'Sin asignar'))}${subject.instructorId === app.user.settings?.defaultInstructorId && subject.instructorId ? ` · ${english ? 'Default' : 'Predeterminado'}` : ''}</p></div>
+      <div class="subject-card-copy"><h2>${esc(subject.name)}</h2><p>${instructorLabel}: ${esc(subject.instructor || (english ? 'Not assigned' : 'Sin asignar'))}${subject.instructorId === app.user.settings?.defaultInstructorId && subject.instructorId ? ` · ${english ? 'Default' : 'Predeterminado'}` : ''}</p><small>${subjectTasks.length} ${english ? 'tasks' : 'tareas'} · ${subjectNotes.length} ${english ? 'notes' : 'apuntes'}</small><div class="subject-card-links"><button class="text-button" data-action="show-subject-tasks" data-id="${esc(subject.id)}">${english ? 'View tasks' : 'Ver tareas'}</button><button class="text-button" data-action="show-subject-notes" data-id="${esc(subject.id)}">${english ? 'View notes' : 'Ver apuntes'}</button><button class="text-button" data-action="new-subject-note" data-id="${esc(subject.id)}">${english ? '+ New note' : '+ Nuevo apunte'}</button></div></div>
       <div class="row-actions"><button data-action="edit-subject" data-id="${esc(subject.id)}" aria-label="${english ? 'Edit subject' : 'Editar materia'}" title="${english ? 'Edit' : 'Editar'}">✎</button><button data-action="trash-record" data-id="${esc(subject.id)}" aria-label="${english ? 'Delete subject' : 'Enviar materia a papelera'}" title="${english ? 'Delete' : 'Eliminar'}">⌫</button></div>
-    </article>`).join('');
+    </article>`;
+    }).join('');
     return `<div class="page-heading"><div><span class="eyebrow">${english ? 'ORGANIZE YOUR CLASSES' : 'ORGANIZA TUS CLASES'}</span><h1>${title}</h1><p>${description}</p></div><div class="heading-actions"><button class="button button-quiet" data-view="instructors">${english ? 'Manage instructors' : 'Administrar instructores'}</button><button class="button button-primary" data-action="new-subject">${addLabel}</button></div></div>
       ${list.length ? `<section class="subject-grid">${cards}</section>` : `<section class="panel">${emptyState(english ? 'No subjects yet' : 'Aún no tienes materias', english ? 'Create a subject to select it when adding a task.' : 'Crea una materia para poder seleccionarla al agregar una tarea.', '📚')}</section>`}`;
   }
@@ -2039,11 +2063,197 @@
     let list = notes().sort((a, b) => Number(Boolean(b.important)) - Number(Boolean(a.important)) || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     if (app.query) list = list.filter(note => `${note.title} ${note.body} ${note.subject}`.toLowerCase().includes(app.query.toLowerCase()));
     if (app.noteFilter === 'important') list = list.filter(note => note.important);
+    if (app.noteSubjectFilter !== 'all') {
+      const subject = subjects().find(item => item.id === app.noteSubjectFilter);
+      list = list.filter(note => note.subjectId === app.noteSubjectFilter || (!note.subjectId && subject && normalizeChatText(note.subject || '') === normalizeChatText(subject.name)));
+    }
     const english = app.user?.settings?.language === 'en';
     const filters = [['all', english ? 'All notes' : 'Todas'], ['important', english ? 'Important' : 'Importantes']];
+    const subjectFilters = `<button class="filter-chip ${app.noteSubjectFilter === 'all' ? 'active' : ''}" data-action="filter-notes-subject" data-id="all">${english ? 'All subjects' : 'Todas las materias'}</button>${subjects().map(subject => `<button class="filter-chip ${app.noteSubjectFilter === subject.id ? 'active' : ''}" data-action="filter-notes-subject" data-id="${esc(subject.id)}">${esc(subject.name)}</button>`).join('')}`;
     return `<div class="page-heading"><div><span class="eyebrow">${english ? 'YOUR IDEAS, ALWAYS AT HAND' : 'TUS IDEAS, SIEMPRE A MANO'}</span><h1>${english ? 'Notes' : 'Notas'}</h1><p>${english ? 'Notes are saved when you press Save.' : 'Las notas se guardan al pulsar Guardar.'}</p></div><button class="button button-primary" data-action="new-note">＋ ${english ? 'New note' : 'Nueva nota'}</button></div>
-      <div class="notes-filters" role="group" aria-label="${english ? 'Filter notes' : 'Filtrar notas'}">${filters.map(([value, label]) => `<button class="filter-chip ${app.noteFilter === value ? 'active' : ''}" data-action="filter-notes" data-filter="${value}" aria-pressed="${app.noteFilter === value}">${label}</button>`).join('')}</div>
+      <div class="notes-filters" role="group" aria-label="${english ? 'Filter notes' : 'Filtrar notas'}">${filters.map(([value, label]) => `<button class="filter-chip ${app.noteFilter === value ? 'active' : ''}" data-action="filter-notes" data-filter="${value}" aria-pressed="${app.noteFilter === value}">${label}</button>`).join('')}${subjectFilters}</div>
       ${list.length ? `<div class="note-grid">${list.map(note => `<article class="note-card ${note.important ? 'important' : ''}" data-id="${esc(note.id)}"><small>${esc(note.subject || (english ? 'General' : 'General'))} · ${esc(fmtDate(note.updatedAt))}</small>${note.important ? `<span class="note-important-badge">${english ? '★ IMPORTANT' : '★ IMPORTANTE'}</span>` : ''}<h3>${esc(note.title)}</h3><p>${esc(note.body || (english ? 'No content yet.' : 'Sin contenido todavía.'))}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note" aria-label="${english ? 'Edit note' : 'Editar nota'}">✎</button><button class="icon-quiet" data-action="trash-record" aria-label="${english ? 'Move note to trash' : 'Enviar nota a papelera'}">⌫</button></div></article>`).join('')}</div>` : `<section class="panel">${emptyState(english ? 'No notes in this view' : 'No hay notas en esta vista', app.noteFilter === 'important' ? (english ? 'Mark a note as important to see it here.' : 'Marca una nota como importante para verla aquí.') : (english ? 'Create a note to save ideas, study notes, or links.' : 'Crea una nota para guardar ideas, apuntes o enlaces.'), '▧')}</section>`}`;
+  }
+
+  function localDateInput(date = new Date()) {
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 10);
+  }
+
+  function dayBlocks(date = localDateInput()) {
+    return active('day-block').filter(block => block.date === date && timeToMinutes(block.startTime) !== null && timeToMinutes(block.endTime) !== null && timeToMinutes(block.endTime) > timeToMinutes(block.startTime))
+      .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
+  }
+
+  function timeToMinutes(value) {
+    if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
+    return Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+  }
+
+  function blockDuration(block) {
+    const start = timeToMinutes(block.startTime);
+    const end = timeToMinutes(block.endTime);
+    return start === null || end === null ? 0 : Math.max(0, end - start);
+  }
+
+  function plannerView() {
+    const english = app.user?.settings?.language === 'en';
+    const date = app.planDate || localDateInput();
+    app.planDate = date;
+    const blocks = dayBlocks(date);
+    const planned = blocks.reduce((sum, block) => sum + blockDuration(block), 0);
+    const categories = [
+      ['class', english ? 'Classes' : 'Clases'],
+      ['study', english ? 'Study' : 'Estudio'],
+      ['task', english ? 'Tasks' : 'Tareas'],
+      ['exam', english ? 'Exams' : 'Exámenes'],
+      ['break', english ? 'Rest' : 'Descanso']
+    ];
+    const summaries = categories.map(([type, label]) => {
+      const minutes = blocks.filter(block => block.category === type).reduce((sum, block) => sum + blockDuration(block), 0);
+      const actual = blocks.filter(block => block.category === type && block.completed)
+        .reduce((sum, block) => sum + Number(block.actualMinutes || blockDuration(block)), 0);
+      return `<div class="planner-summary-item"><span>${label}</span><strong>${(minutes / 60).toLocaleString(dateLocale(), { maximumFractionDigits: 1 })} h</strong><small>${english ? 'Actual completed' : 'Real completado'}: ${(actual / 60).toLocaleString(dateLocale(), { maximumFractionDigits: 1 })} h</small></div>`;
+    }).join('');
+    const rows = blocks.map(block => {
+      const duration = blockDuration(block);
+      const subject = subjects().find(item => item.id === block.subjectId)?.name || block.subject || '';
+      const task = block.taskId ? tasks().find(item => item.id === block.taskId) : null;
+      const actual = Number(block.actualMinutes || 0);
+      return `<article class="planner-block ${block.completed ? 'is-completed' : ''}" data-id="${esc(block.id)}"><div class="planner-block-time"><strong>${esc(block.startTime)}</strong><span>${esc(block.endTime)}</span></div><div class="planner-block-copy"><span class="planner-category ${esc(block.category)}">${esc((categories.find(([key]) => key === block.category) || ['', english ? 'Activity' : 'Actividad'])[1])}</span><h3>${esc(block.title)}</h3><small>${esc(subject || (english ? 'General' : 'Sin materia'))} · ${Math.floor(duration / 60)} h ${duration % 60} min ${english ? 'planned' : 'planeados'}${task ? ` · ${english ? 'Task' : 'Tarea'}: ${esc(task.title)}` : ''}${block.completed ? ` · ${english ? 'Actual' : 'Real'}: ${Math.floor(actual / 60)} h ${actual % 60} min` : block.startedAt ? ` · ${english ? 'In progress since' : 'En curso desde'} ${esc(fmtDate(block.startedAt, { timeStyle: 'short' }))}` : ''}</small>${block.notes ? `<p>${esc(block.notes)}</p>` : ''}</div><div class="planner-block-actions">${block.completed ? `<span class="tag">${english ? 'Done' : 'Completado'}</span>` : block.startedAt ? `<button class="button button-soft button-small" data-action="finish-day-block" data-id="${esc(block.id)}">${english ? 'Finish' : 'Finalizar'}</button>` : `<button class="button button-soft button-small" data-action="start-day-block" data-id="${esc(block.id)}">${english ? 'Start' : 'Iniciar'}</button>`}<button class="icon-quiet" data-action="edit-day-block" data-id="${esc(block.id)}" aria-label="${english ? 'Edit block' : 'Editar bloque'}">✎</button><button class="icon-quiet" data-action="trash-record" data-id="${esc(block.id)}" aria-label="${english ? 'Delete block' : 'Eliminar bloque'}">⌫</button></div></article>`;
+    }).join('');
+    const totalActual = blocks.filter(block => block.completed).reduce((sum, block) => sum + Number(block.actualMinutes || blockDuration(block)), 0);
+    return `<div class="page-heading"><div><span class="eyebrow">${english ? 'A DAY THAT FITS YOUR LIFE' : 'UN DÍA A TU MEDIDA'}</span><h1>${english ? 'Day planner' : 'Plan del día'}</h1><p>${english ? 'Plan classes, study, tasks, exams, and rest; track actual time as you finish.' : 'Organiza clases, estudio, tareas, exámenes y descanso; registra el tiempo real al finalizar.'}</p></div></div>
+      <section class="panel planner-controls"><label>${english ? 'Choose a day' : 'Elige un día'}<input id="planner-date" type="date" value="${esc(date)}"></label><div class="heading-actions"><button class="button button-quiet" data-action="plan-priority-tasks">${english ? 'Plan high-priority tasks' : 'Planear tareas importantes'}</button><button class="button button-primary" data-action="new-day-block">${english ? '+ Add block' : '+ Agregar bloque'}</button></div></section>
+      <section class="planner-summary-grid">${summaries}<div class="planner-summary-item planner-total"><span>${english ? 'Planned' : 'Planeado'}</span><strong>${(planned / 60).toLocaleString(dateLocale(), { maximumFractionDigits: 1 })} h</strong></div><div class="planner-summary-item planner-total"><span>${english ? 'Actual completed' : 'Real completado'}</span><strong>${(totalActual / 60).toLocaleString(dateLocale(), { maximumFractionDigits: 1 })} h</strong></div></section>
+      <section class="panel planner-timeline"><div class="panel-heading"><div><h2>${esc(fmtDate(dateFromKey(date), { weekday: 'long', month: 'long', day: 'numeric' }))}</h2><p>${blocks.length} ${english ? 'blocks' : 'bloques'} · ${english ? 'actual time is recorded when you finish a block' : 'el tiempo real se registra al finalizar un bloque'}</p></div></div>${blocks.length ? `<div class="planner-block-list">${rows}</div>` : emptyState(english ? 'No blocks planned' : 'No hay bloques planeados', english ? 'Add your first activity or automatically schedule high-priority tasks.' : 'Agrega una actividad o programa automáticamente las tareas de prioridad alta.', '◷')}</section>`;
+  }
+
+  function showDayBlockModal(existing) {
+    const { form } = showModal('day-block-modal-template', formNode => {
+      const subjectSelect = formNode.elements.namedItem('subjectId');
+      subjectSelect.replaceChildren(new Option('General / Sin materia', ''));
+      subjects().forEach(subject => subjectSelect.add(new Option(subject.name, subject.id)));
+      const defaults = existing || {
+        date: app.planDate || localDateInput(),
+        category: 'study',
+        startTime: '09:00',
+        endTime: '10:00'
+      };
+      ['id', 'taskId', 'title', 'category', 'date', 'startTime', 'endTime', 'notes'].forEach(name => {
+        const field = formNode.elements.namedItem(name);
+        if (field) field.value = defaults[name] || '';
+      });
+      subjectSelect.value = defaults.subjectId || '';
+      if (existing) $('#day-block-modal-title', formNode.closest('.modal-card')).textContent = 'Editar bloque';
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const values = Object.fromEntries(new FormData(form));
+      const start = timeToMinutes(values.startTime);
+      const end = timeToMinutes(values.endTime);
+      if (start === null || end === null) return toast('Indica una hora válida para el bloque.');
+      if (end <= start) return toast('La hora de fin debe ser posterior a la hora de inicio.');
+      const overlaps = dayBlocks(values.date).some(block => block.id !== existing?.id
+        && start < timeToMinutes(block.endTime)
+        && end > timeToMinutes(block.startTime));
+      if (overlaps) return toast('Este horario se cruza con otro bloque del plan.');
+      const subject = subjects().find(item => item.id === values.subjectId);
+      const record = {
+        ...(existing || {}),
+        id: existing?.id || newId(),
+        type: 'day-block',
+        userId: app.user.document,
+        title: values.title.trim(),
+        category: values.category,
+        subjectId: subject?.id || '',
+        subject: subject?.name || '',
+        date: values.date,
+        startTime: values.startTime,
+        endTime: values.endTime,
+        notes: values.notes.trim(),
+        taskId: values.taskId || '',
+        completed: Boolean(existing?.completed),
+        createdAt: existing?.createdAt || nowIso(),
+        deleted: false
+      };
+      try {
+        await saveRecord(record);
+      } catch (error) {
+        return toast(`No se guardó el bloque: ${error.message}`);
+      }
+      $('#modal-root').replaceChildren();
+      app.planDate = values.date;
+      render();
+      toast('Bloque guardado en tu plan.');
+    });
+  }
+
+  async function planPriorityTasks() {
+    const date = app.planDate || localDateInput();
+    const plannedTaskIds = new Set(active('day-block').filter(block => block.date === date && block.taskId).map(block => block.taskId));
+    const dueTasks = tasks().filter(task => task.status !== 'completed' && task.priority === 'high'
+      && task.dueAt && localDateInput(new Date(task.dueAt)) === date && !plannedTaskIds.has(task.id))
+      .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt));
+    if (!dueTasks.length) return toast('No hay tareas importantes pendientes para este día.');
+    let created = 0;
+    for (const task of dueTasks) {
+      const duration = Math.max(15, Math.min(720, Number(task.estimate) || 60));
+      const existing = dayBlocks(date);
+      let start = 9 * 60;
+      let found = false;
+      for (; start + duration <= 23 * 60 + 59; start += 15) {
+        const end = start + duration;
+        if (!existing.some(block => start < timeToMinutes(block.endTime) && end > timeToMinutes(block.startTime))) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) continue;
+      const end = start + duration;
+      const toTime = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+      await saveRecord({
+        id: newId(),
+        type: 'day-block',
+        userId: app.user.document,
+        title: task.title,
+        category: 'task',
+        subjectId: task.subjectId || '',
+        subject: task.subject || '',
+        date,
+        startTime: toTime(start),
+        endTime: toTime(end),
+        taskId: task.id,
+        notes: '',
+        completed: false,
+        createdAt: nowIso(),
+        deleted: false
+      });
+      created += 1;
+    }
+    render();
+    toast(created ? `${created} tarea(s) importante(s) agregada(s) al plan.` : 'No hay espacio libre para programar esas tareas.');
+  }
+
+  async function startDayBlock(id) {
+    const block = app.records.find(item => item.id === id && item.type === 'day-block' && !item.deleted);
+    if (!block || block.completed) return;
+    block.startedAt = nowIso();
+    await saveRecord(block);
+    render();
+  }
+
+  async function finishDayBlock(id) {
+    const block = app.records.find(item => item.id === id && item.type === 'day-block' && !item.deleted);
+    if (!block || block.completed) return;
+    if (!block.startedAt) return toast('Inicia el bloque antes de finalizarlo para registrar el tiempo real.');
+    block.completed = true;
+    block.completedAt = nowIso();
+    block.actualMinutes = Math.max(1, Math.round((Date.now() - new Date(block.startedAt).getTime()) / 60000));
+    await saveRecord(block);
+    render();
+    toast(`Bloque completado: ${block.actualMinutes} minutos registrados.`);
   }
 
   function attachmentItems() {
@@ -2078,7 +2288,7 @@
       ? app.currentMusicId
       : app.musicTracks[0]?.id || '';
     return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div><button class="button button-quiet" data-action="focus">◎ Enfocarme en una tarea</button></div>
-      <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
+      <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span><div class="timer-display-row"><button type="button" class="pomodoro-mascot" data-taskbot-mascot aria-label="Taskbot te acompaña durante el Pomodoro" title="Taskbot te acompaña durante el Pomodoro">${taskbotMascotLayers()}</button><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
       <section class="panel"><div class="panel-heading"><div><h2>Sesiones completadas</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><div class="form-actions"><button class="button button-soft" data-action="save-study-duration">Guardar duración</button><button class="button button-quiet" data-action="cancel-study-duration">Cancelar</button></div>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
       <div class="study-playlist"><div class="panel-heading"><div><h2>Mi playlist offline</h2><p>Agrega canciones de tu dispositivo; no necesitas internet.</p></div></div><label class="music-upload">＋ Agregar canciones<input id="music-upload" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" multiple></label>
         <div class="music-player"><select id="music-track-select" aria-label="Seleccionar canción">${app.musicTracks.length ? app.musicTracks.map(track => `<option value="${esc(track.id)}" ${selectedMusic === track.id ? 'selected' : ''}>${esc(track.name)}</option>`).join('') : '<option value="">Agrega canciones a tu playlist</option>'}</select><button class="button button-quiet button-small" data-action="music-toggle" ${app.musicTracks.length ? '' : 'disabled'}>Reproducir</button><button class="button button-quiet button-small" data-action="music-next" aria-label="Siguiente canción" ${app.musicTracks.length ? '' : 'disabled'}>Siguiente →</button></div>
@@ -2211,7 +2421,7 @@
     });
     const chatNav = $('.nav-item[data-action="chat-toggle"]', $('#sidebar'));
     if (chatNav) chatNav.innerHTML = `<span class="nav-assistant-avatar assistant-drone-avatar" aria-hidden="true"></span> ${esc(lang.chat)}`;
-    const views = { home: homeView, tasks: taskView, calendar: calendarView, notes: noteView, profile: profileView, subjects: subjectsView, instructors: instructorsView, practices: practicesView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView };
+    const views = { home: homeView, tasks: taskView, calendar: calendarView, plan: plannerView, notes: noteView, profile: profileView, subjects: subjectsView, instructors: instructorsView, practices: practicesView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView };
     content.innerHTML = (views[app.view] || homeView)();
     applyVisualPreferences();
     updateNotificationButton();
@@ -2648,16 +2858,26 @@
     });
   }
 
-  function newNote(existing) {
+  function newNote(existing, preselectedSubjectId = '') {
     const { form } = showModal('note-modal-template', formNode => {
+      const subjectSelect = formNode.elements.namedItem('subjectId');
+      subjectSelect.replaceChildren(new Option('General / Sin materia', ''));
+      subjects().forEach(subject => subjectSelect.add(new Option(subject.name, subject.id)));
       if (existing) {
         formNode.elements.namedItem('id').value = existing.id;
         formNode.elements.namedItem('title').value = existing.title || '';
-        formNode.elements.namedItem('subject').value = existing.subject || '';
+        const matchingSubject = subjects().find(subject => subject.id === existing.subjectId
+          || (!existing.subjectId && normalizeChatText(subject.name) === normalizeChatText(existing.subject || '')));
+        if (matchingSubject) subjectSelect.value = matchingSubject.id;
+        else if (existing.subject) {
+          const legacyValue = `legacy:${existing.subject}`;
+          subjectSelect.add(new Option(`${existing.subject} (anterior)`, legacyValue));
+          subjectSelect.value = legacyValue;
+        }
         formNode.elements.namedItem('body').value = existing.body || '';
         formNode.elements.namedItem('important').checked = Boolean(existing.important);
         $('#note-modal-title', formNode.closest('.modal-card')).textContent = 'Editar nota';
-      }
+      } else subjectSelect.value = preselectedSubjectId;
     });
     const id = existing?.id || newId();
     form.addEventListener('submit', async event => {
@@ -2665,8 +2885,22 @@
       if (!form.reportValidity()) return;
       const values = Object.fromEntries(new FormData(form));
       if (!values.title.trim()) return toast('Escribe un título para la nota.');
+      const isLegacySubject = String(values.subjectId || '').startsWith('legacy:');
+      const subject = subjects().find(item => item.id === values.subjectId);
       try {
-        await saveRecord({ ...(existing || {}), id, type: 'note', userId: app.user.document, title: values.title.trim(), subject: values.subject.trim(), body: values.body || '', important: form.elements.important.checked, deleted: false, createdAt: existing?.createdAt || nowIso() });
+        await saveRecord({
+          ...(existing || {}),
+          id,
+          type: 'note',
+          userId: app.user.document,
+          title: values.title.trim(),
+          subjectId: subject?.id || '',
+          subject: subject?.name || (isLegacySubject ? String(values.subjectId).slice(7) : ''),
+          body: values.body || '',
+          important: form.elements.important.checked,
+          deleted: false,
+          createdAt: existing?.createdAt || nowIso()
+        });
       } catch (error) {
         return toast(`No se guardó la nota: ${error.message}`);
       }
@@ -2686,9 +2920,25 @@
     else delete item.completedAt;
     await saveRecord(item);
     render();
-    if (completed) toast('Tarea finalizada. Cuando conozcas la nota, puedes agregarla desde Notas y reportes.');
+    if (completed) {
+      showTaskCelebration(item);
+      toast('Tarea finalizada. Cuando conozcas la nota, puedes agregarla desde Notas y reportes.');
+    }
     else toast('Tarea marcada como pendiente.');
     await syncPushRemindersWithNotice();
+  }
+
+  function showTaskCelebration(task) {
+    const template = $('#completion-modal-template');
+    const holder = document.createElement('div');
+    holder.innerHTML = template.innerHTML;
+    const backdrop = holder.firstElementChild;
+    $('#modal-root').replaceChildren(backdrop);
+    $('.completion-title', backdrop).textContent = task.title;
+    backdrop.addEventListener('click', event => {
+      if (event.target.matches('[data-close]')) $('#modal-root').replaceChildren();
+    });
+    refreshTaskbotMascots();
   }
 
   async function trashRecord(id) {
@@ -2997,7 +3247,7 @@
     try {
       const backup = JSON.parse(await file.text());
       if (backup.format !== 'taskpro-backup-v1' || !Array.isArray(backup.records)) throw new Error('El archivo no es una copia válida de TaskPro.');
-      const backupTypes = new Set(['task', 'note', 'study', 'file', 'subject', 'instructor', 'practice', 'practice-settings']);
+      const backupTypes = new Set(['task', 'note', 'study', 'file', 'subject', 'instructor', 'practice', 'practice-settings', 'day-block']);
       let restoredCount = 0;
       for (const record of backup.records) {
         if (typeof record.id !== 'string' || !backupTypes.has(record.type)
@@ -4015,12 +4265,13 @@
 
 Guía fiable de TaskPro:
 - Es una PWA local-first. Las tareas, notas, materias, instructores, calificaciones, prácticas y sesiones se guardan primero en este navegador y se sincronizan con la misma cuenta cuando hay conexión. Los adjuntos, archivos de Biblioteca y música permanecen locales.
-- En “Materias” se crean asignaturas y se asigna un instructor a cada una; se puede aplicar el mismo instructor a todas. El formulario de tarea permite seleccionar una materia existente.
-- Las tareas guardan prioridad, vencimiento, estimación, adjuntos y opciones de aviso. Al guardar aparecen en el calendario. Completarlas no exige nota ni aprobación: más tarde, desde “Notas y reportes”, se registra una calificación y se vincula con una tarea finalizada. El resultado de aprobación es opcional; los promedios usan las notas numéricas registradas.
+- En “Materias” se crean asignaturas y se asigna un instructor a cada una; se puede aplicar el mismo instructor a todas. Cada materia permite crear y consultar apuntes asociados, y las tareas se agrupan y filtran por materia.
+- Las tareas guardan prioridad, vencimiento, estimación, adjuntos y opciones de aviso. Al guardar aparecen en el calendario. Completarlas muestra una celebración de Taskbot y no exige nota ni aprobación: más tarde, desde “Notas y reportes”, se registra una calificación y se vincula con una tarea finalizada. El resultado de aprobación es opcional; los promedios usan las notas numéricas registradas.
+- “Plan del día” organiza clases, estudio, tareas, exámenes y descanso en bloques por fecha; valida que no se solapen y resume tiempo planeado y tiempo real completado por categoría. Iniciar y finalizar un bloque registra el tiempo real. El plan automático solo añade tareas pendientes de prioridad alta que vencen en el día seleccionado y evita duplicarlas.
 - La “Guía de uso” describe las funciones de la app. Taskbot puede explicar sus pasos y consultar las calificaciones/materias guardadas localmente; no inventes datos que no estén en esos registros.
 - Las notas se guardan localmente; la biblioteca reúne archivos permitidos de hasta 8 MB y las fotos de perfil pueden ser de hasta 10 MB.
 - Hay calendario mensual y resumen semanal, búsqueda, papelera, perfil, preferencias de idioma/tema/tamaño de letra, calculadora de notas, promedios por periodo y exportación CSV/Word/impresión PDF.
-- El temporizador Pomodoro permite configurar de 1 a 1440 minutos, hace pausas de 5 minutos y una pausa larga de 15 minutos cada cuatro ciclos; conserva el historial de bloques completados.
+- El temporizador Pomodoro permite configurar de 1 a 1440 minutos, hace pausas de 5 minutos y una pausa larga de 15 minutos cada cuatro ciclos; conserva el historial de bloques completados y muestra a Taskbot junto a la cuenta regresiva.
 - Taskbot tiene herramientas sin conexión para operaciones aritméticas, resúmenes extractivos, preguntas/tarjetas basadas en el texto pegado y organización de tareas. Las preguntas generales usan IA externa cuando el permiso está marcado.
 - El reconocimiento de voz depende del navegador y puede requerir internet. Los avisos push pueden llegar con la app cerrada si el servidor está configurado, el usuario los activa y el dispositivo tiene conexión y permiso; se sincronizan identificadores, fechas y opciones de aviso, no títulos ni contenidos.
 - La recuperación de contraseña envía un código al Gmail verificado si el servidor tiene el servicio de correo configurado. No afirmes que los datos de estudio se sincronizan entre equipos o que TaskPro analiza fotografías.
@@ -4484,14 +4735,23 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'edit-instructor') return newInstructor(instructors().find(item => item.id === recordId));
     if (action === 'delete-instructor') return deleteInstructor(recordId);
     if (action === 'filter-notes') { app.noteFilter = button.dataset.filter; return render(); }
+    if (action === 'filter-notes-subject') { app.noteSubjectFilter = button.dataset.id; return render(); }
     if (action === 'new-grade') return newGrade();
     if (action === 'new-note') return newNote();
+    if (action === 'new-subject-note') return newNote(null, recordId);
+    if (action === 'show-subject-tasks') { app.taskFilter = 'all'; app.taskSubjectFilter = recordId; return setView('tasks'); }
+    if (action === 'show-subject-notes') { app.noteSubjectFilter = recordId; return setView('notes'); }
     if (action === 'edit-task') return editTask(recordId);
     if (action === 'edit-note') return newNote(app.records.find(item => item.id === recordId));
     if (action === 'toggle-task') return toggleTask(recordId);
     if (action === 'check-task') return toggleTask(recordId);
     if (action === 'trash-record') return trashRecord(recordId);
     if (action === 'filter-tasks') { app.taskFilter = button.dataset.filter; return render(); }
+    if (action === 'new-day-block') return showDayBlockModal();
+    if (action === 'edit-day-block') return showDayBlockModal(app.records.find(item => item.id === recordId && item.type === 'day-block'));
+    if (action === 'plan-priority-tasks') return planPriorityTasks();
+    if (action === 'start-day-block') return startDayBlock(recordId);
+    if (action === 'finish-day-block') return finishDayBlock(recordId);
     if (action === 'month-prev') { app.month = new Date(app.month.getFullYear(), app.month.getMonth() - 1, 1); return render(); }
     if (action === 'month-next') { app.month = new Date(app.month.getFullYear(), app.month.getMonth() + 1, 1); return render(); }
     if (action === 'select-practice-day') {
@@ -4638,6 +4898,8 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#assist-launcher').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('change', event => {
       if (event.target.matches('.task-check')) handleAction(event).catch(error => toast(error.message));
+      if (event.target.id === 'task-subject-filter') { app.taskSubjectFilter = event.target.value; render(); }
+      if (event.target.id === 'planner-date') { app.planDate = event.target.value || localDateInput(); render(); }
     });
     $('#content').addEventListener('input', event => {
       if (event.target.id === 'global-search') { app.query = event.target.value.trim(); render(); }
