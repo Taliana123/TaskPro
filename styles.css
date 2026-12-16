@@ -425,6 +425,15 @@ h1, h2, h3, p { margin-top: 0; }
 .study-layout > .panel + .panel { margin-top: 0; }
 .study-playlist { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; }
 .study-playlist .panel-heading { margin-bottom: 10px; }
+.spotify-playlist .panel-heading { align-items: flex-start; }
+.spotify-mark { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 50%; background: #1ed760; color: #10251a; font-size: 15px; }
+.spotify-connect-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.spotify-connect-form label { display: grid; min-width: 0; gap: 6px; color: var(--muted); font-size: 10px; font-weight: 600; }
+.spotify-connect-form input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; background: var(--surface-soft); color: var(--ink); font-size: 11px; }
+.spotify-form-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.spotify-embed { display: block; width: 100%; border: 0; border-radius: 12px; margin-top: 12px; background: #121212; }
+.spotify-open-link { display: inline-flex; margin-top: 8px; color: var(--green-dark); font-size: 10px; font-weight: 650; text-decoration: none; }
+.spotify-open-link:hover { text-decoration: underline; }
 .music-upload { display: grid; gap: 7px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .music-upload input { width: 100%; min-width: 0; color: var(--ink); font-size: 10px; }
 .music-player { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 7px; margin-top: 10px; }
@@ -590,6 +599,8 @@ body.dark .priority.medium { background: #4a4433; color: #f3d28a; }
 body.dark .priority.low { background: #30424a; color: #a8d7e6; }
 body.dark .button-quiet { border-color: var(--line); background: var(--surface); color: var(--ink); }
 body.dark .music-player select { border-color: var(--line); background: #1b2432; color: var(--ink); }
+body.dark .spotify-connect-form input { border-color: var(--line); background: #1b2432; color: var(--ink); }
+body.dark .spotify-open-link { color: #83dda8; }
 body.dark .button-soft { background: #294d42; color: #a9e8c6; }
 body.dark .page-back:hover, body.dark .page-back:focus-visible { background: var(--surface-soft); }
 body.dark .welcome-row { border-color: var(--line); }
@@ -735,6 +746,8 @@ body.large-text .nav-item, body.large-text .task-title, body.large-text .panel-h
   .study-route-item { grid-template-columns: 25px minmax(0, 1fr); }
   .study-route-item .tag { grid-column: 2; justify-self: start; }
   .study-layout, .grade-grid { grid-template-columns: 1fr; }
+  .spotify-connect-form { grid-template-columns: minmax(0, 1fr); }
+  .spotify-form-actions .button { flex: 1; }
   .planner-controls { align-items: stretch; flex-direction: column; }
   .planner-controls .heading-actions { justify-content: flex-start; }
   .planner-block { grid-template-columns: 48px minmax(0, 1fr); align-items: start; gap: 9px; }

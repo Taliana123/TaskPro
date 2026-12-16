@@ -131,8 +131,8 @@
     {
       title: { es: 'Estudio y concentración', en: 'Study and focus' },
       body: {
-        es: 'En Tiempo de estudio configura la duración, carga archivos de audio propios a Mi playlist offline y pulsa Iniciar. Taskbot te acompaña junto al temporizador; la música se reproduce desde este dispositivo y la aplicación registra las sesiones completadas.',
-        en: 'In Study time, choose the session length, add your own audio files to My offline playlist, and press Start. Taskbot keeps you company beside the timer; music plays from this device and completed sessions are recorded.'
+        es: 'En Tiempo de estudio configura la duración y pulsa Iniciar. Puedes enlazar una canción, álbum o playlist de Spotify desde su reproductor integrado (requiere internet y puede pedirte iniciar sesión); también puedes cargar audio local para estudiar sin conexión. Taskbot te acompaña junto al temporizador y la aplicación registra las sesiones completadas.',
+        en: 'In Study time, choose the session length and press Start. You can link a Spotify track, album, or playlist using its embedded player (requires internet and may ask you to sign in); you can also add local audio to study offline. Taskbot keeps you company beside the timer, and completed sessions are recorded.'
       }
     },
     {
@@ -2284,13 +2284,19 @@
     const sessions = active('study').filter(session => session.completed !== false);
     const recent = sessions.slice(0, 8);
     const studyDuration = configuredStudyMinutes();
+    const spotifyUrl = app.user.settings?.spotifyUrl || '';
+    const spotify = spotifyEmbedInfo(spotifyUrl);
     const selectedMusic = app.musicTracks.some(track => track.id === app.currentMusicId)
       ? app.currentMusicId
       : app.musicTracks[0]?.id || '';
     return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div><button class="button button-quiet" data-action="focus">◎ Enfocarme en una tarea</button></div>
       <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span><div class="timer-display-row"><button type="button" class="pomodoro-mascot" data-taskbot-mascot aria-label="Taskbot te acompaña durante el Pomodoro" title="Taskbot te acompaña durante el Pomodoro">${taskbotMascotLayers()}</button><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
       <section class="panel"><div class="panel-heading"><div><h2>Sesiones completadas</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><div class="form-actions"><button class="button button-soft" data-action="save-study-duration">Guardar duración</button><button class="button button-quiet" data-action="cancel-study-duration">Cancelar</button></div>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
-      <div class="study-playlist"><div class="panel-heading"><div><h2>Mi playlist offline</h2><p>Agrega canciones de tu dispositivo; no necesitas internet.</p></div></div><label class="music-upload">＋ Agregar canciones<input id="music-upload" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" multiple></label>
+      <div class="study-playlist spotify-playlist"><div class="panel-heading"><div><h2>Spotify</h2><p>Enlaza una canción, álbum o playlist para reproducirla aquí.</p></div><span class="spotify-mark" aria-hidden="true">●</span></div>
+        <form id="spotify-form" class="spotify-connect-form"><label>Enlace compartido de Spotify<input name="spotifyUrl" type="url" required maxlength="300" autocomplete="url" placeholder="https://open.spotify.com/playlist/..." value="${esc(spotifyUrl)}"></label><div class="spotify-form-actions"><button class="button button-soft button-small" type="submit">${spotify ? 'Actualizar enlace' : 'Conectar reproductor'}</button><button class="button button-quiet button-small" type="button" data-action="spotify-disconnect" ${spotify ? '' : 'disabled'}>Desconectar</button></div></form>
+        ${spotify ? `<iframe class="spotify-embed" title="Reproductor de Spotify" src="${esc(spotify.src)}" width="100%" height="${spotify.height}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><a class="spotify-open-link" href="${esc(spotify.canonicalUrl)}" target="_blank" rel="noopener noreferrer">Abrir en Spotify ↗</a>` : `<p class="music-empty">Pega un enlace compartido de Spotify. Se abrirá su reproductor oficial; inicia sesión ahí si Spotify te lo solicita. Requiere internet y el botón del temporizador no controla la reproducción.</p>`}
+      </div>
+      <div class="study-playlist"><div class="panel-heading"><div><h2>Música local sin conexión</h2><p>Opcional: agrega archivos de audio de tu dispositivo.</p></div></div><label class="music-upload">＋ Agregar canciones<input id="music-upload" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" multiple></label>
         <div class="music-player"><select id="music-track-select" aria-label="Seleccionar canción">${app.musicTracks.length ? app.musicTracks.map(track => `<option value="${esc(track.id)}" ${selectedMusic === track.id ? 'selected' : ''}>${esc(track.name)}</option>`).join('') : '<option value="">Agrega canciones a tu playlist</option>'}</select><button class="button button-quiet button-small" data-action="music-toggle" ${app.musicTracks.length ? '' : 'disabled'}>Reproducir</button><button class="button button-quiet button-small" data-action="music-next" aria-label="Siguiente canción" ${app.musicTracks.length ? '' : 'disabled'}>Siguiente →</button></div>
         ${app.musicTracks.length ? `<div class="music-track-list">${app.musicTracks.map(track => `<div class="music-track"><span>${esc(track.name)} <small>${formatBytes(track.size)}</small></span><button class="icon-quiet" data-action="music-remove" data-id="${esc(track.id)}" aria-label="Quitar ${esc(track.name)} de la playlist">×</button></div>`).join('')}</div>` : '<p class="music-empty">Tus canciones solo se guardan en este dispositivo. El temporizador las reproduce al iniciar el estudio.</p>'}
       </div>
@@ -3326,6 +3332,60 @@
     return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
   }
 
+  function spotifyEmbedInfo(sharedUrl) {
+    if (typeof sharedUrl !== 'string') return null;
+    let url;
+    try {
+      url = new URL(sharedUrl);
+    } catch {
+      return null;
+    }
+    if (url.protocol !== 'https:' || url.hostname !== 'open.spotify.com' || url.username || url.password) return null;
+    const match = url.pathname.match(/^\/(?:intl-[a-z]{2}\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]{22})\/?$/i);
+    if (!match) return null;
+    const type = match[1].toLowerCase();
+    const id = match[2];
+    return {
+      type,
+      canonicalUrl: `https://open.spotify.com/${type}/${id}`,
+      src: `https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=0`,
+      height: ['playlist', 'album', 'artist', 'show'].includes(type) ? 352 : 152
+    };
+  }
+
+  async function saveSpotifyLink(event) {
+    event.preventDefault();
+    const form = event.target;
+    if (!form.reportValidity()) return;
+    const spotify = spotifyEmbedInfo(form.elements.spotifyUrl.value.trim());
+    if (!spotify) return toast('Pega un enlace seguro de Spotify a una canción, álbum, playlist, episodio o artista.');
+    const previousSettings = app.user.settings || {};
+    app.user.settings = { ...previousSettings, spotifyUrl: spotify.canonicalUrl };
+    try {
+      await storeRequest('users', 'put', app.user);
+    } catch (error) {
+      app.user.settings = previousSettings;
+      return toast(`No se guardó el enlace de Spotify: ${error.message}`);
+    }
+    render();
+    toast('Reproductor de Spotify conectado. Pulsa reproducir en el reproductor.');
+  }
+
+  async function disconnectSpotify() {
+    const previousSettings = app.user.settings || {};
+    const nextSettings = { ...previousSettings };
+    delete nextSettings.spotifyUrl;
+    app.user.settings = nextSettings;
+    try {
+      await storeRequest('users', 'put', app.user);
+    } catch (error) {
+      app.user.settings = previousSettings;
+      return toast(`No se desconectó Spotify: ${error.message}`);
+    }
+    render();
+    toast('Se quitó el reproductor de Spotify.');
+  }
+
   function updateTimerDisplay() {
     const english = app.user?.settings?.language === 'en';
     const display = $('#timer-display');
@@ -3449,7 +3509,7 @@
       return;
     }
     if (!app.isRest && !app.activeStudyMinutes) app.activeStudyMinutes = configuredStudyMinutes();
-    if (!app.isRest && app.musicTracks.length) {
+    if (!app.isRest && app.musicTracks.length && !spotifyEmbedInfo(app.user.settings?.spotifyUrl)) {
       try {
         await playMusicTrack(app.currentMusicId);
         app.musicStartedByTimer = true;
@@ -3533,7 +3593,7 @@
 
     const context = new AudioContextClass();
     const master = context.createGain();
-    master.gain.value = 0.42;
+    master.gain.value = 0.62;
     master.connect(context.destination);
     app.ambientAudio = { context, master };
     try {
@@ -4805,6 +4865,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'music-toggle') return toggleMusicPlayback();
     if (action === 'music-next') return playNextMusicTrack();
     if (action === 'music-remove') return removeMusicTrack(recordId);
+    if (action === 'spotify-disconnect') return disconnectSpotify();
     if (action === 'focus') return focusMode();
     if (action === 'start-study-route') {
       const task = tasks().find(item => item.id === recordId && item.status !== 'completed');
@@ -4894,6 +4955,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       if (event.target.id === 'practice-company-form') savePracticeCompany(event).catch(error => toast(`No se guardó la empresa: ${error.message}`));
       if (event.target.id === 'practice-target-form') savePracticeTarget(event).catch(error => toast(`No se guardó la meta: ${error.message}`));
       if (event.target.id === 'default-instructor-form') saveDefaultInstructor(event).catch(error => toast(`No se guardó el instructor predeterminado: ${error.message}`));
+      if (event.target.id === 'spotify-form') saveSpotifyLink(event).catch(error => toast(`No se pudo conectar Spotify: ${error.message}`));
     });
     $('#assist-launcher').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('change', event => {
