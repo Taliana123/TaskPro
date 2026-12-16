@@ -1839,6 +1839,103 @@
     return `<span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"><span class="taskbot-mascot__sheet taskbot-mascot__directions is-visible" data-mascot-directions></span><span class="taskbot-mascot__sheet taskbot-mascot__reactions" data-mascot-reactions></span></span>`;
   }
 
+  function taskbotStudyAnimation(variant = 'timer') {
+    const english = app.user?.settings?.language === 'en';
+    const celebrating = variant === 'celebration';
+    const mode = celebrating ? 'celebration' : app.isRest ? 'rest' : app.timer ? 'focus' : 'ready';
+    return `<svg class="taskbot-study-scene${celebrating ? ' taskbot-study-scene--celebration' : ''}" data-taskbot-scene="${celebrating ? 'celebration' : 'timer'}" data-mode="${mode}" viewBox="0 0 320 230" role="img" aria-label="${celebrating ? (english ? 'Taskbot celebrates a completed task' : 'Taskbot celebra una tarea completada') : (english ? 'Taskbot studies at a desk with a Pomodoro clock' : 'Taskbot estudia en su escritorio con un reloj Pomodoro')}">
+      <defs>
+        <linearGradient id="taskbot-scene-glow" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#ecfff3"/><stop offset="1" stop-color="#f2edff"/></linearGradient>
+        <linearGradient id="taskbot-shell" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#eaf4f1"/></linearGradient>
+        <linearGradient id="taskbot-screen" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#263b54"/><stop offset="1" stop-color="#101e32"/></linearGradient>
+      </defs>
+      <ellipse cx="160" cy="204" rx="127" ry="12" fill="#72839a" opacity=".12"/>
+      <circle cx="158" cy="108" r="95" fill="url(#taskbot-scene-glow)"/>
+      <g class="study-books" stroke-linejoin="round">
+        <rect x="28" y="146" width="57" height="13" rx="4" fill="#b9e8cf" stroke="#75bd96" stroke-width="2"/>
+        <rect x="34" y="132" width="52" height="13" rx="4" fill="#e2d7ff" stroke="#a997d7" stroke-width="2"/>
+        <path d="M37 139h45" stroke="#fff" stroke-width="2" opacity=".8"/>
+      </g>
+      <g class="study-clock">
+        <circle cx="262" cy="105" r="25" fill="#fff" stroke="#b9a7e8" stroke-width="3"/>
+        <circle cx="262" cy="105" r="18" fill="#f3efff"/>
+        <path class="study-clock-hand study-clock-hand--minute" d="M262 105V91" stroke="#40b878" stroke-width="3" stroke-linecap="round"/>
+        <path class="study-clock-hand study-clock-hand--hour" d="M262 105l10 5" stroke="#7d69ba" stroke-width="3" stroke-linecap="round"/>
+        <path d="M258 77l4-7 4 7" fill="#b8e4c9" stroke="#75bd96" stroke-width="2"/>
+      </g>
+      <g class="celebration-task-card">
+        <rect x="231" y="135" width="56" height="42" rx="8" fill="#fff" stroke="#d7ccf0" stroke-width="2"/>
+        <path d="M240 147h22M240 158h17" stroke="#c2b8d7" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="272" cy="148" r="8" fill="#e6f8eb"/>
+        <path class="celebration-task-check" d="m268 148 3 3 6-7" fill="none" stroke="#21b86a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g class="study-robot">
+        <g class="robot-arm robot-arm--left">
+          <path d="M125 143 99 161" fill="none" stroke="#62bd8a" stroke-width="15" stroke-linecap="round"/>
+          <path d="M126 140 101 158" fill="none" stroke="url(#taskbot-shell)" stroke-width="10" stroke-linecap="round"/>
+          <ellipse cx="97" cy="162" rx="9" ry="7" fill="#fff" stroke="#b8cfc3" stroke-width="2"/>
+        </g>
+        <g class="robot-arm robot-arm--right">
+          <path d="m193 142 25 15" fill="none" stroke="#62bd8a" stroke-width="15" stroke-linecap="round"/>
+          <path d="m193 139 22 15" fill="none" stroke="url(#taskbot-shell)" stroke-width="10" stroke-linecap="round"/>
+          <ellipse cx="220" cy="158" rx="9" ry="7" fill="#fff" stroke="#b8cfc3" stroke-width="2"/>
+        </g>
+        <g class="robot-body">
+          <path d="M127 124q0-12 13-12h43q13 0 13 12v52h-69z" fill="url(#taskbot-shell)" stroke="#b8cfc3" stroke-width="3"/>
+          <path d="M144 176v9m35-9v9" stroke="#69bd8d" stroke-width="8" stroke-linecap="round"/>
+          <path d="M151 135h21" stroke="#7ec99b" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="robot-head">
+          <path d="M124 59q0-20 21-24l8-10 9 10q26 0 33 23l-2 46q-2 19-21 22h-31q-19-3-21-22z" fill="url(#taskbot-shell)" stroke="#b8cfc3" stroke-width="3"/>
+          <path d="M124 65q-12-2-14 10t11 15m87-25q12-2 14 10t-11 15" fill="#54b97e" stroke="#3b9b66" stroke-width="3"/>
+          <circle cx="118" cy="77" r="5" fill="#b9efce"/><circle cx="222" cy="77" r="5" fill="#b9efce"/>
+          <rect x="137" y="52" width="50" height="44" rx="15" fill="url(#taskbot-screen)"/>
+          <g class="robot-eyes robot-eyes--open">
+            <ellipse class="robot-eye" cx="151" cy="72" rx="4" ry="6" fill="#e7fff5"/>
+            <ellipse class="robot-eye" cx="174" cy="72" rx="4" ry="6" fill="#e7fff5"/>
+            <path d="M157 83q6 6 12 0" fill="none" stroke="#8be2bc" stroke-width="2" stroke-linecap="round"/>
+          </g>
+          <g class="robot-eyes robot-eyes--closed">
+            <path d="M146 73q5 5 10 0m13 0q5 5 10 0" fill="none" stroke="#b7f4d0" stroke-width="3" stroke-linecap="round"/>
+            <path d="M157 83q6 5 12 0" fill="none" stroke="#8be2bc" stroke-width="2" stroke-linecap="round"/>
+          </g>
+          <circle cx="140" cy="86" r="4" fill="#f3a5b4" opacity=".88"/><circle cx="184" cy="86" r="4" fill="#f3a5b4" opacity=".88"/>
+          <path d="M148 43h26" stroke="#b9e8cf" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <g class="study-pencil">
+          <path d="m211 163 18 14" stroke="#8c75c8" stroke-width="5" stroke-linecap="round"/>
+          <path d="m228 176 3 7-8-3" fill="#f3c87e" stroke="#bb9659" stroke-width="1"/>
+        </g>
+        <g class="robot-thumb">
+          <path d="M199 136q8-11 14-8l3 5 9-2q7 0 5 7l-6 14q-2 4-7 4h-13z" fill="#fff" stroke="#9cc8aa" stroke-width="2"/>
+          <path d="m213 133 2-11q2-6 6-3l1 10" fill="#fff" stroke="#9cc8aa" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M201 139h25" stroke="#59b879" stroke-width="3" stroke-linecap="round"/>
+        </g>
+      </g>
+      <path d="M20 183h280l-8 12H28z" fill="#bb9ce8"/>
+      <path d="M27 183h266v6H27z" fill="#d9caf5"/>
+      <g class="study-open-book">
+        <path d="M105 170q27-10 54 0v19q-27-10-54 0zm54 0q27-10 54 0v19q-27-10-54 0z" fill="#fff" stroke="#b9a7df" stroke-width="2"/>
+        <path d="M114 176q18-6 35 0m-35 6q18-6 35 0m20-6q18-6 35 0m-35 6q18-6 35 0" fill="none" stroke="#d2c8e4" stroke-width="1.5"/>
+      </g>
+      <g class="celebration-badge">
+        <circle cx="268" cy="50" r="18" fill="#3ec77b" stroke="#fff" stroke-width="3"/>
+        <path d="m259 50 6 6 12-14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g class="celebration-sparkles" fill="#e3b94f">
+        <path d="m83 83 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
+        <path d="m226 42 2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#8a72cb"/>
+        <circle cx="236" cy="123" r="3" fill="#5bc486"/>
+        <circle cx="91" cy="122" r="2.5" fill="#b59ae7"/>
+      </g>
+      <g class="celebration-confetti" stroke-linecap="round">
+        <path d="m92 42 4 7m-12 10 7-2m127-3 5-6m17 51 7 3m-149 2-5 5" stroke="#45c77c" stroke-width="4"/>
+        <path d="m111 57 5-6m107 83 5-5m-142 12 6 3" stroke="#aa91e0" stroke-width="4"/>
+        <circle cx="103" cy="113" r="3" fill="#f1ca74"/><circle cx="241" cy="70" r="3" fill="#f1ca74"/>
+      </g>
+    </svg>`;
+  }
+
   function studyRouteTasks(limit = 3) {
     const priorityScore = { high: 48, medium: 24, low: 0 };
     return tasks().filter(task => task.status !== 'completed').map(task => {
@@ -2267,7 +2364,7 @@
     const files = attachmentItems().filter(file => !app.query || `${file.name} ${file.subject} ${file.taskTitle}`.toLowerCase().includes(app.query.toLowerCase()));
     return `<div class="page-heading"><div><span class="eyebrow">TUS MATERIALES</span><h1>Biblioteca</h1><p>Archivos guardados en tu dispositivo, organizados por actividad.</p></div><button class="button button-primary" data-action="upload-file">↑ Subir archivo</button></div>
       <section class="panel"><div class="panel-heading"><div><h2>Archivos y fotografías</h2><p>PDF, Office, texto e imágenes · máximo 8 MB por archivo.</p></div><span class="tag">${files.length} archivos</span></div>
-      ${files.length ? `<div class="file-list">${files.map(file => `<div class="file-row" data-file-id="${esc(file.id || '')}" data-task-id="${esc(file.taskId || '')}"><span class="file-icon">${String(file.mimeType || file.type || '').startsWith('image/') ? '▧' : '▱'}</span><div><strong>${esc(file.name)}</strong><small>${esc(file.subject || 'Sin materia')} · ${esc(file.taskTitle || 'Biblioteca')} · ${esc(fmtDate(file.createdAt))}</small></div><span class="tag">${esc(formatBytes(file.size || file.blob?.size || 0))}</span><div class="row-actions"><button data-action="preview-file" aria-label="Vista previa de ${esc(file.name)}" title="Vista previa">◉</button><button data-action="download-file" aria-label="Descargar ${esc(file.name)}" title="Descargar">↓</button>${file.taskId ? '' : `<button data-action="delete-file" aria-label="Enviar archivo a papelera" title="Enviar a papelera">⌫</button>`}</div></div>`).join('')}</div>` : emptyState('Tu biblioteca está vacía', 'Adjunta archivos a una tarea o sube materiales aquí.', '▱')}
+      ${files.length ? `<div class="file-list">${files.map(file => `<div class="file-row" data-file-id="${esc(file.id || '')}" data-task-id="${esc(file.taskId || '')}"><span class="file-icon">${String(file.mimeType || file.type || '').startsWith('image/') ? '▧' : '▱'}</span><div><strong>${esc(file.name)}</strong><small>${esc(file.subject || 'Sin materia')} · ${esc(file.taskTitle || 'Biblioteca')} · ${esc(fmtDate(file.createdAt))}</small></div><span class="tag">${esc(formatBytes(file.size || file.blob?.size || 0))}</span><div class="row-actions"><button data-action="preview-file" aria-label="Vista previa de ${esc(file.name)}" title="Vista previa"><svg class="icon-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/></svg></button><button data-action="download-file" aria-label="Descargar ${esc(file.name)}" title="Descargar">↓</button>${file.taskId ? '' : `<button data-action="delete-file" aria-label="Enviar archivo a papelera" title="Enviar a papelera">⌫</button>`}</div></div>`).join('')}</div>` : emptyState('Tu biblioteca está vacía', 'Adjunta archivos a una tarea o sube materiales aquí.', '▱')}
       </section><input id="library-upload" class="hidden" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp">`;
   }
 
@@ -2290,7 +2387,7 @@
       ? app.currentMusicId
       : app.musicTracks[0]?.id || '';
     return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div><button class="button button-quiet" data-action="focus">◎ Enfocarme en una tarea</button></div>
-      <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span><div class="timer-display-row"><button type="button" class="pomodoro-mascot" data-taskbot-mascot aria-label="Taskbot te acompaña durante el Pomodoro" title="Taskbot te acompaña durante el Pomodoro">${taskbotMascotLayers()}</button><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
+      <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span>${taskbotStudyAnimation()}<div class="timer-display-row"><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
       <section class="panel"><div class="panel-heading"><div><h2>Sesiones completadas</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><div class="form-actions"><button class="button button-soft" data-action="save-study-duration">Guardar duración</button><button class="button button-quiet" data-action="cancel-study-duration">Cancelar</button></div>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
       <div class="study-playlist spotify-playlist"><div class="panel-heading"><div><h2>Spotify</h2><p>Enlaza una canción, álbum o playlist para reproducirla aquí.</p></div><span class="spotify-mark" aria-hidden="true">●</span></div>
         <form id="spotify-form" class="spotify-connect-form"><label>Enlace compartido de Spotify<input name="spotifyUrl" type="url" required maxlength="300" autocomplete="url" placeholder="https://open.spotify.com/playlist/..." value="${esc(spotifyUrl)}"></label><div class="spotify-form-actions"><button class="button button-soft button-small" type="submit">${spotify ? 'Actualizar enlace' : 'Conectar reproductor'}</button><button class="button button-quiet button-small" type="button" data-action="spotify-disconnect" ${spotify ? '' : 'disabled'}>Desconectar</button></div></form>
@@ -2353,11 +2450,11 @@
       : 'Verifica tu Gmail para proteger la recuperación de tu contraseña.';
     return `<div class="page-heading"><div><span class="eyebrow">A TU MANERA</span><h1>Configuración</h1><p>Personaliza TaskPro y administra tus datos.</p></div></div>
       <div class="settings-grid"><section class="panel"><h2>Mi perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><div class="form-actions"><button class="button button-soft" data-action="save-profile">Guardar perfil</button><button class="button button-quiet" data-action="cancel-profile">Cancelar</button></div></section>
-      <section class="panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tipo de letra (50 opciones)<select id="setting-font">${FONT_OPTIONS.map(font => `<option value="${font.id}" ${selectedFont === font.id ? 'selected' : ''}>${font.name}</option>`).join('')}</select></label><p id="font-preview" class="font-preview">Vista previa · TaskPro organiza tu día.</p><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><label class="settings-field">Color de fondo<input id="setting-background-color" type="color" value="${backgroundColor}"></label><label class="settings-field">Imagen de fondo (también se aplica a Taskbot)<input id="setting-background-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small id="background-image-status">${backgroundImageStatus}</small></label><div id="setting-background-preview" class="background-preview" role="img" aria-label="Vista previa del fondo"><span>Vista previa del fondo</span></div><button class="button button-quiet button-small" data-action="clear-background-image">${app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo'}</button><div class="form-actions"><button class="button button-soft" data-action="save-settings">Guardar preferencias</button><button class="button button-quiet" data-action="cancel-settings">Cancelar</button></div></section>
+      <section class="panel settings-preferences-panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tipo de letra (50 opciones)<select id="setting-font">${FONT_OPTIONS.map(font => `<option value="${font.id}" ${selectedFont === font.id ? 'selected' : ''}>${font.name}</option>`).join('')}</select></label><p id="font-preview" class="font-preview">Vista previa · TaskPro organiza tu día.</p><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><label class="settings-field">Color de fondo<input id="setting-background-color" type="color" value="${backgroundColor}"></label><label class="settings-field">Imagen de fondo (también se aplica a Taskbot)<input id="setting-background-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small id="background-image-status">${backgroundImageStatus}</small></label><div id="setting-background-preview" class="background-preview" role="img" aria-label="Vista previa del fondo"><span>Vista previa del fondo</span></div><button class="button button-quiet button-small" data-action="clear-background-image">${app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo'}</button><div class="form-actions"><button class="button button-soft" data-action="save-settings">Guardar preferencias</button><button class="button button-quiet" data-action="cancel-settings">Cancelar</button></div></section>
       <section class="panel"><h2>Recuperación de cuenta</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">${emailStatus}</p>${app.user.emailVerified ? '' : '<button class="button button-soft button-small" data-action="verify-email">Verificar correo</button>'}</section>
       <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Los datos de estudio se guardan en este dispositivo. La cuenta y la verificación de correo permiten iniciar sesión y recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
       <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><button class="button button-quiet button-small" style="margin-top:12px" data-view="trash">Abrir Papelera (${trash.length})</button></section>
-      <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" style="margin-left:7px" data-action="help-email">Enviar correo de ayuda</button></section></div>`;
+      <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><div class="settings-actions"><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" data-action="help-email">Enviar correo de ayuda</button></div></section></div>`;
   }
 
   function trashView() {
@@ -2403,7 +2500,6 @@
       app.view = app.view === 'focus' ? app.view : app.view;
       $('#current-section').textContent = names.search;
       content.innerHTML = `<div class="page-heading"><div><span class="eyebrow">RESULTADOS</span><h1>Buscar: “${esc(app.query)}”</h1><p>${foundTasks.length} tareas y ${foundNotes.length} notas</p></div></div><section class="panel"><div class="panel-heading"><h2>Tareas</h2></div><div class="task-list">${foundTasks.length ? foundTasks.map(item => taskRow(item, true)).join('') : '<p class="form-footnote">No hay tareas que coincidan.</p>'}</div></section><section class="panel"><div class="panel-heading"><h2>Notas</h2></div>${foundNotes.length ? `<div class="note-grid">${foundNotes.map(note => `<article class="note-card" data-id="${esc(note.id)}"><h3>${esc(note.title)}</h3><p>${esc(note.body)}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note">✎</button></div></article>`).join('')}</div>` : '<p class="form-footnote">No hay notas que coincidan.</p>'}</section>`;
-      addPageBack(content, true);
       translateUi($('#workspace'));
       return;
     }
@@ -2435,26 +2531,11 @@
     updateMusicControls();
     const motto = $('#daily-motto');
     if (motto) motto.textContent = dailyPhrase();
-    addPageBack(content);
     refreshTaskbotMascots();
     $('#task-count').textContent = String(tasks().filter(item => item.status !== 'completed').length);
     updateSyncStatus();
     updateTimerDisplay();
     translateUi($('#workspace'));
-  }
-
-  function addPageBack(content, force = false) {
-    if (['notes', 'library', 'study', 'grades', 'settings', 'tasks', 'calendar', 'profile'].includes(app.view)) return;
-    if (!force && ['home', 'focus'].includes(app.view)) return;
-    const heading = $('.page-heading', content);
-    if (!heading) return;
-    const button = document.createElement('button');
-    button.className = 'page-back';
-    button.type = 'button';
-    button.dataset.action = 'go-back';
-    button.setAttribute('aria-label', 'Volver a la vista anterior');
-    button.innerHTML = '<span aria-hidden="true">←</span> Atrás';
-    heading.prepend(button);
   }
 
   function showModal(templateId, fill) {
@@ -2941,10 +3022,12 @@
     const backdrop = holder.firstElementChild;
     $('#modal-root').replaceChildren(backdrop);
     $('.completion-title', backdrop).textContent = task.title;
+    const mascot = $('.completion-mascot', backdrop);
+    mascot.innerHTML = taskbotStudyAnimation('celebration');
+    mascot.setAttribute('aria-label', 'Taskbot celebra tu tarea completada');
     backdrop.addEventListener('click', event => {
       if (event.target.matches('[data-close]')) $('#modal-root').replaceChildren();
     });
-    refreshTaskbotMascots();
   }
 
   async function trashRecord(id) {
@@ -3397,6 +3480,8 @@
     const toggle = $('#timer-toggle');
     if (toggle) toggle.textContent = app.timer ? (english ? 'Pause' : 'Pausar') : (english ? 'Start' : 'Iniciar');
     const ring = $('.timer-ring');
+    const scene = $('[data-taskbot-scene="timer"]');
+    if (scene) scene.dataset.mode = app.isRest ? 'rest' : app.timer ? 'focus' : 'ready';
     if (ring) {
       const duration = app.isRest ? breakMinutes() * 60 : (app.activeStudyMinutes || configuredStudyMinutes()) * 60;
       const progress = 1 - app.secondsLeft / duration;
