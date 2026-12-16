@@ -6,7 +6,10 @@
   const AI_CONSENT_KEY = 'taskpro-taskbot-ai-consent';
   const PUSH_TOKEN_KEY = 'taskpro-push-device-token';
   const MAX_FILE_SIZE = 8 * 1024 * 1024;
+  const MAX_MUSIC_FILE_SIZE = 25 * 1024 * 1024;
   const MAX_PROFILE_IMAGE_SIZE = 10 * 1024 * 1024;
+  const SYNCABLE_RECORD_TYPES = new Set(['task', 'note', 'study', 'subject', 'instructor', 'practice', 'practice-settings']);
+  const PRACTICE_SETTINGS_ID = '00000000-0000-4000-8000-000000000001';
   const ALLOWED_TYPES = new Set([
     'application/pdf', 'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -114,15 +117,15 @@
     {
       title: { es: 'Prácticas empresariales', en: 'Work placement' },
       body: {
-        es: 'En Prácticas empresariales fija tu meta (hasta 900 horas) y usa el calendario mensual. Toca un día para registrar horas de la mañana o la tarde, empresa, actividad y supervisor. El total del día no puede superar 24 horas y tus registros se guardan en este dispositivo.',
-        en: 'In Work placement, set a target (up to 900 hours) and use the monthly calendar. Select a day to log morning or afternoon hours, company, activity, and supervisor. Daily entries cannot exceed 24 hours and are saved on this device.'
+        es: 'En Prácticas empresariales fija primero el nombre de tu empresa y una meta (hasta 900 horas). Luego usa el calendario mensual para registrar jornadas de mañana o tarde, actividades y supervisor. El total del día no puede superar 24 horas.',
+        en: 'In Work placement, first set your company name and hour target (up to 900). Then use the monthly calendar to log morning or afternoon shifts, activities, and supervisors. Daily entries cannot exceed 24 hours.'
       }
     },
     {
       title: { es: 'Estudio y concentración', en: 'Study and focus' },
       body: {
-        es: 'En Tiempo de estudio configura la duración que prefieras para una sesión, inicia el temporizador y revisa el historial de sesiones completadas. El modo de concentración muestra una sola tarea para ayudarte a enfocarte.',
-        en: 'In Study time, choose the session length you prefer, start the timer, and review completed sessions. Focus mode shows one task to help you concentrate.'
+        es: 'En Tiempo de estudio configura la duración, carga archivos de audio propios a Mi playlist offline y pulsa Iniciar. La música se reproduce desde este dispositivo mientras funciona el temporizador; la aplicación registra las sesiones completadas.',
+        en: 'In Study time, choose the session length, add your own audio files to My offline playlist, and press Start. Music plays from this device while the timer runs; completed sessions are recorded.'
       }
     },
     {
@@ -135,8 +138,8 @@
     {
       title: { es: 'Cuenta, recuperación y datos', en: 'Account, recovery, and data' },
       body: {
-        es: 'Las tareas, materias, notas y archivos se guardan en este dispositivo y no se sincronizan entre equipos. Para recuperar la contraseña usa ¿Olvidaste tu contraseña?; el envío del código requiere que el correo de recuperación esté configurado en el servidor.',
-        en: 'Tasks, subjects, notes, and files are stored on this device and are not synced between devices. To recover your password, use Forgot your password?; sending a code requires recovery email to be configured on the server.'
+        es: 'Inicia sesión con internet para sincronizar tareas, materias, notas, calificaciones, prácticas y sesiones entre tus dispositivos. Los archivos adjuntos, la biblioteca y la música permanecen locales. Para recuperar tu contraseña usa ¿Olvidaste tu contraseña? y verifica tu correo.',
+        en: 'Sign in while online to sync tasks, subjects, notes, grades, work-placement entries, and sessions across devices. Attachments, library files, and music stay local. Use Forgot your password? and verify your email to recover your password.'
       }
     }
   ];
@@ -171,6 +174,16 @@
     pendingBackgroundImage: '',
     ambientAudio: null,
     ambientTimer: null,
+    syncTimer: null,
+    syncing: false,
+    syncingUser: null,
+    syncRequested: false,
+    syncState: '',
+    remoteEnrollmentResult: null,
+    musicTracks: [],
+    musicUrl: null,
+    currentMusicId: '',
+    musicStartedByTimer: false,
     chatController: null,
     cycles: 0,
     toastTimer: null
@@ -272,7 +285,7 @@
     'Periodo actual · incluye estado y nota': 'Current term · includes result and grade',
     'Finaliza una tarea con estado y nota para ver tu periodo.': 'Complete a task and record its result and grade to see your term.',
     'A TU MANERA': 'YOUR WAY',
-    'Personaliza TaskPro y administra tus datos locales.': 'Customize TaskPro and manage your local data.',
+    'Personaliza TaskPro y administra tus datos.': 'Customize TaskPro and manage your data.',
     'Mi perfil': 'My profile',
     'Nombre': 'First name',
     'Apellidos': 'Last name',
@@ -292,7 +305,7 @@
     'Correo verificado. Puedes recuperar tu contraseña mediante un código enviado a esta dirección.': 'Email verified. You can recover your password with a code sent to this address.',
     'Verifica tu Gmail para proteger la recuperación de tu contraseña.': 'Verify your Gmail address to protect password recovery.',
     'Verificar correo': 'Verify email',
-    'Se enviará un código a tu Gmail para proteger la recuperación por correo. Las tareas y notas permanecen en este dispositivo.': 'A code will be sent to your Gmail to protect email recovery. Tasks and notes remain on this device.',
+    'Se enviará un código a tu Gmail para proteger la recuperación por correo. Tus datos se guardan primero en este dispositivo y, con conexión, se sincronizan en tu cuenta.': 'A code will be sent to your Gmail to protect email recovery. Your data is saved on this device first and syncs to your account when connected.',
     '¿Olvidaste tu contraseña?': 'Forgot your password?',
     'Recupera tu cuenta': 'Recover your account',
     'Te enviaremos un código de 6 dígitos al Gmail verificado de tu cuenta.': 'We will send a 6-digit code to the verified Gmail address on your account.',
@@ -429,8 +442,8 @@
     ,'Deja solo una tarea en pantalla y trabaja sin distracciones.': 'Keep one task on screen and work without distractions.'
     ,'Elegir tarea →': 'Choose a task →'
     ,'A TU MANERA': 'YOUR WAY'
-    ,'Personaliza TaskPro y administra tus datos locales.': 'Customize TaskPro and manage your local data.'
-    ,'Los datos de estudio se guardan en este dispositivo. La cuenta y la verificación de correo permiten iniciar sesión y recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.': 'Study data is stored on this device. Your account and verified email enable sign-in and recovery; passwords are derived with PBKDF2 and never stored in readable form. Do not reuse passwords from other services.'
+    ,'Personaliza TaskPro y administra tus datos.': 'Customize TaskPro and manage your data.'
+    ,'Tus tareas, notas, materias, calificaciones, prácticas y sesiones se guardan primero aquí y se sincronizan con tu cuenta cuando el servidor está disponible. Los archivos adjuntos, la Biblioteca y la playlist permanecen en este dispositivo. La verificación de correo permite recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.': 'Your tasks, notes, subjects, grades, placements, and study sessions are saved here first and sync to your account when the server is available. Attachments, Library files, and playlists stay on this device. Email verification enables account recovery; passwords are derived with PBKDF2 and never stored in readable form. Do not reuse passwords from other services.'
     ,'Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.': 'Push notifications may arrive while TaskPro is closed when the server is configured, this device has permission, and it is online. Only identifiers and due times are synced, not task content.'
     ,'Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.': 'Export a backup of your records. Importing adds or updates items for this account.'
     ,'Abrir Papelera': 'Open Trash'
@@ -498,7 +511,7 @@
     ,'Confía en todo lo que estás construyendo.': 'Trust what you are building.'
     ,'Un pequeño avance sigue siendo un avance.': 'Small progress is still progress.'
     ,'RECUPERA LO QUE NECESITES': 'RECOVER WHAT YOU NEED'
-    ,'Los elementos eliminados se conservan en este dispositivo hasta que los elimines permanentemente.': 'Deleted items stay on this device until you permanently remove them.'
+    ,'Los elementos eliminados se conservan en la Papelera de este dispositivo; los registros compatibles también se sincronizan con tu cuenta.': 'Deleted items stay in this device’s Trash; supported records also sync to your account.'
     ,'Imprimir / PDF': 'Print / PDF'
     ,'escala de 0 a 100': 'scale of 0 to 100'
     ,'Ej. 75': 'e.g. 75'
@@ -677,13 +690,17 @@
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 1);
+      const request = indexedDB.open(DB_NAME, 2);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains('users')) db.createObjectStore('users', { keyPath: 'document' });
         if (!db.objectStoreNames.contains('records')) {
           const records = db.createObjectStore('records', { keyPath: 'id' });
           records.createIndex('userId', 'userId', { unique: false });
+        }
+        if (!db.objectStoreNames.contains('music')) {
+          const music = db.createObjectStore('music', { keyPath: 'id' });
+          music.createIndex('userId', 'userId', { unique: false });
         }
       };
       request.onsuccess = () => resolve(request.result);
@@ -713,6 +730,7 @@
     const index = app.records.findIndex(item => item.id === record.id);
     if (index >= 0) app.records[index] = record;
     else app.records.unshift(record);
+    scheduleCloudSync();
     return record;
   }
 
@@ -1077,6 +1095,270 @@
     return result;
   }
 
+  async function authSyncRequest(payload, token) {
+    let response;
+    try {
+      response = await fetch('./api/auth.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        cache: 'no-store',
+        body: JSON.stringify({ action: 'sync-records', ...payload })
+      });
+    } catch {
+      throw new AuthApiError('No se pudo contactar el servicio de sincronización.', 0, 'unavailable');
+    }
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new AuthApiError('El servicio de sincronización no está disponible.', response.status, 'unavailable');
+    }
+    if (!response.ok) {
+      throw new AuthApiError(result.error || 'No se pudieron sincronizar tus datos.', response.status, result.code || 'request_failed');
+    }
+    return result;
+  }
+
+  function updateSyncStatus() {
+    if (app.syncState === 'syncing') {
+      setStatus('● Sincronizando tus datos...');
+      return;
+    }
+    if (app.syncState === 'conflict') {
+      setStatus('● Cambios simultáneos: se conservó una copia de cada cambio.');
+      return;
+    }
+    if (app.syncState === 'error') {
+      setStatus('● Sincronización pendiente · tus cambios siguen guardados en este dispositivo.');
+      return;
+    }
+    if (app.user?.syncToken && app.syncState === 'synced') {
+      setStatus('● Sincronizado entre tus dispositivos');
+      return;
+    }
+    setStatus(navigator.onLine ? '● Guardado en este dispositivo' : '● Sin conexión · guardado local');
+  }
+
+  function scheduleCloudSync() {
+    if (!app.user?.syncToken || !navigator.onLine) return;
+    if (app.syncing) {
+      app.syncRequested = true;
+      return;
+    }
+    window.clearTimeout(app.syncTimer);
+    app.syncTimer = window.setTimeout(() => {
+      syncRemoteRecords().catch(error => {
+        console.error('TaskPro no pudo sincronizar los registros.', error);
+        app.syncState = 'error';
+        updateSyncStatus();
+      });
+    }, 900);
+  }
+
+  function cloudRecord(record) {
+    const copy = { ...record, syncVersion: Number(record.syncVersion) || 0 };
+    if (copy.type === 'task') copy.attachments = [];
+    return copy;
+  }
+
+  function makeSyncBatches(records) {
+    const batches = [];
+    let batch = [];
+    const byteLength = value => new TextEncoder().encode(JSON.stringify(value)).length;
+    for (const record of records) {
+      const candidate = cloudRecord(record);
+      const next = [...batch, candidate];
+      if (batch.length && (next.length > 40 || byteLength(next) > 180000)) {
+        batches.push(batch);
+        batch = [candidate];
+      } else {
+        batch = next;
+      }
+      if (byteLength(batch) > 200000) {
+        throw new Error('Un registro supera el tamaño permitido para sincronizar.');
+      }
+    }
+    if (batch.length) batches.push(batch);
+    return batches;
+  }
+
+  function replaceCachedRecord(record) {
+    const index = app.records.findIndex(item => item.id === record.id);
+    if (index >= 0) app.records[index] = record;
+    else app.records.unshift(record);
+  }
+
+  async function persistRemoteRecord(record, user) {
+    if (app.user !== user) return false;
+    if (record.type === 'practice-settings') {
+      user.settings = { ...(user.settings || {}), practiceCompany: record.company || '' };
+      await storeRequest('users', 'put', user);
+      if (app.user !== user) return false;
+    }
+    await storeRequest('records', 'put', record);
+    if (app.user !== user) return false;
+    replaceCachedRecord(record);
+    return true;
+  }
+
+  function preserveSyncConflict(record) {
+    const copy = {
+      ...record,
+      id: newId(),
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+      syncVersion: 0
+    };
+    if (copy.title) copy.title = `${copy.title} (copia por conflicto)`;
+    else if (copy.name) copy.name = `${copy.name} (copia por conflicto)`;
+    if (copy.type === 'task') copy.attachments = [];
+    return copy;
+  }
+
+  async function syncRemoteRecords() {
+    if (!app.user?.syncToken || !navigator.onLine || app.syncing) return false;
+    const syncUser = app.user;
+    const syncToken = syncUser.syncToken;
+    app.syncing = true;
+    app.syncingUser = syncUser;
+    app.syncState = 'syncing';
+    updateSyncStatus();
+    let conflictCount = 0;
+    let changedRemoteRecords = false;
+    try {
+      const localRecords = app.records.filter(record => SYNCABLE_RECORD_TYPES.has(record.type) && !record.purgePending);
+      const conflictCopies = [];
+      for (const batch of makeSyncBatches(localRecords)) {
+        if (app.user !== syncUser) return false;
+        const result = await authSyncRequest({ records: batch }, syncToken);
+        if (app.user !== syncUser) return false;
+        for (const item of result.versions || []) {
+          const local = app.records.find(record => record.id === item.id);
+          if (!local) continue;
+          local.syncVersion = item.version;
+          await storeRequest('records', 'put', local);
+          if (app.user !== syncUser) return false;
+        }
+        for (const conflict of result.conflicts || []) {
+          if (app.user !== syncUser) return false;
+          const local = app.records.find(record => record.id === conflict.id);
+          if (!local) continue;
+          const remote = { ...conflict.record, syncVersion: conflict.version };
+          if (local.type === 'practice-settings') {
+            const localUpdatedAt = Date.parse(local.updatedAt) || 0;
+            const remoteUpdatedAt = Date.parse(remote.updatedAt) || 0;
+            const localWins = localUpdatedAt > remoteUpdatedAt;
+            const winner = localWins
+              ? { ...local, syncVersion: conflict.version }
+              : remote;
+            await persistRemoteRecord(winner, syncUser);
+            if (localWins) app.syncRequested = true;
+            changedRemoteRecords = true;
+            continue;
+          }
+          if (!remote.purged) {
+            const copy = preserveSyncConflict(local);
+            conflictCopies.push(copy);
+            await storeRequest('records', 'put', copy);
+            if (app.user !== syncUser) return false;
+            replaceCachedRecord(copy);
+            conflictCount += 1;
+          }
+          await persistRemoteRecord(remote, syncUser);
+          if (app.user !== syncUser) return false;
+          changedRemoteRecords = true;
+        }
+      }
+      if (conflictCopies.length) {
+        for (const batch of makeSyncBatches(conflictCopies)) {
+          if (app.user !== syncUser) return false;
+          const result = await authSyncRequest({ records: batch }, syncToken);
+          if (app.user !== syncUser) return false;
+          for (const item of result.versions || []) {
+            const local = app.records.find(record => record.id === item.id);
+            if (!local) continue;
+            local.syncVersion = item.version;
+            await storeRequest('records', 'put', local);
+            if (app.user !== syncUser) return false;
+          }
+        }
+      }
+
+      const purgeIds = app.records.filter(record => record.purgePending).map(record => record.id);
+      for (let index = 0; index < purgeIds.length; index += 40) {
+        if (app.user !== syncUser) return false;
+        const result = await authSyncRequest({ deletedIds: purgeIds.slice(index, index + 40) }, syncToken);
+        if (app.user !== syncUser) return false;
+        for (const item of result.versions || []) {
+          const tombstone = {
+            id: item.id,
+            type: 'deleted',
+            userId: app.user.document,
+            deleted: true,
+            purged: true,
+            updatedAt: nowIso(),
+            syncVersion: item.version
+          };
+          await storeRequest('records', 'put', tombstone);
+          if (app.user !== syncUser) return false;
+          replaceCachedRecord(tombstone);
+          changedRemoteRecords = true;
+        }
+      }
+
+      let cursor = '';
+      do {
+        if (app.user !== syncUser) return false;
+        const result = await authSyncRequest({ cursor }, syncToken);
+        if (app.user !== syncUser) return false;
+        for (const remote of result.records || []) {
+          if (app.user !== syncUser) return false;
+          const local = app.records.find(record => record.id === remote.id);
+          if (!local || Number(remote.syncVersion) > Number(local.syncVersion || 0)) {
+            const merged = remote.type === 'task' && local?.attachments?.length
+              ? { ...remote, attachments: local.attachments }
+              : remote;
+            await persistRemoteRecord(merged, syncUser);
+            if (app.user !== syncUser) return false;
+            changedRemoteRecords = true;
+          }
+        }
+        cursor = result.nextCursor || '';
+      } while (cursor);
+
+      if (app.user !== syncUser) return false;
+      app.syncState = conflictCount ? 'conflict' : 'synced';
+      const activeElement = document.activeElement;
+      const isEditing = $('#content').contains(activeElement)
+        && ['INPUT', 'SELECT', 'TEXTAREA'].includes(activeElement.tagName);
+      if (changedRemoteRecords && !isEditing) {
+        render();
+      } else {
+        updateSyncStatus();
+      }
+      return true;
+    } catch (error) {
+      if (app.user !== syncUser) return false;
+      console.error('TaskPro no pudo sincronizar los registros.', error);
+      app.syncState = 'error';
+      updateSyncStatus();
+      return false;
+    } finally {
+      if (app.syncingUser === syncUser) {
+        app.syncing = false;
+        app.syncingUser = null;
+      }
+      if (app.syncingUser === null && app.syncRequested) {
+        app.syncRequested = false;
+        scheduleCloudSync();
+      }
+    }
+  }
+
   function authAccountPayload(user) {
     return {
       document: user.document,
@@ -1096,8 +1378,10 @@
     try {
       const result = await authRequest('enroll', authAccountPayload(user));
       user.emailVerified = result.emailVerified;
+      user.syncToken = result.sessionToken || user.syncToken || '';
       await storeRequest('users', 'put', user);
       app.user = user;
+      app.remoteEnrollmentResult = result;
       return result;
     } catch (error) {
       console.warn('No se pudo sincronizar la cuenta con el servicio de recuperación.', error.message);
@@ -1152,6 +1436,7 @@
       const account = {
         ...localUser,
         ...result.account,
+        syncToken: result.sessionToken || localUser?.syncToken || '',
         profileImage: localUser?.profileImage,
         settings: { ...(localUser?.settings || {}), ...result.account.settings }
       };
@@ -1172,6 +1457,7 @@
     try {
       result = await authRequest('enroll', authAccountPayload(app.user));
       app.user.emailVerified = result.emailVerified;
+      app.user.syncToken = result.sessionToken || app.user.syncToken || '';
       await storeRequest('users', 'put', app.user);
       if (result.emailVerified) {
         render();
@@ -1184,7 +1470,8 @@
     const { form, backdrop } = showModal('verify-email-modal-template');
     $('#resend-verify-email', backdrop).addEventListener('click', async () => {
       const sent = await syncRemoteAccount(app.user);
-      if (sent?.verificationRequired) toast(`Código enviado a ${sent.emailHint}. Revisa también la carpeta de spam.`);
+      if (sent?.verificationRequired && sent.verificationSent) toast(`Código enviado a ${sent.emailHint}. Revisa también la carpeta de spam.`);
+      else if (sent?.verificationRequired) toast('La cuenta está sincronizada, pero el código no se envió. Revisa la configuración del correo del servidor.');
       else if (!sent) toast('No se pudo enviar el código. Inténtalo más tarde.');
     });
     form.addEventListener('submit', async event => {
@@ -1244,14 +1531,16 @@
     const remembered = saveLoginSession(doc);
     app.user = user;
     await enterWorkspace();
-    const enrollment = await syncRemoteAccount(user);
+    const enrollment = app.remoteEnrollmentResult;
     const sessionMessage = remembered
       ? 'Cuenta creada y sesión guardada en este dispositivo.'
       : 'Cuenta creada. La sesión solo durará mientras esta pestaña permanezca abierta.';
     toast(!enrollment
-      ? `${sessionMessage} La recuperación por correo necesita que el servicio esté configurado.`
+      ? `${sessionMessage} La sincronización quedó pendiente; revisa tu conexión y vuelve a iniciar sesión.`
       : enrollment.verificationRequired
-        ? `${sessionMessage} Enviamos un código a ${enrollment.emailHint}; verifica el correo en Configuración.`
+        ? enrollment.verificationSent
+          ? `${sessionMessage} Enviamos un código a ${enrollment.emailHint}; verifica el correo en Configuración.`
+          : `${sessionMessage} La cuenta se guardó en el servidor; configura el envío de correo para recibir códigos.`
         : sessionMessage);
   }
 
@@ -1273,6 +1562,7 @@
         user = {
           ...localUser,
           ...result.account,
+          syncToken: result.sessionToken || localUser?.syncToken || '',
           profileImage: localUser?.profileImage,
           settings: { ...(localUser?.settings || {}), ...result.account.settings }
         };
@@ -1303,22 +1593,28 @@
     app.user = user;
     await enterWorkspace();
     if (enrollLocalAccount) {
-      const enrollment = await syncRemoteAccount(user);
+      const enrollment = app.remoteEnrollmentResult;
       if (enrollment?.verificationRequired) {
-        toast(`Enviamos un código a ${enrollment.emailHint}. Verifica tu correo en Configuración para habilitar la recuperación.`);
+        toast(enrollment.verificationSent
+          ? `Enviamos un código a ${enrollment.emailHint}. Verifica tu correo en Configuración para habilitar la recuperación.`
+          : 'La cuenta y tus registros ya se guardaron en el servidor. Configura el correo de recuperación para recibir códigos.');
       } else if (!enrollment) {
-        toast('Inicio local correcto. La recuperación por correo necesita que el servicio esté configurado.');
+        toast('Inicio local correcto. La sincronización con el servidor quedó pendiente; revisa tu conexión e inténtalo más tarde.');
       }
     } else if (remoteUnavailable && localUser && !localUser.emailVerified) {
-      const enrollment = await syncRemoteAccount(user);
+      const enrollment = app.remoteEnrollmentResult;
       if (enrollment?.verificationRequired) {
-        toast(`Enviamos un código a ${enrollment.emailHint}. Verifica tu correo en Configuración para habilitar la recuperación.`);
+        toast(enrollment.verificationSent
+          ? `Enviamos un código a ${enrollment.emailHint}. Verifica tu correo en Configuración para habilitar la recuperación.`
+          : 'La cuenta y tus registros ya se guardaron en el servidor. Configura el correo de recuperación para recibir códigos.');
       }
     }
     if (!remembered) toast('El navegador no permitió recordar esta sesión; seguirá abierta en esta pestaña.');
   }
 
   async function enterWorkspace() {
+    app.remoteEnrollmentResult = null;
+    app.syncState = '';
     $('#auth').classList.add('hidden');
     $('#workspace').classList.remove('hidden');
     $('#workspace').classList.toggle('sidebar-collapsed', Boolean(app.user.settings?.sidebarCollapsed));
@@ -1339,7 +1635,17 @@
       }
     }
     await refreshRecords();
+    app.musicTracks = await storeRequest('music', 'getAllByUser', app.user.document);
     render();
+    if (!app.user.syncToken && navigator.onLine) {
+      app.remoteEnrollmentResult = await syncRemoteAccount(app.user);
+    }
+    if (app.user.syncToken && navigator.onLine) {
+      await syncRemoteRecords();
+    } else if (navigator.onLine && app.remoteEnrollmentResult === null) {
+      app.syncState = 'error';
+      updateSyncStatus();
+    }
     if (readPushToken()) await syncPushRemindersWithNotice();
     checkReminders();
     if (!app.reminderTimer) app.reminderTimer = window.setInterval(checkReminders, 60000);
@@ -1355,6 +1661,18 @@
     await clearPushScheduleOnSignOut();
     closeChat();
     stopAmbientSound();
+    clearTimeout(app.syncTimer);
+    app.syncTimer = null;
+    app.syncing = false;
+    app.syncingUser = null;
+    app.syncRequested = false;
+    const studyAudio = $('#study-audio');
+    studyAudio.pause();
+    studyAudio.removeAttribute('src');
+    if (app.musicUrl) URL.revokeObjectURL(app.musicUrl);
+    app.musicUrl = null;
+    app.currentMusicId = '';
+    app.musicStartedByTimer = false;
     clearInterval(app.timer);
     app.timer = null;
     clearInterval(app.reminderTimer);
@@ -1610,8 +1928,8 @@
       return `<article class="instructor-card" data-id="${esc(instructor.id)}"><span class="subject-icon" aria-hidden="true">♙</span><div class="instructor-card-copy"><strong>${esc(instructor.name)}</strong><small>${assigned} ${english ? 'subjects' : 'materias'}${isDefault ? ` · ${english ? 'default for all' : 'predeterminado para todas'}` : ''}</small></div><div class="row-actions"><button data-action="edit-instructor" data-id="${esc(instructor.id)}" aria-label="${english ? 'Edit instructor' : 'Editar instructor'}" title="${english ? 'Edit' : 'Editar'}">✎</button><button data-action="delete-instructor" data-id="${esc(instructor.id)}" aria-label="${english ? 'Delete instructor' : 'Eliminar instructor'}" title="${english ? 'Delete' : 'Eliminar'}">⌫</button></div></article>`;
     }).join('');
     return `<div class="page-heading"><div><span class="eyebrow">${english ? 'ACADEMIC DIRECTORY' : 'DIRECTORIO ACADÉMICO'}</span><h1>${english ? 'Instructors' : 'Instructores'}</h1><p>${english ? 'Register instructors once and assign them to your subjects.' : 'Registra cada instructor una sola vez y asígnalo a tus materias.'}</p></div><button class="button button-primary" data-action="new-instructor">＋ ${english ? 'Add instructor' : 'Agregar instructor'}</button></div>
-      <div class="instructor-directory"><section class="panel"><div class="panel-heading"><div><h2>${english ? 'Default instructor' : 'Instructor predeterminado'}</h2><p>${english ? 'New subjects will use this instructor automatically.' : 'Las materias nuevas usarán este instructor automáticamente.'}</p></div></div>
-        <form id="default-instructor-form" class="default-instructor-form"><label class="settings-field">${english ? 'Use for all subjects' : 'Usar en todas las materias'}<select name="instructorId"><option value="">${english ? 'No shared default' : 'Sin instructor compartido'}</option>${list.map(item => `<option value="${esc(item.id)}" ${selected === item.id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label><button class="button button-soft" type="submit">${english ? 'Save default' : 'Guardar predeterminado'}</button></form>
+      <div class="instructor-directory">      <section class="panel"><div class="panel-heading"><div><h2>${english ? 'Default instructor' : 'Instructor predeterminado'}</h2><p>${english ? 'New subjects will use this instructor automatically.' : 'Las materias nuevas usarán este instructor automáticamente.'}</p></div></div>
+        <form id="default-instructor-form" class="default-instructor-form"><label class="settings-field">${english ? 'Use for all subjects' : 'Usar en todas las materias'}<select name="instructorId"><option value="">${english ? 'No shared default' : 'Sin instructor compartido'}</option>${list.map(item => `<option value="${esc(item.id)}" ${selected === item.id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label><div class="form-actions"><button class="button button-soft" type="submit">${english ? 'Save default' : 'Guardar predeterminado'}</button><button class="button button-quiet" type="reset">${english ? 'Cancel' : 'Cancelar'}</button></div></form>
       </section><section class="panel"><div class="panel-heading"><div><h2>${english ? 'Your instructors' : 'Tus instructores'}</h2><p>${list.length} ${english ? 'registered' : 'registrados'}</p></div></div>${list.length ? `<div class="instructor-grid">${cards}</div>` : `<div class="empty-state"><p>${english ? 'Add an instructor to select them when creating a subject.' : 'Agrega un instructor para poder seleccionarlo al crear una materia.'}</p></div>`}</section></div>`;
   }
 
@@ -1625,6 +1943,7 @@
     const selectedDate = app.selectedPracticeDate || todayKey;
     app.selectedPracticeDate = selectedDate;
     const target = Number(app.user.settings?.practiceTargetHours) || 900;
+    const company = String(app.user.settings?.practiceCompany || '');
     const progress = Math.min(100, Math.round(hours / target * 100));
     const month = app.practiceMonth;
     const first = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -1662,7 +1981,8 @@
     const monthLabel = new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(month);
     return `<div class="page-heading"><div><span class="eyebrow">${english ? 'LEARN THROUGH EXPERIENCE' : 'APRENDE EN LA EXPERIENCIA'}</span><h1>${english ? 'Work placement' : 'Prácticas empresariales'}</h1><p>${english ? 'Keep track of your workplace activities and hours.' : 'Lleva el registro de tus actividades y horas en la empresa.'}</p></div></div>
       <section class="panel practice-summary"><div class="practice-total"><span class="stat-icon">◷</span><div><strong>${hours.toLocaleString(dateLocale())} / ${target}</strong><small>${english ? 'hours completed / target' : 'horas registradas / meta'}</small><div class="practice-progress" role="progressbar" aria-label="${english ? 'Practice hour progress' : 'Progreso de horas de práctica'}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div></div></div>
-        <form id="practice-target-form" class="practice-target-form"><label>${english ? 'Your hour target (max 900)' : 'Meta de horas (máximo 900)'}<input name="target" type="number" min="1" max="900" step="1" value="${target}" required></label><button class="button button-soft" type="submit">${english ? 'Save target' : 'Guardar meta'}</button></form>
+        <form id="practice-company-form" class="practice-preference-form"><label>${english ? 'Company name for your work placement' : 'Nombre de la empresa de prácticas'}<input name="company" maxlength="100" value="${esc(company)}" required placeholder="${english ? 'Set once; used for every workday' : 'Se define una vez y se usa en cada jornada'}"></label><div class="form-actions"><button class="button button-soft" type="submit">${english ? 'Save company' : 'Guardar empresa'}</button><button class="button button-quiet" type="reset">${english ? 'Cancel' : 'Cancelar'}</button></div></form>
+        <form id="practice-target-form" class="practice-target-form"><label>${english ? 'Your hour target (max 900)' : 'Meta de horas (máximo 900)'}<input name="target" type="number" min="1" max="900" step="1" value="${target}" required></label><div class="form-actions"><button class="button button-soft" type="submit">${english ? 'Save target' : 'Guardar meta'}</button><button class="button button-quiet" type="reset">${english ? 'Cancel' : 'Cancelar'}</button></div></form>
       </section>
       <section class="panel"><div class="practice-calendar-toolbar"><button class="icon-button" data-action="practice-month-prev" aria-label="${english ? 'Previous month' : 'Mes anterior'}">‹</button><h2 class="practice-month-title">${esc(monthLabel)}</h2><button class="icon-button" data-action="practice-month-next" aria-label="${english ? 'Next month' : 'Mes siguiente'}">›</button><button class="text-button" data-action="practice-month-today">${english ? 'Today' : 'Hoy'}</button></div>
         <div class="practice-calendar" role="grid" aria-label="${english ? 'Practice hours calendar' : 'Calendario de horas de práctica'}">${weekdays.map(day => `<span class="practice-weekday" role="columnheader">${esc(day)}</span>`).join('')}${days}</div>
@@ -1671,8 +1991,8 @@
         <div class="practice-entry-list">${rows || `<div class="practice-empty">${english ? 'No hours recorded for this day. Select a work period to add an entry.' : 'No hay horas registradas este día. Elige la jornada y agrega un registro.'}</div>`}</div>
       </section><section class="panel"><div class="panel-heading"><div><h2>${english ? 'Add hours to this day' : 'Agregar horas a este día'}</h2><p>${esc(selectedLabel)}</p></div></div>
         <form id="practice-form" class="practice-form">
+          <p class="practice-company-current">${english ? 'Company' : 'Empresa'}: <strong>${esc(company || (english ? 'Set a company above first' : 'Configura primero la empresa arriba'))}</strong></p>
           <label class="settings-field">${english ? 'Work period' : 'Jornada'}<select name="shift" required><option value="morning">${english ? 'Morning' : 'Mañana'}</option><option value="afternoon">${english ? 'Afternoon' : 'Tarde'}</option></select></label>
-          <label class="settings-field">${english ? 'Company' : 'Empresa'}<input name="company" required maxlength="100" placeholder="${english ? 'Company name' : 'Nombre de la empresa'}"></label>
           <label class="settings-field">${english ? 'Activity or learning' : 'Actividad o aprendizaje'}<input name="activity" required maxlength="160" placeholder="${english ? 'What did you work on?' : '¿En qué trabajaste?'}"></label>
           <label class="settings-field">${english ? 'Hours (max 24 per day)' : 'Horas (máximo 24 por día)'}<input name="hours" type="number" min="0.25" max="24" step="0.25" required placeholder="Ej. 4"></label>
           <label class="settings-field">${english ? 'Instructor or supervisor (optional)' : 'Instructor o supervisor (opcional)'}<input name="supervisor" maxlength="100"></label>
@@ -1754,9 +2074,16 @@
     const sessions = active('study').filter(session => session.completed !== false);
     const recent = sessions.slice(0, 8);
     const studyDuration = configuredStudyMinutes();
+    const selectedMusic = app.musicTracks.some(track => track.id === app.currentMusicId)
+      ? app.currentMusicId
+      : app.musicTracks[0]?.id || '';
     return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div><button class="button button-quiet" data-action="focus">◎ Enfocarme en una tarea</button></div>
       <div class="study-layout"><section class="panel timer-card"><div><span class="timer-mode" id="timer-mode">Bloque de estudio · ciclo ${(app.cycles % 4) + 1} de 4</span><div class="timer-ring"><span class="timer-time" id="timer-display">${formatTimer(app.secondsLeft)}</span></div><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">Iniciar</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div></div></section>
-      <section class="panel"><div class="panel-heading"><div><h2>Sesiones completadas</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><button class="button button-soft" style="margin-top:10px" data-action="save-study-duration">Guardar duración</button>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
+      <section class="panel"><div class="panel-heading"><div><h2>Sesiones completadas</h2><p>${studyMinutes()} minutos registrados</p></div></div><label class="settings-field">Duración de estudio (minutos)<input id="study-duration" type="number" min="1" max="1440" step="1" value="${studyDuration}"></label><small class="study-duration-hint">De 1 a 1440 minutos. El cambio se aplica al siguiente bloque.</small><div class="form-actions"><button class="button button-soft" data-action="save-study-duration">Guardar duración</button><button class="button button-quiet" data-action="cancel-study-duration">Cancelar</button></div>${recent.length ? `<div class="session-history">${recent.map(session => `<div class="session-row"><span>${esc(session.subject || 'Estudio libre')} · ${esc(fmtDate(session.createdAt))}</span><strong>${Number(session.minutes)} min</strong></div>`).join('')}</div>` : `<div class="empty-state"><p>Las sesiones completadas aparecerán aquí.</p></div>`}
+      <div class="study-playlist"><div class="panel-heading"><div><h2>Mi playlist offline</h2><p>Agrega canciones de tu dispositivo; no necesitas internet.</p></div></div><label class="music-upload">＋ Agregar canciones<input id="music-upload" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" multiple></label>
+        <div class="music-player"><select id="music-track-select" aria-label="Seleccionar canción">${app.musicTracks.length ? app.musicTracks.map(track => `<option value="${esc(track.id)}" ${selectedMusic === track.id ? 'selected' : ''}>${esc(track.name)}</option>`).join('') : '<option value="">Agrega canciones a tu playlist</option>'}</select><button class="button button-quiet button-small" data-action="music-toggle" ${app.musicTracks.length ? '' : 'disabled'}>Reproducir</button><button class="button button-quiet button-small" data-action="music-next" aria-label="Siguiente canción" ${app.musicTracks.length ? '' : 'disabled'}>Siguiente →</button></div>
+        ${app.musicTracks.length ? `<div class="music-track-list">${app.musicTracks.map(track => `<div class="music-track"><span>${esc(track.name)} <small>${formatBytes(track.size)}</small></span><button class="icon-quiet" data-action="music-remove" data-id="${esc(track.id)}" aria-label="Quitar ${esc(track.name)} de la playlist">×</button></div>`).join('')}</div>` : '<p class="music-empty">Tus canciones solo se guardan en este dispositivo. El temporizador las reproduce al iniciar el estudio.</p>'}
+      </div>
       <div class="panel-heading" style="margin-top:20px"><div><h2>Modo concentración</h2><p>Deja solo una tarea en pantalla y trabaja sin distracciones.</p></div></div><button class="button button-soft" data-action="focus">Elegir tarea →</button></section></div>`;
   }
 
@@ -1786,7 +2113,7 @@
       const score = values.reduce((sum, item) => sum + item, 0) / values.length;
       return `<div class="bar-column"><strong>${score.toFixed(1)}</strong><i style="height:${Math.max(3, Math.min(100, score))}%"></i><span class="subject-label"><span class="subject-icon" aria-hidden="true">${subjectIcon(subject)}</span>${esc(subject)}</span></div>`;
     }).join('')}</div>` : emptyState('Sin calificaciones todavía', 'Cuando recibas una nota, agrégala aquí y relaciónala con una tarea finalizada.', '⌁');
-    return `<div class="page-heading"><div><span class="eyebrow">REVISA TU PROGRESO</span><h1>Notas y reportes</h1><p>Promedios del periodo de cuatro meses y herramientas para planear.</p></div><div class="heading-actions"><button class="button button-quiet" data-action="export-csv">↓ Excel (CSV)</button><button class="button button-quiet" data-action="export-word">↓ Word</button><button class="button button-quiet" data-action="print-report">Imprimir / PDF</button></div></div>
+    return `    <div class="page-heading"><div><span class="eyebrow">REVISA TU PROGRESO</span><h1>Notas y reportes</h1><p>Promedios del periodo de cuatro meses y herramientas para planear.</p></div><div class="grade-export-actions"><button class="button button-quiet" data-action="export-csv" aria-label="Exportar a Excel">↓ Excel</button><button class="button button-quiet" data-action="export-word" aria-label="Exportar a Word">↓ Word</button><button class="button button-quiet" data-action="print-report">Imprimir / PDF</button></div></div>
       <div class="grade-grid"><section class="panel"><div class="panel-heading"><div><h2>Promedio del periodo</h2><p>${esc(currentTerm().replace('-', ' · '))} · escala de 0 a 100</p></div></div><div class="stat-card" style="--stat-tint:var(--mint);border:0;background:var(--surface-soft)"><span>Calificaciones registradas</span><strong>${value === null ? '—' : `${value.toFixed(1)}%`}</strong><small>${grades.length} notas registradas</small></div><p style="margin:15px 0 0;color:var(--muted);font-size:10px">Mejora continua: revisa las actividades que aún no tienen nota y pide retroalimentación cuando la necesites.</p></section>
       <section class="panel"><div class="panel-heading"><div><h2>Promedio por materia</h2><p>Calificaciones del periodo actual</p></div></div>${chart}</section></div>
       <section class="panel grade-calculator" style="margin-top:15px"><div class="panel-heading"><div><h2>Calculadora de notas</h2><p>Estima la calificación que necesitas en tu próxima actividad.</p></div></div><div class="form-grid"><label class="settings-field">Promedio actual<input id="calc-current" type="number" min="0" max="100" step="0.1" value="${value === null ? '' : value}" placeholder="Ej. 75"></label><label class="settings-field">Actividades calificadas<input id="calc-count" type="number" min="0" max="100" value="${grades.length || 3}"></label><label class="settings-field">Promedio objetivo<input id="calc-target" type="number" min="0" max="100" step="0.1" value="80"></label><label class="settings-field">Resultado<input id="calc-result" readonly placeholder="Completa los datos"></label></div><button class="button button-soft" style="margin-top:12px" data-action="calculate-grade">Calcular nota necesaria</button></section>
@@ -1795,7 +2122,7 @@
 
   function settingsView() {
     const settings = app.user.settings || {};
-    const trash = app.records.filter(item => item.deleted);
+    const trash = app.records.filter(item => item.deleted && !item.purged);
     const selectedFont = FONT_OPTIONS.some(font => font.id === settings.fontFamily) ? settings.fontFamily : FONT_OPTIONS[0].id;
     const backgroundColor = /^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '') ? settings.backgroundColor : '#f6f2ff';
     const backgroundImageStatus = app.clearBackgroundImage
@@ -1808,9 +2135,9 @@
     const emailStatus = app.user.emailVerified
       ? 'Correo verificado. Puedes recuperar tu contraseña mediante un código enviado a esta dirección.'
       : 'Verifica tu Gmail para proteger la recuperación de tu contraseña.';
-    return `<div class="page-heading"><div><span class="eyebrow">A TU MANERA</span><h1>Configuración</h1><p>Personaliza TaskPro y administra tus datos locales.</p></div></div>
-      <div class="settings-grid"><section class="panel"><h2>Mi perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><button class="button button-soft" style="margin-top:14px" data-action="save-profile">Guardar perfil</button></section>
-      <section class="panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tipo de letra (50 opciones)<select id="setting-font">${FONT_OPTIONS.map(font => `<option value="${font.id}" ${selectedFont === font.id ? 'selected' : ''}>${font.name}</option>`).join('')}</select></label><p id="font-preview" class="font-preview">Vista previa · TaskPro organiza tu día.</p><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><label class="settings-field">Color de fondo<input id="setting-background-color" type="color" value="${backgroundColor}"></label><label class="settings-field">Imagen de fondo (también se aplica a Taskbot)<input id="setting-background-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small id="background-image-status">${backgroundImageStatus}</small></label><div id="setting-background-preview" class="background-preview" role="img" aria-label="Vista previa del fondo"><span>Vista previa del fondo</span></div><button class="button button-quiet button-small" data-action="clear-background-image">${app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo'}</button><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
+    return `<div class="page-heading"><div><span class="eyebrow">A TU MANERA</span><h1>Configuración</h1><p>Personaliza TaskPro y administra tus datos.</p></div></div>
+      <div class="settings-grid"><section class="panel"><h2>Mi perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><div class="form-actions"><button class="button button-soft" data-action="save-profile">Guardar perfil</button><button class="button button-quiet" data-action="cancel-profile">Cancelar</button></div></section>
+      <section class="panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tipo de letra (50 opciones)<select id="setting-font">${FONT_OPTIONS.map(font => `<option value="${font.id}" ${selectedFont === font.id ? 'selected' : ''}>${font.name}</option>`).join('')}</select></label><p id="font-preview" class="font-preview">Vista previa · TaskPro organiza tu día.</p><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><label class="settings-field">Color de fondo<input id="setting-background-color" type="color" value="${backgroundColor}"></label><label class="settings-field">Imagen de fondo (también se aplica a Taskbot)<input id="setting-background-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small id="background-image-status">${backgroundImageStatus}</small></label><div id="setting-background-preview" class="background-preview" role="img" aria-label="Vista previa del fondo"><span>Vista previa del fondo</span></div><button class="button button-quiet button-small" data-action="clear-background-image">${app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo'}</button><div class="form-actions"><button class="button button-soft" data-action="save-settings">Guardar preferencias</button><button class="button button-quiet" data-action="cancel-settings">Cancelar</button></div></section>
       <section class="panel"><h2>Recuperación de cuenta</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">${emailStatus}</p>${app.user.emailVerified ? '' : '<button class="button button-soft button-small" data-action="verify-email">Verificar correo</button>'}</section>
       <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Los datos de estudio se guardan en este dispositivo. La cuenta y la verificación de correo permiten iniciar sesión y recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
       <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size:10px;line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><button class="button button-quiet button-small" style="margin-top:12px" data-view="trash">Abrir Papelera (${trash.length})</button></section>
@@ -1818,10 +2145,10 @@
   }
 
   function trashView() {
-    const deleted = app.records.filter(item => item.deleted)
+    const deleted = app.records.filter(item => item.deleted && !item.purged)
       .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     const items = deleted.map(item => `<div class="session-row"><span>${esc(item.title || item.name || 'Elemento')} · ${esc(item.type)}</span><span><button class="text-button" data-action="restore-record" data-id="${esc(item.id)}">Recuperar</button> <button class="text-button" data-action="purge-record" data-id="${esc(item.id)}">Eliminar permanentemente</button></span></div>`).join('');
-    return `<div class="page-heading"><div><span class="eyebrow">RECUPERA LO QUE NECESITES</span><h1>Papelera</h1><p>Los elementos eliminados se conservan en este dispositivo hasta que los elimines permanentemente.</p></div></div><section class="panel">${deleted.length ? `<div class="session-history">${items}</div>` : '<div class="empty-state"><p>No hay elementos en la papelera.</p></div>'}</section>`;
+    return `<div class="page-heading"><div><span class="eyebrow">RECUPERA LO QUE NECESITES</span><h1>Papelera</h1><p>Los elementos eliminados se conservan hasta que los elimines permanentemente.</p></div></div><section class="panel">${deleted.length ? `<div class="session-history">${items}</div>` : '<div class="empty-state"><p>No hay elementos en la papelera.</p></div>'}</section>`;
   }
 
   function profileView() {
@@ -1834,7 +2161,7 @@
     return `<div class="page-heading"><div><span class="eyebrow">TU ESPACIO PERSONAL</span><h1>Mi perfil</h1><p>Tu información y preferencias de estudio.</p></div><button class="button button-primary" data-view="settings">Editar perfil</button></div>
       <div class="profile-layout"><div class="profile-column"><section class="panel profile-hero"><div class="profile-avatar-area"><span class="avatar profile-avatar">${avatar}</span><div class="profile-image-actions"><button class="profile-image-picker" type="button" data-action="pick-profile-image">Elegir de galería</button><button class="profile-image-picker" type="button" data-action="take-profile-photo">Tomar foto</button></div><input id="profile-image-input" class="hidden" type="file" accept="image/*" aria-label="Elegir foto de perfil de la galería"><input id="profile-camera-input" class="hidden" type="file" accept="image/*" capture="user" aria-label="Tomar foto de perfil"></div><div><span class="tag">Estudiante TaskPro</span><h2>${esc(fullName)}</h2><p>${esc(app.user.email)}</p></div></section>
       <section class="panel profile-details"><h2>Datos de cuenta</h2><div class="session-row"><span>Tipo de documento</span><strong>${esc(app.user.documentType)}</strong></div><div class="session-row"><span>Número de documento</span><strong>${esc(app.user.document)}</strong></div><div class="session-row"><span>Celular</span><strong>${esc(app.user.phone || 'Sin registrar')}</strong></div><div class="session-row"><span>Edad</span><strong>${app.user.ageGroup === 'minor' ? 'Menor de 18' : 'Mayor de 18'}</strong></div><div class="session-row"><span>Tareas completadas</span><strong>${completedTasks().length}</strong></div></section></div>
-      <div class="profile-column"><section class="panel"><h2>Configuración</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><button class="button button-soft" style="margin-top:14px" data-action="save-settings">Guardar preferencias</button></section>
+      <div class="profile-column"><section class="panel"><h2>Configuración</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tamaño de letra<select id="setting-text"><option value="normal" ${!settings.largeText ? 'selected' : ''}>Normal</option><option value="large" ${settings.largeText ? 'selected' : ''}>Grande</option></select></label><div class="form-actions"><button class="button button-soft" data-action="save-settings">Guardar preferencias</button><button class="button button-quiet" data-action="cancel-settings">Cancelar</button></div></section>
       <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:12px 0;color:var(--muted);font-size:11px;line-height:1.6">¿Necesitas ayuda? Escríbenos y te orientaremos.</p><a class="text-button" href="mailto:cardozo.15guzman.07@gmail.com">cardozo.15guzman.07@gmail.com</a></section></div></div>`;
   }
 
@@ -1889,12 +2216,13 @@
     applyVisualPreferences();
     updateNotificationButton();
     updateAmbientSoundButton();
+    updateMusicControls();
     const motto = $('#daily-motto');
     if (motto) motto.textContent = dailyPhrase();
     addPageBack(content);
     refreshTaskbotMascots();
     $('#task-count').textContent = String(tasks().filter(item => item.status !== 'completed').length);
-    setStatus(navigator.onLine ? '● Guardado en este dispositivo' : '● Sin conexión · guardado local');
+    updateSyncStatus();
     updateTimerDisplay();
     translateUi($('#workspace'));
   }
@@ -2036,6 +2364,8 @@
     if (!form.reportValidity()) return;
     const values = Object.fromEntries(new FormData(form));
     const hours = Number(values.hours);
+    const company = String(app.user.settings?.practiceCompany || '').trim();
+    if (!company) return toast('Configura primero el nombre de la empresa de prácticas.');
     const practiceDate = app.selectedPracticeDate || dateKey(new Date());
     const practiceEntries = app.records.filter(record => record.type === 'practice' && !record.deleted);
     const totalHours = practiceEntries.reduce((sum, entry) => sum + Number(entry.hours || 0), 0);
@@ -2053,7 +2383,7 @@
       id: newId(),
       type: 'practice',
       userId: app.user.document,
-      company: values.company.trim(),
+      company,
       activity: values.activity.trim(),
       title: values.activity.trim(),
       practiceDate,
@@ -2066,6 +2396,32 @@
     });
     render();
     toast(app.user.settings?.language === 'en' ? 'Workday saved.' : 'Jornada guardada en tus prácticas.');
+  }
+
+  async function savePracticeCompany(event) {
+    event.preventDefault();
+    const form = event.target;
+    if (!form.reportValidity()) return;
+    const company = form.elements.namedItem('company').value.trim();
+    if (!company) return toast('Escribe el nombre de la empresa.');
+    const existing = app.records.find(record => record.id === PRACTICE_SETTINGS_ID);
+    app.user.settings = { ...(app.user.settings || {}), practiceCompany: company };
+    try {
+      await storeRequest('users', 'put', app.user);
+      await saveRecord({
+        ...(existing || {}),
+        id: PRACTICE_SETTINGS_ID,
+        type: 'practice-settings',
+        userId: app.user.document,
+        company,
+        deleted: false,
+        createdAt: existing?.createdAt || nowIso()
+      });
+    } catch (error) {
+      return toast(`No se guardó la empresa: ${error.message}`);
+    }
+    render();
+    toast('Empresa guardada; se usará automáticamente en cada jornada.');
   }
 
   async function savePracticeTarget(event) {
@@ -2472,7 +2828,7 @@
 
   async function saveSettings() {
     const previousSettings = app.user.settings || {};
-    const selectedFile = $('#setting-background-image').files[0];
+    const selectedFile = $('#setting-background-image')?.files?.[0];
     let backgroundImage = previousSettings.backgroundImage || '';
     if (app.clearBackgroundImage) backgroundImage = '';
     else if (app.pendingBackgroundImage) backgroundImage = app.pendingBackgroundImage;
@@ -2481,11 +2837,11 @@
       ...app.user,
       settings: {
         ...previousSettings,
-        language: $('#setting-language').value,
-        theme: $('#setting-theme').value,
-        largeText: $('#setting-text')?.value === 'large',
-        fontFamily: $('#setting-font').value,
-        backgroundColor: $('#setting-background-color').value,
+        language: $('#setting-language')?.value || previousSettings.language || 'es',
+        theme: $('#setting-theme')?.value || previousSettings.theme || 'light',
+        largeText: $('#setting-text') ? $('#setting-text').value === 'large' : Boolean(previousSettings.largeText),
+        fontFamily: $('#setting-font')?.value || previousSettings.fontFamily || FONT_OPTIONS[0].id,
+        backgroundColor: $('#setting-background-color')?.value || previousSettings.backgroundColor || '#f6f2ff',
         backgroundImage
       }
     };
@@ -2496,6 +2852,16 @@
     applyVisualPreferences();
     render();
     toast('Preferencias guardadas en este dispositivo.');
+  }
+
+  function cancelSettingsChanges() {
+    app.clearBackgroundImage = false;
+    app.pendingBackgroundImage = '';
+    render();
+  }
+
+  function cancelProfileChanges() {
+    render();
   }
 
   async function saveStudyDuration() {
@@ -2511,6 +2877,11 @@
     toast(app.timer || app.isRest
       ? 'Duración guardada para el próximo bloque de estudio.'
       : 'Duración guardada y aplicada al temporizador.');
+  }
+
+  function cancelStudyDuration() {
+    const input = $('#study-duration');
+    if (input) input.value = String(configuredStudyMinutes());
   }
 
   async function profileSave() {
@@ -2602,7 +2973,7 @@
       })));
       records.push(copy);
     }
-    const backup = { format: 'taskpro-backup-v1', exportedAt: nowIso(), user: { ...app.user, salt: undefined, passwordHash: undefined }, records };
+    const backup = { format: 'taskpro-backup-v1', exportedAt: nowIso(), user: { ...app.user, salt: undefined, passwordHash: undefined, syncToken: undefined }, records };
     downloadBlob(new Blob([JSON.stringify(backup)], { type: 'application/json' }), `TaskPro-copia-${new Date().toISOString().slice(0, 10)}.json`);
   }
 
@@ -2626,8 +2997,11 @@
     try {
       const backup = JSON.parse(await file.text());
       if (backup.format !== 'taskpro-backup-v1' || !Array.isArray(backup.records)) throw new Error('El archivo no es una copia válida de TaskPro.');
+      const backupTypes = new Set(['task', 'note', 'study', 'file', 'subject', 'instructor', 'practice', 'practice-settings']);
+      let restoredCount = 0;
       for (const record of backup.records) {
-        if (!record.id || !['task', 'note', 'study', 'file', 'subject', 'practice'].includes(record.type)) continue;
+        if (typeof record.id !== 'string' || !backupTypes.has(record.type)
+          || app.records.some(existing => existing.id === record.id)) continue;
         const restored = { ...record, userId: app.user.document };
         if (restored.type === 'file' && typeof restored.blob === 'string') restored.blob = base64ToBlob(restored.blob, restored.mimeType);
         if (restored.attachments) restored.attachments = restored.attachments.map(attachment => ({
@@ -2635,10 +3009,17 @@
           blob: typeof attachment.blob === 'string' ? base64ToBlob(attachment.blob, attachment.type) : attachment.blob
         }));
         await saveRecord(restored);
+        if (restored.type === 'practice-settings') {
+          app.user.settings = { ...(app.user.settings || {}), practiceCompany: restored.company || '' };
+          await storeRequest('users', 'put', app.user);
+        }
+        restoredCount += 1;
       }
       await refreshRecords();
       render();
-      toast('Copia restaurada. Los registros existentes no se reemplazaron.');
+      toast(restoredCount
+        ? `Copia restaurada: ${restoredCount} registros nuevos. Los existentes no se reemplazaron.`
+        : 'No había registros nuevos para restaurar; los existentes no se modificaron.');
     } catch (error) { toast(`No se pudo restaurar: ${error.message}`); }
   }
 
@@ -2646,11 +3027,27 @@
     const record = app.records.find(item => item.id === id);
     if (!record) return;
     if (purge) {
-      if (!window.confirm('¿Eliminar este elemento permanentemente de este dispositivo?')) return;
-      await storeRequest('records', 'delete', id);
-      app.records = app.records.filter(item => item.id !== id);
+      if (!window.confirm('¿Eliminar este elemento permanentemente de todos tus dispositivos?')) return;
+      if (SYNCABLE_RECORD_TYPES.has(record.type)) {
+        const tombstone = {
+          id: record.id,
+          type: 'deleted',
+          userId: app.user.document,
+          deleted: true,
+          purged: true,
+          purgePending: true,
+          updatedAt: nowIso(),
+          syncVersion: Number(record.syncVersion) || 0
+        };
+        await storeRequest('records', 'put', tombstone);
+        replaceCachedRecord(tombstone);
+        scheduleCloudSync();
+      } else {
+        await storeRequest('records', 'delete', id);
+        app.records = app.records.filter(item => item.id !== id);
+      }
       render();
-      toast('Elemento eliminado.');
+      toast('Elemento eliminado permanentemente.');
       if (record.type === 'task') await syncPushRemindersWithNotice();
       return;
     }
@@ -2697,14 +3094,119 @@
     }
   }
 
-  function startTimer() {
+  function updateMusicControls() {
+    const audio = $('#study-audio');
+    const button = $('[data-action="music-toggle"]');
+    const select = $('#music-track-select');
+    if (select && app.currentMusicId) select.value = app.currentMusicId;
+    if (button) {
+      button.textContent = audio && !audio.paused ? 'Pausar' : 'Reproducir';
+      button.setAttribute('aria-pressed', String(Boolean(audio && !audio.paused)));
+    }
+  }
+
+  async function addMusicFiles(fileList) {
+    const files = [...fileList];
+    if (!files.length) return;
+    const supportedExtensions = /\.(?:mp3|m4a|aac|wav|ogg|opus|webm|flac)$/i;
+    const invalid = files.find(file => !(file.type.startsWith('audio/') || supportedExtensions.test(file.name))
+      || file.size === 0 || file.size > MAX_MUSIC_FILE_SIZE);
+    if (invalid) {
+      throw new Error(`${invalid.name}: selecciona audio compatible de hasta 25 MB.`);
+    }
+    for (const file of files) {
+      const extension = file.name.split('.').pop().toLowerCase();
+      const inferredType = {
+        mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav',
+        ogg: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', flac: 'audio/flac'
+      }[extension] || 'audio/mpeg';
+      const type = file.type.startsWith('audio/') ? file.type : inferredType;
+      const track = { id: newId(), userId: app.user.document, name: file.name, type, size: file.size, blob: file, createdAt: nowIso() };
+      await storeRequest('music', 'put', track);
+    }
+    app.musicTracks = (await storeRequest('music', 'getAllByUser', app.user.document))
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    if (!app.currentMusicId && app.musicTracks.length) app.currentMusicId = app.musicTracks[0].id;
+    if (app.view === 'study') render();
+    toast(files.length === 1 ? 'Canción agregada a tu playlist offline.' : `${files.length} canciones agregadas a tu playlist offline.`);
+  }
+
+  async function playMusicTrack(trackId = app.currentMusicId) {
+    const track = app.musicTracks.find(item => item.id === trackId) || app.musicTracks[0];
+    if (!track) throw new Error('Agrega canciones de audio a tu playlist para reproducirlas sin conexión.');
+    const audio = $('#study-audio');
+    if (!audio) throw new Error('El reproductor de música no está disponible.');
+    if (app.currentMusicId !== track.id || !audio.src) {
+      if (app.musicUrl) URL.revokeObjectURL(app.musicUrl);
+      const blob = track.blob.type === track.type ? track.blob : new Blob([track.blob], { type: track.type });
+      app.musicUrl = URL.createObjectURL(blob);
+      app.currentMusicId = track.id;
+      audio.src = app.musicUrl;
+      audio.load();
+    }
+    try {
+      await audio.play();
+    } catch (error) {
+      throw new Error(`No se pudo reproducir ${track.name}: ${error.message}`);
+    }
+    updateMusicControls();
+  }
+
+  async function toggleMusicPlayback() {
+    const audio = $('#study-audio');
+    if (audio && !audio.paused) {
+      audio.pause();
+      app.musicStartedByTimer = false;
+      updateMusicControls();
+      return;
+    }
+    app.musicStartedByTimer = false;
+    await playMusicTrack($('#music-track-select')?.value || app.currentMusicId);
+  }
+
+  async function playNextMusicTrack() {
+    if (!app.musicTracks.length) return;
+    const currentIndex = app.musicTracks.findIndex(track => track.id === app.currentMusicId);
+    const next = app.musicTracks[(currentIndex + 1) % app.musicTracks.length];
+    await playMusicTrack(next.id);
+  }
+
+  async function removeMusicTrack(id) {
+    const wasPlaying = app.currentMusicId === id && !$('#study-audio').paused;
+    await storeRequest('music', 'delete', id);
+    app.musicTracks = app.musicTracks.filter(track => track.id !== id);
+    if (app.currentMusicId === id) {
+      $('#study-audio').pause();
+      $('#study-audio').removeAttribute('src');
+      if (app.musicUrl) URL.revokeObjectURL(app.musicUrl);
+      app.musicUrl = null;
+      app.currentMusicId = app.musicTracks[0]?.id || '';
+      if (wasPlaying && app.currentMusicId) await playMusicTrack(app.currentMusicId);
+    }
+    render();
+  }
+
+  async function startTimer() {
     if (app.timer) {
       clearInterval(app.timer);
       app.timer = null;
+      if (app.musicStartedByTimer) {
+        $('#study-audio').pause();
+        app.musicStartedByTimer = false;
+      }
+      updateMusicControls();
       updateTimerDisplay();
       return;
     }
     if (!app.isRest && !app.activeStudyMinutes) app.activeStudyMinutes = configuredStudyMinutes();
+    if (!app.isRest && app.musicTracks.length) {
+      try {
+        await playMusicTrack(app.currentMusicId);
+        app.musicStartedByTimer = true;
+      } catch (error) {
+        toast(error.message);
+      }
+    }
     app.timer = setInterval(async () => {
       app.secondsLeft -= 1;
       updateTimerDisplay();
@@ -3512,7 +4014,7 @@
     const system = `Eres Taskbot, un asistente académico que también puede responder preguntas generales. Contesta directamente la pregunta más reciente y en el idioma del usuario, con claridad y tono amable. No cambies una pregunta de cultura general por una explicación de TaskPro. Explica los cálculos con frases naturales; no uses encabezados como “Solución local paso a paso”. No inventes datos, citas, fuentes ni funciones; reconoce la incertidumbre y pide el contexto necesario. No afirmes que consultaste internet ni que viste archivos o imágenes que no se hayan enviado.
 
 Guía fiable de TaskPro:
-- Es una PWA local-first. Las cuentas y los datos de estudio se guardan en este navegador; materias, tareas, notas y archivos no se sincronizan entre dispositivos.
+- Es una PWA local-first. Las tareas, notas, materias, instructores, calificaciones, prácticas y sesiones se guardan primero en este navegador y se sincronizan con la misma cuenta cuando hay conexión. Los adjuntos, archivos de Biblioteca y música permanecen locales.
 - En “Materias” se crean asignaturas y se asigna un instructor a cada una; se puede aplicar el mismo instructor a todas. El formulario de tarea permite seleccionar una materia existente.
 - Las tareas guardan prioridad, vencimiento, estimación, adjuntos y opciones de aviso. Al guardar aparecen en el calendario. Completarlas no exige nota ni aprobación: más tarde, desde “Notas y reportes”, se registra una calificación y se vincula con una tarea finalizada. El resultado de aprobación es opcional; los promedios usan las notas numéricas registradas.
 - La “Guía de uso” describe las funciones de la app. Taskbot puede explicar sus pasos y consultar las calificaciones/materias guardadas localmente; no inventes datos que no estén en esos registros.
@@ -3744,8 +4246,8 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       }
       if (/reporte|excel|word|pdf/.test(lower)) return 'En “Notas y reportes” consulta el promedio del periodo, calcula una nota objetivo y exporta CSV o Word; también puedes imprimir o guardar el reporte como PDF.';
       if (/practic|empresa|bitacora|jornada|placement/.test(lower)) return app.user?.settings?.language === 'en'
-        ? 'Open “Work placement” from the left menu to set a target of up to 900 hours and use the monthly calendar. Select a day to log morning or afternoon hours, company, activity, and supervisor. Daily hours are totaled automatically; entries stay on this device.'
-        : 'Abre “Prácticas empresariales” en el menú lateral, fija una meta de hasta 900 horas y usa el calendario mensual. Selecciona un día para registrar horas de mañana o tarde, empresa, actividad y supervisor. El total diario se calcula automáticamente y los registros quedan en este dispositivo.';
+        ? 'Open “Work placement” from the left menu to set a target of up to 900 hours and use the monthly calendar. Select a day to log morning or afternoon hours, company, activity, and supervisor. Daily hours are totaled automatically; entries sync with your account when online.'
+         : 'Abre “Prácticas empresariales” en el menú lateral, fija una meta de hasta 900 horas y usa el calendario mensual. Selecciona un día para registrar horas de mañana o tarde, empresa, actividad y supervisor. El total diario se calcula automáticamente y los registros se sincronizan con tu cuenta cuando hay conexión.';
       if (/(?:papelera|borrar|eliminar|recuperar|restaurar)/.test(lower)) return 'Las tareas, notas y archivos eliminados van a la Papelera. Abre esa sección para restaurarlos o eliminarlos permanentemente.';
       if (/(?:mis tareas|pendientes|entregas)/.test(lower)) {
         const pending = tasks().filter(task => task.status !== 'completed').sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt));
@@ -3774,10 +4276,10 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes previsualizar imágenes, PDF y archivos de texto sin descargarlos, o usar el botón Descargar cuando quieras. Otros formatos como Word y PowerPoint necesitan una aplicación compatible. Los archivos permitidos admiten hasta 8 MB y se guardan en este dispositivo; Taskbot no puede leer su contenido.';
       if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para elegir entre 1 y 1440 minutos por bloque. El historial conserva las sesiones completadas; el temporizador alterna con descansos de 5 minutos y ofrece uno largo cada cuatro ciclos.';
       if (/perfil|configur|idioma|tema|oscuro|letra|seguridad/.test(lower)) return 'En “Perfil” puedes cambiar tu foto y preferencias. En “Configuración” puedes cambiar idioma, tema y tamaño de letra, activar avisos o descargar una copia de seguridad.';
-      if (/sin conex|offline|internet|sincron/.test(lower)) return 'La app y sus datos locales pueden usarse sin conexión después de cargarla. Las tareas se sincronizan con el servidor únicamente para programar avisos push cuando has activado esa función; el título y el contenido no se envían. No hay sincronización de tareas entre dispositivos.';
+      if (/sin conex|offline|internet|sincron/.test(lower)) return 'Después de cargarla, puedes usar TaskPro sin conexión y los cambios quedan guardados localmente. Cuando vuelvas a conectarte, tareas, notas, materias, calificaciones, prácticas y sesiones se sincronizan con tu cuenta. Los archivos adjuntos, la Biblioteca y la playlist permanecen en este dispositivo.';
       if (/correo|soporte|ayuda/.test(lower)) return 'Para soporte, abre “Configuración” y pulsa “Enviar correo”. Se abrirá un mensaje dirigido al correo de ayuda configurado.';
       if (/bot|gratis|ia|inteligencia artificial/.test(lower)) return 'Taskbot responde preguntas sobre la app con la guía de funciones disponible. Para preguntas que requieren conocimiento general, usa la IA online gratuita si el permiso está marcado; el servicio puede tener límites o estar temporalmente fuera de servicio. El dictado y la lectura en voz alta dependen del navegador.';
-      if (/contrase|iniciar sesion|registr|cuenta|documento/.test(lower)) return 'Puedes crear una cuenta e iniciar sesión con tu documento. Para recuperar el acceso, usa “¿Olvidaste tu contraseña?” e ingresa el código enviado a tu Gmail verificado. El envío solo funciona si el correo de recuperación está configurado en el servidor. Tus datos de estudio permanecen en este dispositivo.';
+      if (/contrase|iniciar sesion|registr|cuenta|documento/.test(lower)) return 'Puedes crear una cuenta e iniciar sesión con tu documento desde otro dispositivo. Para recuperar el acceso, usa “¿Olvidaste tu contraseña?” e ingresa el código enviado a tu Gmail verificado. El envío solo funciona si el correo de recuperación está configurado en el servidor. Los registros compatibles se sincronizan con tu cuenta cuando hay conexión; adjuntos, Biblioteca y playlist no se transfieren.';
       return 'No estoy seguro de cómo resolver esa pregunta sobre TaskPro todavía. Prueba preguntar por tareas, calendario, notas, archivos, Pomodoro, reportes o funcionamiento sin conexión.';
     }
     if (/resum|resume|resumen/.test(lower)) {
@@ -4028,7 +4530,21 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'chat-close') return closeChat();
     if (action === 'go-back') return goBack();
     if (action === 'timer-toggle') return startTimer();
-    if (action === 'timer-reset') { clearInterval(app.timer); app.timer = null; app.isRest = false; app.activeStudyMinutes = configuredStudyMinutes(); app.secondsLeft = app.activeStudyMinutes * 60; updateTimerDisplay(); return; }
+    if (action === 'timer-reset') {
+      clearInterval(app.timer);
+      app.timer = null;
+      if (app.musicStartedByTimer) $('#study-audio').pause();
+      app.musicStartedByTimer = false;
+      app.isRest = false;
+      app.activeStudyMinutes = configuredStudyMinutes();
+      app.secondsLeft = app.activeStudyMinutes * 60;
+      updateMusicControls();
+      updateTimerDisplay();
+      return;
+    }
+    if (action === 'music-toggle') return toggleMusicPlayback();
+    if (action === 'music-next') return playNextMusicTrack();
+    if (action === 'music-remove') return removeMusicTrack(recordId);
     if (action === 'focus') return focusMode();
     if (action === 'start-study-route') {
       const task = tasks().find(item => item.id === recordId && item.status !== 'completed');
@@ -4053,6 +4569,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'restore-record') return restoreRecord(button.dataset.id);
     if (action === 'purge-record') return restoreRecord(button.dataset.id, true);
     if (action === 'save-settings') return saveSettings();
+    if (action === 'cancel-settings') return cancelSettingsChanges();
     if (action === 'clear-background-image') {
       app.clearBackgroundImage = !app.clearBackgroundImage;
       app.pendingBackgroundImage = '';
@@ -4066,7 +4583,9 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       return;
     }
     if (action === 'save-profile') return profileSave();
+    if (action === 'cancel-profile') return cancelProfileChanges();
     if (action === 'save-study-duration') return saveStudyDuration();
+    if (action === 'cancel-study-duration') return cancelStudyDuration();
     if (action === 'verify-email') return verifyAccountEmail();
     if (action === 'enable-notifications') return enableNotifications();
     if (action === 'disable-notifications') return disableNotifications();
@@ -4112,6 +4631,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#content').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('submit', event => {
       if (event.target.id === 'practice-form') savePracticeEntry(event).catch(error => toast(`No se guardó la jornada: ${error.message}`));
+      if (event.target.id === 'practice-company-form') savePracticeCompany(event).catch(error => toast(`No se guardó la empresa: ${error.message}`));
       if (event.target.id === 'practice-target-form') savePracticeTarget(event).catch(error => toast(`No se guardó la meta: ${error.message}`));
       if (event.target.id === 'default-instructor-form') saveDefaultInstructor(event).catch(error => toast(`No se guardó el instructor predeterminado: ${error.message}`));
     });
@@ -4137,12 +4657,6 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       }
     });
     $('#content').addEventListener('change', event => {
-      if (event.target.id === 'setting-language') {
-        app.user.settings = { ...(app.user.settings || {}), language: event.target.value };
-        storeRequest('users', 'put', app.user)
-          .then(() => { render(); toast('Idioma actualizado.'); })
-          .catch(error => toast(`No se pudo guardar el idioma: ${error.message}`));
-      }
       if (event.target.id === 'setting-font') {
         const font = FONT_OPTIONS.find(option => option.id === event.target.value);
         const preview = $('#font-preview');
@@ -4155,6 +4669,11 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
         const preview = $('#setting-background-preview');
         if (preview) preview.style.backgroundColor = event.target.value;
       }
+      if (event.target.id === 'music-upload' && event.target.files.length) {
+        const input = event.target;
+        addMusicFiles(input.files).catch(error => toast(`No se agregaron las canciones: ${error.message}`)).finally(() => { input.value = ''; });
+      }
+      if (event.target.id === 'music-track-select') app.currentMusicId = event.target.value;
       if (event.target.id === 'setting-background-image') {
         const input = event.target;
         const file = input.files[0];
@@ -4193,10 +4712,29 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       }
     });
     window.addEventListener('online', () => {
-      setStatus('● Conectado · datos guardados localmente');
+      app.syncState = '';
+      updateSyncStatus();
+      if (app.user?.syncToken) syncRemoteRecords();
+      else if (app.user) {
+        syncRemoteAccount(app.user).then(result => {
+          if (result?.sessionToken) return syncRemoteRecords();
+          app.syncState = 'error';
+          updateSyncStatus();
+        }).catch(error => {
+          console.error('TaskPro no pudo reanudar la sincronización de la cuenta.', error);
+          app.syncState = 'error';
+          updateSyncStatus();
+        });
+      }
       syncPushRemindersWithNotice();
     });
-    window.addEventListener('offline', () => setStatus('● Sin conexión · guardado local'));
+    window.addEventListener('offline', () => {
+      app.syncState = '';
+      updateSyncStatus();
+    });
+    $('#study-audio').addEventListener('ended', () => {
+      if (app.musicTracks.length) playNextMusicTrack().catch(error => toast(error.message));
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && app.ambientAudio?.context.state === 'suspended') {
         app.ambientAudio.context.resume().catch(error => {

@@ -42,3 +42,30 @@ CREATE TABLE IF NOT EXISTS `taskpro_auth_login_attempts` (
   PRIMARY KEY (`id`),
   KEY `idx_taskpro_auth_login_bucket` (`bucket_hash`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `taskpro_auth_sessions` (
+  `token_hash` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `document_number` VARCHAR(15) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `last_used_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `expires_at` DATETIME NOT NULL,
+  PRIMARY KEY (`token_hash`),
+  KEY `idx_taskpro_auth_sessions_account` (`document_number`, `expires_at`),
+  CONSTRAINT `fk_taskpro_auth_sessions_account`
+    FOREIGN KEY (`document_number`) REFERENCES `taskpro_accounts` (`document_number`)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `taskpro_user_records` (
+  `document_number` VARCHAR(15) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `record_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `record_type` VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `revision` INT UNSIGNED NOT NULL DEFAULT 1,
+  `record_json` MEDIUMTEXT NOT NULL,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`document_number`, `record_id`),
+  KEY `idx_taskpro_user_records_type` (`document_number`, `record_type`),
+  CONSTRAINT `fk_taskpro_user_records_account`
+    FOREIGN KEY (`document_number`) REFERENCES `taskpro_accounts` (`document_number`)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

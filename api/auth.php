@@ -167,6 +167,198 @@ function taskproAuthNewCredentials(string $password): array
     return [$salt, $hash];
 }
 
+function taskproAuthIssueSession(PDO $db, string $document): string
+{
+    $token = bin2hex(random_bytes(32));
+    $db->prepare('DELETE FROM taskpro_auth_sessions WHERE expires_at < NOW()')->execute();
+    $db->prepare(
+        'INSERT INTO taskpro_auth_sessions (token_hash, document_number, expires_at)
+         VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 90 DAY))'
+    )->execute([hash('sha256', $token), $document]);
+    return $token;
+}
+
+function taskproAuthSessionHash(): string
+{
+    $authorization = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    if ($authorization === '' && function_exists('getallheaders')) {
+        $headers = getallheaders();
+        $authorization = is_array($headers)
+            ? (string)($headers['Authorization'] ?? $headers['authorization'] ?? '')
+            : '';
+    }
+
+    if (!preg_match('/^Bearer ([a-f0-9]{64})$/i', $authorization, $matches)) {
+        pushResponse(401, ['error' => 'Inicia sesión nuevamente para sincronizar tus datos.']);
+    }
+
+    return hash('sha256', strtolower($matches[1]));
+}
+
+function taskproAuthSyncRecords(PDO $db, array $data): never
+{
+    $tokenHash = taskproAuthSessionHash();
+    $session = $db->prepare(
+        'SELECT document_number FROM taskpro_auth_sessions
+         WHERE token_hash = ? AND expires_at > NOW() LIMIT 1'
+    );
+    $session->execute([$tokenHash]);
+    $document = $session->fetchColumn();
+    if (!is_string($document)) {
+        pushResponse(401, ['error' => 'La sesión de sincronización venció. Inicia sesión nuevamente.']);
+    }
+    $db->prepare(
+        'UPDATE taskpro_auth_sessions
+         SET last_used_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 90 DAY)
+         WHERE token_hash = ?'
+    )->execute([$tokenHash]);
+
+    $records = $data['records'] ?? [];
+    $deletedIds = $data['deletedIds'] ?? [];
+    if (!is_array($records) || count($records) > 40 || !is_array($deletedIds) || count($deletedIds) > 40) {
+        pushResponse(400, ['error' => 'La cantidad de registros para sincronizar no es válida.']);
+    }
+
+    $allowedTypes = ['task', 'note', 'study', 'subject', 'instructor', 'practice', 'practice-settings'];
+    $versions = [];
+    $conflicts = [];
+    $db->beginTransaction();
+    foreach ($records as $record) {
+        if (!is_array($record)
+            || !is_string($record['id'] ?? null)
+            || !preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i', $record['id'])
+            || !is_string($record['type'] ?? null)
+            || !in_array($record['type'], $allowedTypes, true)
+            || !is_string($record['updatedAt'] ?? null)
+            || strlen($record['updatedAt']) > 40
+            || !is_int($record['syncVersion'] ?? null)
+            || $record['syncVersion'] < 0) {
+            pushResponse(400, ['error' => 'Uno de los registros enviados no es válido.']);
+        }
+
+        $id = strtolower($record['id']);
+        $type = $record['type'];
+        $clientVersion = $record['syncVersion'];
+        unset($record['syncVersion']);
+        $record['userId'] = $document;
+        if ($type === 'task') {
+            $record['attachments'] = [];
+        }
+        try {
+            $json = json_encode($record, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        } catch (Throwable) {
+            pushResponse(400, ['error' => 'No se pudo validar uno de los registros enviados.']);
+        }
+        if (strlen($json) > 60000) {
+            pushResponse(413, ['error' => 'Un registro supera el tamaño permitido para sincronizar.']);
+        }
+
+        $existing = $db->prepare(
+            'SELECT revision, record_json FROM taskpro_user_records
+             WHERE document_number = ? AND record_id = ? FOR UPDATE'
+        );
+        $existing->execute([$document, $id]);
+        $stored = $existing->fetch();
+        if ($stored && !hash_equals((string)$stored['record_json'], $json)
+            && $clientVersion !== (int)$stored['revision']) {
+            $remoteRecord = json_decode($stored['record_json'], true);
+            if (!is_array($remoteRecord)) {
+                throw new RuntimeException('A stored TaskPro record could not be decoded.');
+            }
+            $conflicts[] = [
+                'id' => $id,
+                'record' => $remoteRecord,
+                'version' => (int)$stored['revision'],
+            ];
+            continue;
+        }
+
+        $version = $stored ? (int)$stored['revision'] : 0;
+        if (!$stored || !hash_equals((string)$stored['record_json'], $json)) {
+            $version++;
+            $db->prepare(
+                'INSERT INTO taskpro_user_records
+                    (document_number, record_id, record_type, revision, record_json)
+                 VALUES (?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE record_type = VALUES(record_type),
+                    revision = VALUES(revision), record_json = VALUES(record_json), updated_at = NOW()'
+            )->execute([$document, $id, $type, $version, $json]);
+        }
+        $versions[] = ['id' => $id, 'version' => $version];
+    }
+
+    foreach ($deletedIds as $deletedId) {
+        if (!is_string($deletedId)
+            || !preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i', $deletedId)) {
+            pushResponse(400, ['error' => 'Uno de los identificadores eliminados no es válido.']);
+        }
+        $id = strtolower($deletedId);
+        $existing = $db->prepare(
+            'SELECT revision, record_json FROM taskpro_user_records
+             WHERE document_number = ? AND record_id = ? FOR UPDATE'
+        );
+        $existing->execute([$document, $id]);
+        $stored = $existing->fetch();
+        $revision = $stored ? (int)$stored['revision'] + 1 : 1;
+        $tombstone = [
+            'id' => $id,
+            'type' => 'deleted',
+            'userId' => $document,
+            'deleted' => true,
+            'purged' => true,
+            'updatedAt' => gmdate(DATE_ATOM),
+        ];
+        $db->prepare(
+            'INSERT INTO taskpro_user_records
+                (document_number, record_id, record_type, revision, record_json)
+             VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE record_type = VALUES(record_type),
+                revision = VALUES(revision), record_json = VALUES(record_json), updated_at = NOW()'
+        )->execute([
+            $document,
+            $id,
+            'deleted',
+            $revision,
+            json_encode($tombstone, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+        ]);
+        $versions[] = ['id' => $id, 'version' => $revision];
+    }
+    $db->commit();
+
+    $cursor = $data['cursor'] ?? '';
+    if (!is_string($cursor) || $cursor !== '' && !preg_match('/^[a-f0-9-]{36}$/i', $cursor)) {
+        pushResponse(400, ['error' => 'El cursor de sincronización no es válido.']);
+    }
+    $pull = $db->prepare(
+        'SELECT record_id, record_json, revision FROM taskpro_user_records
+         WHERE document_number = ? AND record_id > ?
+         ORDER BY record_id ASC LIMIT 21'
+    );
+    $pull->execute([$document, $cursor]);
+    $rows = $pull->fetchAll();
+    $hasMore = count($rows) > 20;
+    if ($hasMore) {
+        array_pop($rows);
+    }
+    $remoteRecords = [];
+    foreach ($rows as $row) {
+        $record = json_decode($row['record_json'], true);
+        if (!is_array($record)) {
+            throw new RuntimeException('A stored TaskPro record could not be decoded.');
+        }
+        $record['syncVersion'] = (int)$row['revision'];
+        $remoteRecords[] = $record;
+    }
+    $nextCursor = $hasMore && $rows ? end($rows)['record_id'] : null;
+
+    pushResponse(200, [
+        'versions' => $versions,
+        'conflicts' => $conflicts,
+        'records' => $remoteRecords,
+        'nextCursor' => $nextCursor,
+    ]);
+}
+
 function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $action): never
 {
     if ($action === 'login') {
@@ -196,7 +388,12 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
             pushResponse(401, ['error' => 'El documento o la contraseña no coinciden.', 'code' => 'invalid_credentials']);
         }
         $db->prepare('DELETE FROM taskpro_auth_login_attempts WHERE bucket_hash = ?')->execute([$bucket]);
-        pushResponse(200, ['account' => taskproAuthAccount($account)]);
+        $sessionToken = taskproAuthIssueSession($db, $document);
+        pushResponse(200, ['account' => taskproAuthAccount($account), 'sessionToken' => $sessionToken]);
+    }
+
+    if ($action === 'sync-records') {
+        taskproAuthSyncRecords($db, $data);
     }
 
     if ($action === 'enroll') {
@@ -220,7 +417,6 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
         $language = in_array($settings['language'] ?? '', ['es', 'en'], true) ? $settings['language'] : 'es';
         $theme = in_array($settings['theme'] ?? '', ['light', 'dark'], true) ? $settings['theme'] : 'light';
         $largeText = !empty($settings['largeText']) ? 1 : 0;
-        $mailConfig = taskproLoadAuthConfig(true);
 
         $db->beginTransaction();
         try {
@@ -253,9 +449,10 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
                      WHERE document_number = ?'
                 )->execute([$documentType, $firstName, $lastName, $phone, $ageGroup, $salt, $passwordHash, $language, $theme, $largeText, $document]);
                 $account = taskproAuthFindAccount($db, $document);
-            }
-            if (!(bool)$account['email_verified']) {
-                taskproAuthIssueCode($db, $account, 'verify', $authConfig, $mailConfig);
+            } elseif (!hash_equals($account['password_salt'], $salt)
+                || !hash_equals($account['password_hash'], $passwordHash)) {
+                $db->rollBack();
+                pushResponse(409, ['error' => 'Esta cuenta ya está registrada. Inicia sesión con tu contraseña para sincronizarla.']);
             }
             $db->commit();
         } catch (Throwable $error) {
@@ -264,10 +461,29 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
             }
             throw $error;
         }
+        $verificationRequired = !(bool)$account['email_verified'];
+        $verificationSent = !$verificationRequired;
+        if ($verificationRequired) {
+            try {
+                $mailConfig = taskproLoadAuthConfig(true);
+                $db->beginTransaction();
+                taskproAuthIssueCode($db, $account, 'verify', $authConfig, $mailConfig);
+                $db->commit();
+                $verificationSent = true;
+            } catch (RuntimeException $error) {
+                if ($db->inTransaction()) {
+                    $db->rollBack();
+                }
+                error_log('TaskPro account saved, but verification email could not be sent.');
+            }
+        }
+        $sessionToken = taskproAuthIssueSession($db, $document);
         pushResponse(200, [
             'emailVerified' => (bool)$account['email_verified'],
-            'verificationRequired' => !(bool)$account['email_verified'],
+            'verificationRequired' => $verificationRequired,
+            'verificationSent' => $verificationSent,
             'emailHint' => taskproAuthMaskedEmail($account['email']),
+            'sessionToken' => $sessionToken,
         ]);
     }
 
@@ -345,7 +561,9 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
         $account['password_salt'] = $salt;
         $account['password_hash'] = $passwordHash;
         $db->commit();
-        pushResponse(200, ['account' => taskproAuthAccount($account)]);
+        $db->prepare('DELETE FROM taskpro_auth_sessions WHERE document_number = ?')->execute([$account['document_number']]);
+        $sessionToken = taskproAuthIssueSession($db, $account['document_number']);
+        pushResponse(200, ['account' => taskproAuthAccount($account), 'sessionToken' => $sessionToken]);
     }
 
     pushResponse(400, ['error' => 'La acción solicitada no está disponible.']);
@@ -357,6 +575,9 @@ try {
     error_log('TaskPro account database operation failed.');
     pushResponse(503, ['error' => 'No se pudo completar la operación de cuenta. Inténtalo más tarde.']);
 } catch (RuntimeException $error) {
-    error_log('TaskPro account operation failed: ' . $error->getMessage());
+    error_log('TaskPro account operation failed.');
+    if ($action === 'sync-records') {
+        pushResponse(503, ['error' => 'No se pudieron sincronizar tus datos. Inténtalo nuevamente.']);
+    }
     pushResponse(503, ['error' => 'No fue posible contactar el correo de recuperación. Verifica su configuración.']);
 }

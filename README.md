@@ -1,6 +1,6 @@
 # TaskPro
 
-TaskPro es una PWA local-first para organizar tareas escolares, notas y tiempo de estudio. No requiere una API de IA de pago. Las tareas, notas y archivos se guardan en IndexedDB del navegador; cuando el servicio de cuentas está configurado, la cuenta y la verificación del correo se guardan en MySQL. Al iniciar sesión por primera vez se registra el service worker y se prepara la interfaz para uso offline.
+TaskPro es una PWA local-first para organizar tareas escolares, notas y tiempo de estudio. No requiere una API de IA de pago. Las tareas, notas, materias, instructores, prácticas, calificaciones y sesiones de estudio se guardan primero en IndexedDB y se sincronizan con MySQL cuando la cuenta del servidor está configurada y hay conexión. Archivos adjuntos, biblioteca, playlist y preferencias visuales permanecen en el dispositivo. Al iniciar sesión se registra el service worker y se prepara la interfaz para uso offline.
 
 La interfaz usa la paleta verde y lavanda de la referencia visual, con tarjetas pastel, navegación lateral y componentes adaptables a móvil. El icono de la app instalada y el favicon usan la imagen ilustrada de TaskPro proporcionada, en tamaños PWA de 192 y 512 px.
 
@@ -28,7 +28,7 @@ El script transfiere los archivos estáticos, incluida la mascota local del chat
 
 El archivo `schema-xampp.sql` crea la base `taskpro` y tablas para cuentas, tareas, notas, sesiones Pomodoro, archivos adjuntos y biblioteca. En XAMPP, abre phpMyAdmin, entra en la pestaña **SQL**, pega el contenido del archivo y ejecútalo. No borra bases ni tablas existentes.
 
-Este esquema es una estructura inicial para preparar una base desde phpMyAdmin. La PWA usa `schema-auth.sql` para las tablas de cuentas del backend publicado; las tareas, notas y archivos continúan en IndexedDB y no se sincronizan con MySQL. La columna de contraseña almacena campos para hash y salt; nunca guardes contraseñas en texto plano.
+Este esquema es una estructura inicial para preparar una base desde phpMyAdmin. La PWA usa `schema-auth.sql` para las tablas de cuentas, sesiones seguras y registros sincronizados del backend publicado. La columna de contraseña almacena campos para hash y salt; nunca guardes contraseñas en texto plano.
 
 ## Funciones disponibles
 
@@ -36,7 +36,7 @@ Este esquema es una estructura inicial para preparar una base desde phpMyAdmin. 
 - Materias creadas por el estudiante y directorio de instructores reutilizables. Selecciona un instructor registrado, fija uno predeterminado para todas las materias (incluidas las nuevas), y elige materias desde listas al crear tareas.
 - Tareas con importancia, vencimiento, estimación, recordatorios y archivos adjuntos. Marcarlas como completadas no exige una calificación; después, desde Notas y reportes, se puede seleccionar una tarea finalizada e ingresar su nota. Indicar si se aprobó es opcional; los promedios se calculan con las calificaciones numéricas registradas.
 - Calendario mensual, vista semanal, notas que solo se guardan al confirmar (Cancelar descarta cambios), filtro de importantes con orden prioritario y biblioteca local con vista previa en la app para imágenes, PDF y texto; los archivos Office se descargan para abrirlos en una aplicación compatible. La Papelera permite recuperar elementos.
-- Prácticas empresariales con calendario mensual seleccionable, registro de horas por jornada de mañana o tarde, suma diaria y acumulada, y meta configurable de hasta 900 horas. Se limita el registro a 24 horas por día y 900 horas acumuladas; los registros se guardan localmente y pueden recuperarse desde la Papelera.
+- Prácticas empresariales con calendario mensual seleccionable, registro de horas por jornada de mañana o tarde, suma diaria y acumulada, y meta configurable de hasta 900 horas. Se limita el registro a 24 horas por día y 900 horas acumuladas; los registros se guardan localmente, se sincronizan con la cuenta y pueden recuperarse desde la Papelera.
 - El registro de cada jornada tiene controles Cancelar y Guardar; los paneles de horas registradas y nuevo registro conservan el mismo tamaño en escritorio y móvil. El botón de sonido de la barra superior reproduce una melodía ambiental suave sintetizada por el navegador, sin archivos externos ni conexión; permanece activa al cambiar de sección y se detiene desde el mismo botón. El navegador requiere que la persona la inicie y puede pausarla al dejar la aplicación.
 - Panel de inicio con calendario compacto, acceso destacado a Taskbot y perfil independiente.
 - Avisos push 24 horas y 1 hora antes. Requieren permiso del navegador, conexión a internet y el backend PHP/MySQL configurado; solo se sincronizan identificadores aleatorios, fechas y opciones de aviso, no títulos, materias ni archivos. El icono de campana activa los avisos y, una vez activos, abre el centro con tareas atrasadas o próximas (7 días) y notas importantes; desde allí también se pueden desactivar. Si el backend no está disponible, los avisos locales funcionan mientras la app está abierta.
@@ -53,7 +53,7 @@ El selector de idioma cambia navegación, textos principales de las vistas, cont
 
 ## Alcance y seguridad
 
-Las tareas, notas, archivos y preferencias de estudio permanecen en IndexedDB de este navegador: iniciar sesión desde otro dispositivo no los sincroniza. Las cuentas se almacenan en MySQL cuando el backend está desplegado y configurado; si el servidor no está disponible, los usuarios con una cuenta local pueden iniciar sesión sin conexión. TaskPro conserva localmente el número de documento para reabrir la sesión, pero nunca guarda la contraseña en texto legible. Las contraseñas se derivan con PBKDF2. Cierra sesión en equipos compartidos; los datos locales no quedan protegidos frente a alguien con acceso al mismo perfil del navegador o dispositivo.
+Al iniciar sesión con la misma cuenta en otro dispositivo, TaskPro sincroniza tareas, notas, materias, instructores, calificaciones, prácticas y sesiones de estudio al recuperar la conexión. Los adjuntos, la Biblioteca y la playlist no se suben ni se transfieren. La sincronización requiere el backend y las tablas de `schema-auth.sql`; si están pendientes de configurar, los datos siguen guardándose localmente y el estado de la aplicación lo indica. Los registros sincronizados se guardan como JSON en MySQL y no tienen cifrado de extremo a extremo. TaskPro conserva localmente el número de documento y el token de sesión para reabrir la sesión, pero nunca exporta el token en la copia de seguridad ni guarda la contraseña en texto legible. Las contraseñas se derivan con PBKDF2. Cierra sesión en equipos compartidos; los datos locales no quedan protegidos frente a alguien con acceso al mismo perfil del navegador o dispositivo.
 
 El dominio Gmail se valida al registrarse. Para recuperar la contraseña se requiere verificar la propiedad del correo con un código de seis dígitos, válido por 10 minutos y con un máximo de cinco intentos. El envío requiere completar la configuración SMTP de Gmail en Alwaysdata; sin ella, no se pueden enviar códigos. La edad se selecciona como mayor/menor de 18, no se comprueba identidad. Los avisos push con la app cerrada dependen de que Alwaysdata ejecute PHP, tenga configurada la base MySQL y las claves VAPID, y ejecute la tarea programada cada minuto. El navegador y el sistema operativo también pueden limitar la entrega. Si activas el consentimiento de IA online, Taskbot envía la pregunta actual y hasta ocho mensajes recientes del chat a Pollinations AI; no incluyas información privada. El dictado también puede depender de servicios externos del navegador.
 
@@ -81,7 +81,7 @@ El sitio debe estar configurado como **PHP**, no como sitio estático, antes de 
 5. Configura una tarea cron de Alwaysdata para ejecutar cada minuto `php /home/taskpro/www/scripts/send-push-reminders.php`.
 6. Después de verificar que PHP responde, inicia sesión en TaskPro y pulsa **Activar avisos push** en Configuración; se solicitará permiso del navegador.
 
-`schema-push.sql` crea solo las tablas de avisos; `schema-xampp.sql` también incluye esas tablas para quien prepare la base desde phpMyAdmin. La tarea programada no envía contenido de tareas en las notificaciones. Los avisos push no sustituyen respaldos de tus datos locales ni sincronizan tareas entre dispositivos.
+`schema-push.sql` crea solo las tablas de avisos; `schema-xampp.sql` también incluye esas tablas para quien prepare la base desde phpMyAdmin. La tarea programada no envía contenido de tareas en las notificaciones. Los avisos push no sustituyen las copias de seguridad; a diferencia de los avisos, la sincronización de registros académicos usa las tablas adicionales de `schema-auth.sql`.
 
 ## Activar cuentas y recuperación por correo
 
@@ -106,6 +106,6 @@ else
 fi
 ```
 
-La clave se solicita sin mostrarla, se valida mediante SMTP STARTTLS y se guarda fuera de `www` con permisos privados. No la pegues en el chat ni la guardes en el repositorio. La verificación de correo y el restablecimiento funcionan solo después de esta configuración; las tareas, notas y archivos siguen siendo locales y no se copian al servidor.
+La clave se solicita sin mostrarla, se valida mediante SMTP STARTTLS y se guarda fuera de `www` con permisos privados. No la pegues en el chat ni la guardes en el repositorio. La verificación de correo y el restablecimiento funcionan solo después de esta configuración. Los registros académicos compatibles se sincronizan con MySQL; los archivos adjuntos, la Biblioteca y la música siguen siendo locales.
 
 El logotipo SENA visible en la interfaz es el archivo proporcionado por el usuario.
