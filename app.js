@@ -169,6 +169,8 @@
     previewUrl: null,
     clearBackgroundImage: false,
     pendingBackgroundImage: '',
+    ambientAudio: null,
+    ambientTimer: null,
     chatController: null,
     cycles: 0,
     toastTimer: null
@@ -1352,6 +1354,7 @@
     }
     await clearPushScheduleOnSignOut();
     closeChat();
+    stopAmbientSound();
     clearInterval(app.timer);
     app.timer = null;
     clearInterval(app.reminderTimer);
@@ -1674,7 +1677,7 @@
           <label class="settings-field">${english ? 'Hours (max 24 per day)' : 'Horas (máximo 24 por día)'}<input name="hours" type="number" min="0.25" max="24" step="0.25" required placeholder="Ej. 4"></label>
           <label class="settings-field">${english ? 'Instructor or supervisor (optional)' : 'Instructor o supervisor (opcional)'}<input name="supervisor" maxlength="100"></label>
           <label class="settings-field">${english ? 'Notes (optional)' : 'Notas (opcional)'}<textarea name="notes" rows="3" maxlength="500"></textarea></label>
-          <button class="button button-primary" type="submit">${english ? 'Save work period' : 'Guardar jornada'}</button>
+          <div class="practice-form-actions"><button class="button button-quiet" type="reset">${english ? 'Cancel' : 'Cancelar'}</button><button class="button button-primary" type="submit">${english ? 'Save work period' : 'Guardar jornada'}</button></div>
         </form>
       </section></div>`;
   }
@@ -1885,6 +1888,7 @@
     content.innerHTML = (views[app.view] || homeView)();
     applyVisualPreferences();
     updateNotificationButton();
+    updateAmbientSoundButton();
     const motto = $('#daily-motto');
     if (motto) motto.textContent = dailyPhrase();
     addPageBack(content);
@@ -2749,6 +2753,102 @@
     button.title = active
       ? (english ? 'View notifications' : 'Ver notificaciones')
       : (english ? 'Enable task reminders' : 'Activar avisos de tareas');
+  }
+
+  function updateAmbientSoundButton() {
+    const button = $('#ambient-sound-button');
+    if (!button) return;
+    const active = Boolean(app.ambientAudio);
+    const english = app.user?.settings?.language === 'en';
+    const label = active
+      ? (english ? 'Stop relaxing sound' : 'Detener sonido relajante')
+      : (english ? 'Play relaxing sound' : 'Reproducir sonido relajante');
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+
+  async function toggleAmbientSound() {
+    if (app.ambientAudio) {
+      stopAmbientSound();
+      toast(app.user?.settings?.language === 'en' ? 'Relaxing sound stopped.' : 'Sonido relajante detenido.');
+      return;
+    }
+
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) throw new Error('Este navegador no admite sonido sin conexión.');
+
+    const context = new AudioContextClass();
+    const master = context.createGain();
+    master.gain.value = 0.42;
+    master.connect(context.destination);
+    app.ambientAudio = { context, master };
+    try {
+      await context.resume();
+      if (context.state !== 'running') throw new Error('El navegador no permitió iniciar el sonido.');
+    } catch (error) {
+      stopAmbientSound();
+      throw new Error(`No se pudo iniciar el sonido relajante: ${error.message}`);
+    }
+
+    const melody = [0, 2, 4, 2, 1, null, 3, 2, 5, 4, 2, null, 1, 3, 4, 2];
+    const scale = [261.63, 293.66, 349.23, 392, 440, 523.25];
+    let noteIndex = 0;
+    const playNextNote = () => {
+      if (!app.ambientAudio || app.ambientAudio.context !== context) return;
+      const pitch = melody[noteIndex % melody.length];
+      noteIndex += 1;
+      if (pitch !== null) {
+        const start = context.currentTime;
+        const oscillator = context.createOscillator();
+        const overtone = context.createOscillator();
+        const overtoneLevel = context.createGain();
+        const envelope = context.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = scale[pitch];
+        overtone.type = 'sine';
+        overtone.frequency.value = scale[pitch] * 2;
+        overtoneLevel.gain.value = 0.16;
+        envelope.gain.setValueAtTime(0.0001, start);
+        envelope.gain.exponentialRampToValueAtTime(0.045, start + 0.35);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, start + 4.1);
+        oscillator.connect(envelope);
+        overtone.connect(overtoneLevel);
+        overtoneLevel.connect(envelope);
+        envelope.connect(master);
+        oscillator.start(start);
+        overtone.start(start);
+        oscillator.stop(start + 4.2);
+        overtone.stop(start + 4.2);
+      }
+      app.ambientTimer = window.setTimeout(playNextNote, 3300);
+    };
+    playNextNote();
+    updateAmbientSoundButton();
+    toast(app.user?.settings?.language === 'en'
+      ? 'Relaxing sound is playing offline. Use the sound button to stop it.'
+      : 'El sonido relajante está activo y funciona sin internet. Usa el botón de sonido para detenerlo.');
+  }
+
+  function stopAmbientSound() {
+    const audio = app.ambientAudio;
+    if (!audio) return;
+    window.clearTimeout(app.ambientTimer);
+    app.ambientTimer = null;
+    app.ambientAudio = null;
+    const { context, master } = audio;
+    try {
+      master.gain.cancelScheduledValues(context.currentTime);
+      master.gain.setTargetAtTime(0, context.currentTime, 0.2);
+      window.setTimeout(() => {
+        if (context.state !== 'closed') context.close().catch(error => console.warn('No se pudo cerrar el audio ambiental.', error));
+      }, 900);
+    } catch (error) {
+      console.warn('No se pudo detener el audio ambiental de forma gradual.', error);
+      if (context.state !== 'closed') context.close().catch(closeError => console.warn('No se pudo cerrar el audio ambiental.', closeError));
+    }
+    updateAmbientSoundButton();
   }
 
   function createPushToken() {
@@ -4006,6 +4106,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#menu-toggle').addEventListener('click', () => toggleSidebar().catch(error => toast(`No se pudo cambiar el menú: ${error.message}`)));
     $('#sidebar-backdrop').addEventListener('click', closeMobileSidebar);
     $('#notification-button').addEventListener('click', () => handleNotificationButton().catch(error => toast(`No se pudo abrir el centro de notificaciones: ${error.message}`)));
+    $('#ambient-sound-button').addEventListener('click', () => toggleAmbientSound().catch(error => toast(error.message)));
     $('#sidebar').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#mobile-nav').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
@@ -4096,6 +4197,14 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       syncPushRemindersWithNotice();
     });
     window.addEventListener('offline', () => setStatus('● Sin conexión · guardado local'));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && app.ambientAudio?.context.state === 'suspended') {
+        app.ambientAudio.context.resume().catch(error => {
+          console.warn('No se pudo reanudar el sonido relajante.', error);
+          toast('El navegador pausó el sonido. Toca el botón de sonido para reanudarlo.');
+        });
+      }
+    });
     if ('serviceWorker' in navigator) window.addEventListener('focus', checkReminders);
     let savedDoc = null;
     try {

@@ -123,7 +123,10 @@
         <button id="menu-toggle" class="icon-button" aria-label="Mostrar menú lateral" aria-expanded="true" aria-controls="sidebar" title="Mostrar u ocultar el menú lateral"><span class="menu-dots" aria-hidden="true"><i></i><i></i><i></i></span></button>
         <div class="breadcrumb"><span>Mi espacio</span><span>/</span><b id="current-section">Inicio</b></div>
         <label class="search-box"><span>⌕</span><input id="global-search" type="search" placeholder="Buscar tareas, notas..." aria-label="Buscar en TaskPro"><kbd>⌘ K</kbd></label>
-        <button id="notification-button" class="icon-button notification-button" type="button" aria-label="Activar avisos" aria-pressed="false" title="Activar avisos de TaskPro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg><i id="notification-dot" aria-hidden="true"></i></button>
+        <div class="topbar-tools">
+          <button id="notification-button" class="icon-button notification-button" type="button" aria-label="Activar avisos" aria-pressed="false" title="Activar avisos de TaskPro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg><i id="notification-dot" aria-hidden="true"></i></button>
+          <button id="ambient-sound-button" class="icon-button sound-button" type="button" aria-label="Reproducir sonido relajante" aria-pressed="false" title="Reproducir sonido relajante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 4V6l-5 4H3Z" /><path d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12" /></svg></button>
+        </div>
         <button id="top-profile-button" class="top-profile" type="button" aria-label="Abrir perfil"><span id="top-avatar" class="avatar">E</span><b id="top-profile-name">Estudiante</b><span aria-hidden="true">⌄</span></button>
       </header>
       <main id="content" class="content" tabindex="-1"></main>
