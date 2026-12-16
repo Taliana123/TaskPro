@@ -2492,6 +2492,7 @@
   function render() {
     if (!app.user) return;
     const content = $('#content');
+    $('#workspace').classList.toggle('home-view', app.view === 'home' && !app.query);
     const lang = STRINGS[app.user.settings?.language || 'es'];
     const names = { ...lang, focus: app.user.settings?.language === 'en' ? 'Focus' : 'Concentración', search: app.user.settings?.language === 'en' ? 'Search results' : 'Resultados de búsqueda' };
     if (app.query) {
@@ -3146,9 +3147,9 @@
       : '';
     const image = app.clearBackgroundImage ? '' : savedImage;
     const previewImage = app.view === 'settings' && app.pendingBackgroundImage ? app.pendingBackgroundImage : image;
-    if (image) document.documentElement.style.setProperty('--user-background-image', `url("${image}")`);
+    if (previewImage) document.documentElement.style.setProperty('--user-background-image', `url("${previewImage}")`);
     else document.documentElement.style.removeProperty('--user-background-image');
-    document.body.classList.toggle('has-user-background-image', Boolean(image));
+    document.body.classList.toggle('has-user-background-image', Boolean(previewImage));
     document.body.classList.toggle('dark', settings.theme === 'dark');
     document.body.classList.toggle('large-text', Boolean(settings.largeText));
     const fontPreview = $('#font-preview');
@@ -5087,31 +5088,36 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
         const input = event.target;
         const file = input.files[0];
         app.pendingBackgroundImage = '';
-        if (file) {
-          if (!BACKGROUND_IMAGE_TYPES.has(file.type) || file.size > MAX_BACKGROUND_IMAGE_SIZE) {
-            input.value = '';
-            toast('Elige una imagen PNG, JPG, WebP o GIF de hasta 2 MB.');
-            return;
-          }
-          app.clearBackgroundImage = false;
-          const status = $('#background-image-status');
-          if (status) status.textContent = `${file.name} · pulsa Guardar preferencias para aplicarla.`;
-          readBackgroundImage(file).then(dataUrl => {
-            if (input.files[0] !== file) return;
-            app.pendingBackgroundImage = dataUrl;
-            const preview = $('#setting-background-preview');
-            if (preview) {
-              const color = $('#setting-background-color')?.value || '#f6f2ff';
-              preview.style.backgroundColor = color;
-              preview.style.backgroundImage = `linear-gradient(rgba(255,255,255,.28), rgba(255,255,255,.28)), url("${dataUrl}")`;
-            }
-          }).catch(error => {
-            if (input.files[0] === file) input.value = '';
-            app.pendingBackgroundImage = '';
-            if (status) status.textContent = error.message;
-            toast(`No se pudo preparar la imagen de fondo: ${error.message}`);
-          });
+        if (!file) {
+          applyVisualPreferences();
+          return;
         }
+        if (!BACKGROUND_IMAGE_TYPES.has(file.type) || file.size > MAX_BACKGROUND_IMAGE_SIZE) {
+          input.value = '';
+          applyVisualPreferences();
+          toast('Elige una imagen PNG, JPG, WebP o GIF de hasta 2 MB.');
+          return;
+        }
+        app.clearBackgroundImage = false;
+        const status = $('#background-image-status');
+        if (status) status.textContent = `${file.name} · vista previa activa; pulsa Guardar preferencias para conservarla.`;
+        readBackgroundImage(file).then(dataUrl => {
+          if (input.files[0] !== file) return;
+          app.pendingBackgroundImage = dataUrl;
+          const preview = $('#setting-background-preview');
+          if (preview) {
+            const color = $('#setting-background-color')?.value || '#f6f2ff';
+            preview.style.backgroundColor = color;
+            preview.style.backgroundImage = `linear-gradient(rgba(255,255,255,.28), rgba(255,255,255,.28)), url("${dataUrl}")`;
+          }
+          applyVisualPreferences();
+        }).catch(error => {
+          if (input.files[0] === file) input.value = '';
+          app.pendingBackgroundImage = '';
+          if (status) status.textContent = error.message;
+          applyVisualPreferences();
+          toast(`No se pudo preparar la imagen de fondo: ${error.message}`);
+        });
       }
       if (event.target.id === 'library-upload' && event.target.files.length) uploadLibraryFiles(event.target.files);
       if (event.target.id === 'backup-input' && event.target.files[0]) importBackup(event.target.files[0]);
