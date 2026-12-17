@@ -19,6 +19,7 @@ $FileNames = @(
   'sena-logo.png',
   'drone-directions.webp',
   'drone-reactions.webp',
+  'prettyjohn1-soft-499242.mp3',
   'PAGE-MASCOT-LICENSE.md',
   'HUMATION-LICENSE.md',
   'sw.js'
@@ -96,6 +97,10 @@ if ($DeployPushBackend) {
   & ssh @SshOptions $Destination "find $RemoteDirectory/api $RemoteDirectory/scripts -type f -name '*.php' -print0 | xargs -0 -n1 php -l && cd $RemoteDependencyDirectory && composer audit --no-interaction"
   if ($LASTEXITCODE -ne 0) {
     throw "Remote PHP or dependency validation failed (exit code $LASTEXITCODE)."
+  }
+  & ssh @SshOptions $Destination "cd $RemoteDirectory && php scripts/install-auth-schema.php"
+  if ($LASTEXITCODE -ne 0) {
+    throw "TaskPro account schema installation failed (exit code $LASTEXITCODE)."
   }
   Write-Host 'TaskPro static files and PHP push backend uploaded successfully.'
 } else {

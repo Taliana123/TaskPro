@@ -174,6 +174,7 @@
     pushReady: false,
     mode: 'academic',
     chatMessages: [],
+    adminSessionToken: '',
     chatAnswerCache: new Map(),
     aiConsent: true,
     chatTimeout: null,
@@ -1112,6 +1113,79 @@
     return result;
   }
 
+  async function adminRequest(action, token = app.adminSessionToken) {
+    let response;
+    try {
+      response = await fetch('./api/auth.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        cache: 'no-store',
+        body: JSON.stringify({ action })
+      });
+    } catch {
+      throw new AuthApiError('No se pudo contactar el servicio administrativo.', 0, 'unavailable');
+    }
+
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new AuthApiError('El servicio administrativo no devolvió una respuesta válida.', response.status, 'unavailable');
+    }
+    if (!response.ok) {
+      throw new AuthApiError(result.error || 'No se pudo completar la operación administrativa.', response.status, result.code || 'request_failed');
+    }
+    return result;
+  }
+
+  function showAdminConsole(overview) {
+    $('#auth').classList.add('hidden');
+    $('#workspace').classList.add('hidden');
+    $('#admin-console').classList.remove('hidden');
+    $('#admin-account-count').textContent = String(overview.totalAccounts);
+    $('#admin-verified-count').textContent = String(overview.verifiedAccounts);
+  }
+
+  async function adminLogin(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const pin = String(new FormData(form).get('pin') || '');
+    if (!/^[0-9]{4}$/.test(pin)) return showAuthMessage('El PIN debe tener exactamente cuatro dígitos.');
+    const result = await authRequest('admin-login', { pin });
+    if (result.role !== 'admin' || typeof result.sessionToken !== 'string' || !/^[a-f0-9]{64}$/i.test(result.sessionToken)) {
+      throw new AuthApiError('El servidor no entregó una sesión administrativa válida.', 502, 'invalid_admin_session');
+    }
+    app.adminSessionToken = result.sessionToken;
+    try {
+      const overview = await adminRequest('admin-overview');
+      form.reset();
+      showAdminConsole(overview);
+    } catch (error) {
+      app.adminSessionToken = '';
+      throw error;
+    }
+  }
+
+  async function adminLogout() {
+    const token = app.adminSessionToken;
+    app.adminSessionToken = '';
+    $('#admin-console').classList.add('hidden');
+    $('#auth').classList.remove('hidden');
+    $('#admin-login-form').reset();
+    switchAuth('login');
+    try {
+      await adminRequest('admin-logout', token);
+      showAuthMessage('Sesión de administrador cerrada.', true);
+    } catch (error) {
+      showAuthMessage(`Se cerró el acceso en este dispositivo, pero el servidor no confirmó el cierre: ${error.message}`);
+    }
+  }
+
   async function authSyncRequest(payload, token) {
     let response;
     try {
@@ -1408,6 +1482,7 @@
 
   function showForgotPassword() {
     $('#auth-tabs').classList.add('hidden');
+    $('#admin-login-toggle').classList.add('hidden');
     $('#login-form').classList.add('hidden');
     $('#register-form').classList.add('hidden');
     $('#reset-form').classList.add('hidden');
@@ -1425,6 +1500,7 @@
       const result = await authRequest('request-reset', { email });
       $('#reset-form').elements.namedItem('email').value = email;
       $('#auth-tabs').classList.add('hidden');
+      $('#admin-login-toggle').classList.add('hidden');
       $('#forgot-form').classList.add('hidden');
       $('#login-form').classList.add('hidden');
       $('#register-form').classList.add('hidden');
@@ -1513,6 +1589,9 @@
 
   function switchAuth(tab) {
     const login = tab === 'login';
+    $('#admin-login-form').classList.add('hidden');
+    $('#admin-login-toggle').classList.remove('hidden');
+    $('#admin-login-toggle').setAttribute('aria-expanded', 'false');
     $('#auth-tabs').classList.remove('hidden');
     $('#login-form').classList.toggle('hidden', !login);
     $('#register-form').classList.toggle('hidden', login);
@@ -1522,6 +1601,18 @@
     $('#register-tab').classList.toggle('active', !login);
     $('#login-tab').setAttribute('aria-selected', String(login));
     $('#register-tab').setAttribute('aria-selected', String(!login));
+    $('#auth-message').classList.add('hidden');
+  }
+
+  function showAdminLogin() {
+    $('#auth-tabs').classList.add('hidden');
+    $('#login-form').classList.add('hidden');
+    $('#register-form').classList.add('hidden');
+    $('#forgot-form').classList.add('hidden');
+    $('#reset-form').classList.add('hidden');
+    $('#admin-login-form').classList.remove('hidden');
+    $('#admin-login-toggle').classList.add('hidden');
+    $('#admin-login-toggle').setAttribute('aria-expanded', 'true');
     $('#auth-message').classList.add('hidden');
   }
 
@@ -2427,7 +2518,6 @@
     const spotify = spotifyEmbedInfo(spotifyUrl);
     const youtubeUrl = app.user.settings?.youtubeUrl || '';
     const youtube = youtubeEmbedInfo(youtubeUrl);
-    const ambientSoundId = app.user.settings?.ambientSoundId || '';
     const cycle = app.isRest ? (app.cycles % 4 || 4) : (app.cycles % 4) + 1;
     const timerDuration = (app.isRest ? breakMinutes() : (app.activeStudyMinutes || studyDuration)) * 60;
     const timerProgress = Math.round(Math.max(0, Math.min(1, 1 - app.secondsLeft / timerDuration)) * 100);
@@ -2456,7 +2546,7 @@
       </div>
       <div class="study-playlist local-playlist"><div class="panel-heading"><div><h2>Música local sin conexión</h2><p>Opcional: agrega archivos de audio de tu dispositivo.</p></div></div><label class="music-upload">＋ Agregar canciones<input id="music-upload" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" multiple></label>
         <div class="music-player"><select id="music-track-select" aria-label="Seleccionar canción">${app.musicTracks.length ? app.musicTracks.map(track => `<option value="${esc(track.id)}" ${selectedMusic === track.id ? 'selected' : ''}>${esc(track.name)}</option>`).join('') : '<option value="">Agrega canciones a tu playlist</option>'}</select><button class="button button-quiet button-small" data-action="music-toggle" ${app.musicTracks.length ? '' : 'disabled'}>Reproducir</button><button class="button button-quiet button-small" data-action="music-next" aria-label="Siguiente canción" ${app.musicTracks.length ? '' : 'disabled'}>Siguiente →</button></div>
-        ${app.musicTracks.length ? `<div class="music-track-list">${app.musicTracks.map(track => `<div class="music-track"><span>${esc(track.name)} <small>${formatBytes(track.size)}${track.id === ambientSoundId ? ' · Sonido de notificaciones' : ''}</small></span><div class="music-track-actions"><button class="button button-quiet button-small" data-action="set-ambient-sound" data-id="${esc(track.id)}" aria-pressed="${track.id === ambientSoundId}">${track.id === ambientSoundId ? 'Seleccionado' : 'Usar en avisos'}</button><button class="icon-quiet" data-action="music-remove" data-id="${esc(track.id)}" aria-label="Quitar ${esc(track.name)} de la playlist">×</button></div></div>`).join('')}</div>` : '<p class="music-empty">Tus canciones solo se guardan en este dispositivo. Al pulsar el altavoz, puedes elegir un archivo para usarlo sin conexión.</p>'}
+        ${app.musicTracks.length ? `<div class="music-track-list">${app.musicTracks.map(track => `<div class="music-track"><span>${esc(track.name)} <small>${formatBytes(track.size)}</small></span><div class="music-track-actions"><button class="icon-quiet" data-action="music-remove" data-id="${esc(track.id)}" aria-label="Quitar ${esc(track.name)} de la playlist">×</button></div></div>`).join('')}</div>` : '<p class="music-empty">Tus canciones se guardan solo en este dispositivo y son independientes del sonido fijo de TaskPro.</p>'}
       </div></section></div>`;
   }
 
@@ -3776,9 +3866,7 @@
 
   async function removeMusicTrack(id) {
     const wasPlaying = app.currentMusicId === id && !$('#study-audio').paused;
-    if (app.user.settings?.ambientSoundId === id) await saveAmbientSoundSelection('');
     await storeRequest('music', 'delete', id);
-    if (app.ambientAudio?.trackId === id) stopAmbientSound();
     app.musicTracks = app.musicTracks.filter(track => track.id !== id);
     if (app.currentMusicId === id) {
       $('#study-audio').pause();
@@ -3866,13 +3954,10 @@
     const button = $('#ambient-sound-button');
     if (!button) return;
     const active = Boolean(app.ambientAudio);
-    const hasSelectedTrack = app.musicTracks.some(track => track.id === app.user?.settings?.ambientSoundId);
     const english = app.user?.settings?.language === 'en';
     const label = active
-      ? (english ? 'Stop relaxing sound' : 'Detener sonido relajante')
-      : hasSelectedTrack
-        ? (english ? 'Play relaxing sound' : 'Reproducir sonido relajante')
-        : (english ? 'Choose relaxing sound' : 'Elegir sonido relajante');
+      ? (english ? 'Stop TaskPro sound' : 'Detener sonido de TaskPro')
+      : (english ? 'Play TaskPro sound' : 'Reproducir sonido de TaskPro');
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-pressed', String(active));
     button.setAttribute('aria-label', label);
@@ -3882,82 +3967,29 @@
   async function toggleAmbientSound() {
     if (app.ambientAudio) {
       stopAmbientSound();
-      toast(app.user?.settings?.language === 'en' ? 'Relaxing sound stopped.' : 'Sonido relajante detenido.');
+      toast(app.user?.settings?.language === 'en' ? 'TaskPro sound stopped.' : 'Sonido de TaskPro detenido.');
       return;
     }
 
-    const track = app.musicTracks.find(item => item.id === app.user?.settings?.ambientSoundId);
-    if (!track) {
-      $('#ambient-sound-upload').click();
-      return;
-    }
-    await playAmbientSoundTrack(track);
-  }
-
-  async function playAmbientSoundTrack(track) {
-    if (!track?.blob) throw new Error('No se encontró el archivo de sonido guardado en este dispositivo.');
-    if (app.ambientAudio) stopAmbientSound();
-    const blob = track.blob.type === track.type ? track.blob : new Blob([track.blob], { type: track.type || 'audio/mpeg' });
-    const url = URL.createObjectURL(blob);
-    const player = document.createElement('audio');
-    player.preload = 'auto';
-    player.loop = true;
+    const player = $('#ambient-sound');
+    if (!player) throw new Error('No se encontró el archivo de sonido de TaskPro.');
     player.volume = 0.42;
-    player.src = url;
-    app.ambientAudio = { player, url, trackId: track.id };
     try {
       await player.play();
     } catch (error) {
-      stopAmbientSound();
-      throw new Error(`No se pudo reproducir ${track.name}: ${error.message}`);
+      throw new Error(`No se pudo reproducir el sonido de TaskPro: ${error.message}`);
     }
+    app.ambientAudio = player;
     updateAmbientSoundButton();
-    toast('Sonido relajante reproduciéndose sin conexión en este dispositivo.');
-  }
-
-  async function saveAmbientSoundSelection(trackId) {
-    const track = trackId ? app.musicTracks.find(item => item.id === trackId) : null;
-    if (trackId && !track) throw new Error('El sonido seleccionado no está disponible en este dispositivo.');
-    if (app.ambientAudio?.trackId !== trackId) stopAmbientSound();
-    const previousSettings = app.user.settings || {};
-    const nextSettings = { ...previousSettings };
-    if (trackId) nextSettings.ambientSoundId = trackId;
-    else delete nextSettings.ambientSoundId;
-    app.user.settings = nextSettings;
-    try {
-      await storeRequest('users', 'put', app.user);
-    } catch (error) {
-      app.user.settings = previousSettings;
-      throw new Error(`No se pudo guardar el sonido local: ${error.message}`);
-    }
-    return track;
-  }
-
-  async function importAmbientSound(event) {
-    const input = event.target;
-    const file = input.files?.[0];
-    if (!file) return;
-    try {
-      const [track] = await addMusicFiles([file], { silent: true });
-      if (!track) throw new Error('No se pudo guardar el archivo seleccionado.');
-      await saveAmbientSoundSelection(track.id);
-      render();
-      await playAmbientSoundTrack(track);
-    } catch (error) {
-      toast(`No se pudo guardar el sonido relajante: ${error.message}`);
-    } finally {
-      input.value = '';
-    }
+    toast('Sonido de TaskPro reproduciéndose.');
   }
 
   function stopAmbientSound() {
     const audio = app.ambientAudio;
     if (!audio) return;
     app.ambientAudio = null;
-    audio.player.pause();
-    audio.player.removeAttribute('src');
-    audio.player.load();
-    URL.revokeObjectURL(audio.url);
+    audio.pause();
+    audio.currentTime = 0;
     updateAmbientSoundButton();
   }
 
@@ -4207,8 +4239,8 @@
       ? (english ? 'Push notifications are active on this device. You can turn them off here.' : 'Los avisos push están activos en este dispositivo. Puedes desactivarlos aquí.')
       : (english ? 'Push notifications are off. Enable them to receive task reminders when TaskPro is closed.' : 'Los avisos push están desactivados. Actívalos para recibir recordatorios aunque TaskPro esté cerrada.');
     $('#notification-list', backdrop).innerHTML = items.length
-      ? items.map(item => `<article class="notification-item ${item.overdue ? 'overdue' : ''}" data-notification-id="${esc(item.id)}"><span class="notification-item-icon" aria-hidden="true">${item.kind === 'note' ? '✦' : '♧'}</span><div class="notification-item-copy"><strong>${esc(item.title)}</strong><small>${esc(item.detail)}</small></div><time>${item.kind === 'note' ? (english ? 'Important' : 'Importante') : (item.overdue ? (english ? 'Overdue' : 'Atrasada') : (english ? 'Upcoming' : 'Próxima'))}</time><button class="notification-dismiss" type="button" data-dismiss-notification aria-label="${english ? 'Dismiss notification' : 'Descartar notificación'}" title="${english ? 'Dismiss' : 'Descartar'}">×</button></article>`).join('')
-      : `<div class="empty-state"><span class="empty-graphic" aria-hidden="true">♧</span><strong>${english ? 'You are all caught up' : 'Todo al día'}</strong><p>${english ? 'Upcoming tasks and important notes will appear here.' : 'Aquí aparecerán las tareas próximas y las notas importantes.'}</p></div>`;
+      ? items.map(item => `<article class="notification-item ${item.overdue ? 'overdue' : ''}" data-notification-id="${esc(item.id)}"><span class="notification-item-icon" aria-hidden="true">${item.kind === 'note' ? '✦' : '♧'}</span><div class="notification-item-copy"><strong>${esc(item.title)}</strong><small>${esc(item.detail)}</small></div><time>${item.kind === 'note' ? (english ? 'Important' : 'Importante') : (item.overdue ? (english ? 'Overdue' : 'Atrasada') : (english ? 'Upcoming' : 'Próxima'))}</time></article>`).join('')
+      : `<div class="empty-state"><strong>${english ? 'You are all caught up' : 'Todo al día'}</strong><p>${english ? 'Upcoming tasks and important notes will appear here.' : 'Aquí aparecerán las tareas próximas y las notas importantes.'}</p></div>`;
     const toggle = $('#notification-center-toggle', backdrop);
     toggle.textContent = app.pushReady
       ? (english ? 'Turn off notifications' : 'Desactivar avisos')
@@ -4220,17 +4252,10 @@
     const { backdrop } = showModal('notifications-modal-template');
     renderNotificationCenter(backdrop);
     const list = $('#notification-list', backdrop);
-    list.addEventListener('click', event => {
-      const dismiss = event.target.closest('[data-dismiss-notification]');
-      if (!dismiss) return;
-      const item = dismiss.closest('[data-notification-id]');
-      if (!item) return;
-      dismissNotification(item.dataset.notificationId).catch(error => toast(`No se pudo descartar la notificación: ${error.message}`));
-    });
     let swipeStart = null;
     list.addEventListener('pointerdown', event => {
       const item = event.target.closest('.notification-item');
-      if (!item || event.target.closest('button') || (event.pointerType === 'mouse' && event.button !== 0)) return;
+      if (!item || (event.pointerType === 'mouse' && event.button !== 0)) return;
       swipeStart = { item, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
     });
     list.addEventListener('pointermove', event => {
@@ -4305,7 +4330,7 @@
   function showChat({ startVoice = false } = {}) {
     const existing = $('.chat-panel');
     if (existing) {
-      if (startVoice && !app.voiceConversation) toggleChatVoice(existing);
+      if (startVoice) toggleChatVoice(existing);
       else if (!startVoice) closeChat(existing);
       return existing;
     }
@@ -4329,16 +4354,16 @@
     panel.setAttribute('aria-modal', 'false');
     panel.setAttribute('aria-label', 'Taskbot de TaskPro');
     panel.innerHTML = `<header class="chat-head" title="Taskbot, asistente de estudio">
-      <span class="chat-bot-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot">${taskbotAvatarArt()}</span>
+      <button class="chat-bot-avatar assistant-drone-avatar" type="button" aria-label="Toca la mascota para hablar con Taskbot" aria-pressed="false">${taskbotMascotLayers()}</button>
       <span class="chat-brand"><strong>Taskbot</strong><small>Tu asistente de estudio · aquí para ayudarte</small></span>
       <div class="chat-head-actions"><label class="sr-only" for="chat-mode">Modo del asistente</label><select id="chat-mode" aria-label="Modo de ayuda"><option value="academic">General</option><option value="taskpro">TaskPro</option></select><button class="chat-close" type="button" aria-label="Cerrar chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
     </header>
     <div class="chat-body">
       <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
-      <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Mensaje para Taskbot</label><textarea id="chat-input" name="message" rows="1" maxlength="1200" placeholder="Escribe tu pregunta…" autocomplete="off"></textarea><button id="chat-voice" class="chat-voice" type="button" aria-label="Iniciar conversación por voz" aria-pressed="false" title="Iniciar conversación por voz"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 16v4m-4 0h8" /></svg></button><button id="chat-send" type="submit" aria-label="Enviar pregunta" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Zm8 1 8-9" /></svg></button></form>
+      <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Mensaje para Taskbot</label><textarea id="chat-input" name="message" rows="1" maxlength="1200" placeholder="Escribe tu pregunta…" autocomplete="off"></textarea><button id="chat-send" type="submit" aria-label="Enviar pregunta" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Zm8 1 8-9" /></svg></button></form>
       <label class="chat-ai-consent"><input id="chat-ai-consent" type="checkbox" checked><span>Enviar esta pregunta y el contexto reciente a Pollinations AI (externo). Recordar selección</span></label>
-      <p class="chat-status" id="chat-status" aria-live="polite"></p>
-      <small class="chat-disclaimer">IA gratis con límites por IP; no incluyas datos privados y verifica datos importantes. <a href="https://pollinations.ai/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>. El dictado puede usar servicios externos del navegador.</small>
+      <p class="chat-status" id="chat-status" aria-live="polite">Toca la mascota de Taskbot para iniciar una conversación por voz.</p>
+      <small class="chat-disclaimer">IA gratis con límites por IP; no incluyas datos privados y verifica datos importantes. <a href="https://pollinations.ai/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>. La conversación por voz puede depender de servicios externos del navegador.</small>
     </div>`;
     document.body.append(panel);
     translateUi(panel);
@@ -4367,7 +4392,7 @@
       app.mode = event.target.value;
     });
     panel.querySelector('.chat-close').addEventListener('click', () => closeChat(panel));
-    panel.querySelector('#chat-voice').addEventListener('click', () => toggleChatVoice(panel));
+    panel.querySelector('.chat-bot-avatar').addEventListener('click', () => toggleChatVoice(panel));
     panel.querySelector('#chat-form').addEventListener('submit', event => {
       event.preventDefault();
       sendChatMessage(panel, event.currentTarget.elements.message.value);
@@ -4387,7 +4412,7 @@
     app.chatMessages.forEach(message => appendChatBubble(panel, message));
     refreshChatSend(panel);
     enableChatDragging(panel);
-    toggleChatVoice(panel);
+    if (startVoice) toggleChatVoice(panel);
   }
 
   function closeChat(panel = $('.chat-panel')) {
@@ -4460,14 +4485,6 @@
     messages.scrollTop = messages.scrollHeight;
   }
 
-  function setVoiceButton(panel, active) {
-    const button = panel.querySelector('#chat-voice');
-    button.classList.toggle('voice-active', active);
-    button.setAttribute('aria-pressed', String(active));
-    button.setAttribute('aria-label', active ? 'Detener conversación por voz' : 'Iniciar conversación por voz');
-    button.title = active ? 'Detener conversación por voz' : 'Iniciar conversación por voz';
-  }
-
   function stopVoiceConversation(panel, message) {
     app.voiceConversation = false;
     app.voiceAwaitingReply = false;
@@ -4477,8 +4494,10 @@
     window.speechSynthesis?.cancel();
     if (!panel.isConnected) return;
     panel.classList.remove('voice-mode');
-    panel.querySelector('#chat-voice').classList.remove('listening');
-    setVoiceButton(panel, false);
+    panel.querySelector('.chat-bot-avatar .taskbot-mascot__frame')?.classList.remove('is-listening');
+    const mascot = panel.querySelector('.chat-bot-avatar');
+    mascot?.setAttribute('aria-pressed', 'false');
+    mascot?.setAttribute('aria-label', 'Toca la mascota para hablar con Taskbot');
     panel.querySelector('#chat-status').textContent = message;
   }
 
@@ -4492,7 +4511,6 @@
     }
     const recognition = new Recognition();
     const input = panel.querySelector('#chat-input');
-    const voiceButton = panel.querySelector('#chat-voice');
     recognition.lang = app.user?.settings?.language === 'en' ? 'en-US' : 'es-CO';
     recognition.continuous = false;
     recognition.interimResults = true;
@@ -4500,7 +4518,7 @@
     app.chatRecognition = recognition;
     status.textContent = 'Solicitando acceso al micrófono…';
     recognition.onstart = () => {
-      voiceButton.classList.add('listening');
+      panel.querySelector('.chat-bot-avatar .taskbot-mascot__frame')?.classList.add('is-listening');
       status.textContent = 'Escuchando…';
     };
     recognition.onresult = event => {
@@ -4531,7 +4549,7 @@
     };
     recognition.onend = () => {
       if (app.chatRecognition === recognition) app.chatRecognition = null;
-      voiceButton.classList.remove('listening');
+      panel.querySelector('.chat-bot-avatar .taskbot-mascot__frame')?.classList.remove('is-listening');
       if (app.voiceConversation && !app.voiceAwaitingReply && panel.isConnected) {
         window.setTimeout(() => startChatRecognition(panel), 400);
       }
@@ -4551,7 +4569,9 @@
     app.voiceConversation = true;
     app.voiceAwaitingReply = false;
     panel.classList.add('voice-mode');
-    setVoiceButton(panel, true);
+    const mascot = panel.querySelector('.chat-bot-avatar');
+    mascot?.setAttribute('aria-pressed', 'true');
+    mascot?.setAttribute('aria-label', 'Pausar conversación por voz con Taskbot');
     startChatRecognition(panel);
   }
 
@@ -4581,12 +4601,18 @@
     utterance.rate = 0.94;
     utterance.pitch = 1.04;
     utterance.volume = 1;
-    utterance.onstart = () => { panel.querySelector('#chat-status').textContent = 'Taskbot está leyendo la respuesta…'; };
+    const mascotFrame = panel.querySelector('.chat-bot-avatar .taskbot-mascot__frame');
+    utterance.onstart = () => {
+      mascotFrame?.classList.add('is-listening');
+      panel.querySelector('#chat-status').textContent = 'Taskbot está respondiendo…';
+    };
     utterance.onend = () => {
+      mascotFrame?.classList.remove('is-listening');
       if (panel.isConnected) panel.querySelector('#chat-status').textContent = '';
       onComplete?.();
     };
     utterance.onerror = () => {
+      mascotFrame?.classList.remove('is-listening');
       if (panel.isConnected) panel.querySelector('#chat-status').textContent = 'No se pudo reproducir la respuesta en voz alta.';
       onComplete?.();
     };
@@ -4604,7 +4630,6 @@
     const input = panel.querySelector('#chat-input');
     const sendButton = panel.querySelector('#chat-send');
     sendButton.disabled = input.disabled || !input.value.trim();
-    panel.querySelector('#chat-voice').disabled = input.disabled;
     panel.querySelector('#chat-mode').disabled = input.disabled;
     panel.querySelector('#chat-ai-consent').disabled = input.disabled;
   }
@@ -4649,7 +4674,7 @@
         if (panel.isConnected) {
           input.disabled = false;
           refreshChatSend(panel);
-          if (spokenText) {
+          if (voiceReply && spokenText) {
             speakChatMessage(spokenText, panel, () => {
               if (voiceReply) {
                 app.voiceAwaitingReply = false;
@@ -4658,7 +4683,7 @@
             });
           } else {
             status.textContent = '';
-            input.focus();
+            if (!app.voiceConversation) input.focus();
           }
         }
       }
@@ -5205,8 +5230,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'delete-file') return trashRecord(button.closest('.file-row').dataset.fileId);
     if (action === 'chat-toggle') {
       const startVoice = button.hasAttribute('data-taskbot-mascot')
-        || button.hasAttribute('data-taskbot-floating')
-        || button.hasAttribute('data-taskbot-voice');
+        || button.hasAttribute('data-taskbot-floating');
       return showChat({ startVoice });
     }
     if (action === 'ask-taskpro-help') {
@@ -5236,11 +5260,6 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (action === 'music-toggle') return toggleMusicPlayback();
     if (action === 'music-next') return playNextMusicTrack();
     if (action === 'music-remove') return removeMusicTrack(recordId);
-    if (action === 'set-ambient-sound') {
-      const track = await saveAmbientSoundSelection(recordId);
-      render();
-      return toast(`${track.name} quedó como sonido de notificaciones.`);
-    }
     if (action === 'spotify-disconnect') return disconnectSpotify();
     if (action === 'youtube-disconnect') return disconnectYouTube();
     if (action === 'focus') return focusMode();
@@ -5301,6 +5320,11 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     }
     $('#login-tab').addEventListener('click', () => switchAuth('login'));
     $('#register-tab').addEventListener('click', () => switchAuth('register'));
+    $('#admin-login-toggle').addEventListener('click', showAdminLogin);
+    $('#admin-login-cancel').addEventListener('click', () => {
+      $('#admin-login-form').reset();
+      switchAuth('login');
+    });
     $$('input[name="document"]').forEach(input => {
       input.addEventListener('input', () => formatDocumentInput(input));
       input.addEventListener('blur', () => formatDocumentInput(input, true));
@@ -5314,6 +5338,8 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#forgot-password').addEventListener('click', showForgotPassword);
     $$('[data-auth-action="show-login"]').forEach(button => button.addEventListener('click', () => switchAuth('login')));
     $('#login-form').addEventListener('submit', event => login(event).catch(error => showAuthMessage(`No se pudo iniciar sesión: ${error.message}`)));
+    $('#admin-login-form').addEventListener('submit', event => adminLogin(event).catch(error => showAuthMessage(`No se pudo iniciar sesión como administrador: ${error.message}`)));
+    $('#admin-logout').addEventListener('click', adminLogout);
     $('#register-form').addEventListener('submit', event => register(event).catch(error => showAuthMessage(`No se pudo crear la cuenta: ${error.message}`)));
     $('#forgot-form').addEventListener('submit', event => requestPasswordReset(event).catch(error => showAuthMessage(`No se pudo solicitar la recuperación: ${error.message}`)));
     $('#reset-form').addEventListener('submit', event => resetPassword(event).catch(error => showAuthMessage(`No se pudo restablecer la contraseña: ${error.message}`)));
@@ -5324,7 +5350,6 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#sidebar-backdrop').addEventListener('click', closeMobileSidebar);
     $('#notification-button').addEventListener('click', () => handleNotificationButton().catch(error => toast(`No se pudo abrir el centro de notificaciones: ${error.message}`)));
     $('#ambient-sound-button').addEventListener('click', () => toggleAmbientSound().catch(error => toast(error.message)));
-    $('#ambient-sound-upload').addEventListener('change', event => importAmbientSound(event));
     $('#sidebar').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#mobile-nav').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#content').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
@@ -5457,11 +5482,11 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       if (app.musicTracks.length) playNextMusicTrack().catch(error => toast(error.message));
     });
     document.addEventListener('visibilitychange', () => {
-      const player = app.ambientAudio?.player;
+      const player = app.ambientAudio;
       if (document.visibilityState === 'visible' && player?.paused) {
         player.play().catch(error => {
-          console.warn('No se pudo reanudar el sonido relajante.', error);
-          toast('El navegador pausó el sonido. Toca el botón de sonido para reanudarlo.');
+          console.warn('No se pudo reanudar el sonido de TaskPro.', error);
+          toast('El navegador pausó el sonido de TaskPro. Toca el botón para reanudarlo.');
         });
       }
     });

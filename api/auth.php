@@ -178,6 +178,81 @@ function taskproAuthIssueSession(PDO $db, string $document): string
     return $token;
 }
 
+function taskproAuthAdminConfigPath(): string
+{
+    $configuredPath = getenv('TASKPRO_ADMIN_CONFIG');
+    return $configuredPath !== false && $configuredPath !== ''
+        ? $configuredPath
+        : dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'taskpro-admin-config.php';
+}
+
+function taskproAuthLoadAdminConfig(): ?array
+{
+    $path = taskproAuthAdminConfigPath();
+    if (!is_file($path)) {
+        return null;
+    }
+
+    $config = require $path;
+    if (!is_array($config)
+        || !isset($config['pin_hash'])
+        || !is_string($config['pin_hash'])
+        || empty(password_get_info($config['pin_hash'])['algo'])) {
+        throw new RuntimeException('TaskPro administrator configuration is invalid.');
+    }
+
+    return $config;
+}
+
+function taskproAuthAdminSessionHash(): string
+{
+    $authorization = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    if ($authorization === '' && function_exists('getallheaders')) {
+        $headers = getallheaders();
+        $authorization = is_array($headers)
+            ? (string)($headers['Authorization'] ?? $headers['authorization'] ?? '')
+            : '';
+    }
+
+    if (!preg_match('/^Bearer ([a-f0-9]{64})$/i', $authorization, $matches)) {
+        pushResponse(401, ['error' => 'Inicia sesión como administrador para continuar.']);
+    }
+
+    return hash('sha256', strtolower($matches[1]));
+}
+
+function taskproAuthIssueAdminSession(PDO $db): string
+{
+    $token = bin2hex(random_bytes(32));
+    $db->prepare('DELETE FROM taskpro_auth_admin_sessions WHERE expires_at < NOW()')->execute();
+    $db->prepare(
+        'INSERT INTO taskpro_auth_admin_sessions (token_hash, expires_at)
+         VALUES (?, DATE_ADD(NOW(), INTERVAL 8 HOUR))'
+    )->execute([hash('sha256', $token)]);
+    return $token;
+}
+
+function taskproAuthRequireAdminSession(PDO $db): string
+{
+    $tokenHash = taskproAuthAdminSessionHash();
+    $session = $db->prepare(
+        'SELECT token_hash FROM taskpro_auth_admin_sessions
+         WHERE token_hash = ? AND expires_at > NOW() LIMIT 1'
+    );
+    $session->execute([$tokenHash]);
+    $storedHash = $session->fetchColumn();
+    if (!is_string($storedHash)) {
+        pushResponse(401, ['error' => 'La sesión administrativa venció. Inicia sesión nuevamente.', 'code' => 'admin_session_expired']);
+    }
+
+    $db->prepare(
+        'UPDATE taskpro_auth_admin_sessions
+         SET last_used_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 8 HOUR)
+         WHERE token_hash = ?'
+    )->execute([$tokenHash]);
+    return $tokenHash;
+}
+
 function taskproAuthSessionHash(): string
 {
     $authorization = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
@@ -361,6 +436,68 @@ function taskproAuthSyncRecords(PDO $db, array $data): never
 
 function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $action): never
 {
+    if ($action === 'admin-login') {
+        $adminConfig = taskproAuthLoadAdminConfig();
+        if ($adminConfig === null) {
+            pushResponse(503, ['error' => 'El acceso administrativo aún no está configurado en el servidor.', 'code' => 'admin_not_configured']);
+        }
+
+        $pin = $data['pin'] ?? '';
+        if (!is_string($pin)) {
+            pushResponse(400, ['error' => 'El PIN debe tener cuatro dígitos.']);
+        }
+
+        $remoteIp = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        $globalBucket = hash_hmac('sha256', 'admin-global', $authConfig['recovery_secret']);
+        $ipBucket = hash_hmac('sha256', 'admin-ip:' . $remoteIp, $authConfig['recovery_secret']);
+        $db->prepare('DELETE FROM taskpro_auth_login_attempts WHERE created_at < DATE_SUB(NOW(), INTERVAL 1 DAY)')
+            ->execute();
+        $attempts = $db->prepare(
+            'SELECT bucket_hash, COUNT(*) AS attempts FROM taskpro_auth_login_attempts
+             WHERE bucket_hash IN (?, ?) AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+             GROUP BY bucket_hash'
+        );
+        $attempts->execute([$globalBucket, $ipBucket]);
+        $counts = [];
+        foreach ($attempts->fetchAll() as $attempt) {
+            $counts[$attempt['bucket_hash']] = (int)$attempt['attempts'];
+        }
+        if (($counts[$ipBucket] ?? 0) >= 5 || ($counts[$globalBucket] ?? 0) >= 20) {
+            pushResponse(429, ['error' => 'Demasiados intentos. Espera 15 minutos e inténtalo nuevamente.', 'code' => 'rate_limited']);
+        }
+
+        if (!preg_match('/^[0-9]{4}$/', $pin) || !password_verify($pin, $adminConfig['pin_hash'])) {
+            $insertAttempt = $db->prepare('INSERT INTO taskpro_auth_login_attempts (bucket_hash) VALUES (?)');
+            $insertAttempt->execute([$ipBucket]);
+            $insertAttempt->execute([$globalBucket]);
+            pushResponse(401, ['error' => 'El PIN administrativo no coincide.', 'code' => 'invalid_admin_pin']);
+        }
+
+        $db->prepare('DELETE FROM taskpro_auth_login_attempts WHERE bucket_hash = ?')->execute([$ipBucket]);
+        $sessionToken = taskproAuthIssueAdminSession($db);
+        pushResponse(200, ['role' => 'admin', 'sessionToken' => $sessionToken]);
+    }
+
+    if ($action === 'admin-overview') {
+        taskproAuthRequireAdminSession($db);
+        $overview = $db->query(
+            'SELECT COUNT(*) AS total_accounts,
+                    COALESCE(SUM(email_verified = 1), 0) AS verified_accounts
+             FROM taskpro_accounts'
+        )->fetch();
+        pushResponse(200, [
+            'role' => 'admin',
+            'totalAccounts' => (int)$overview['total_accounts'],
+            'verifiedAccounts' => (int)$overview['verified_accounts'],
+        ]);
+    }
+
+    if ($action === 'admin-logout') {
+        $tokenHash = taskproAuthRequireAdminSession($db);
+        $db->prepare('DELETE FROM taskpro_auth_admin_sessions WHERE token_hash = ?')->execute([$tokenHash]);
+        pushResponse(200, ['loggedOut' => true]);
+    }
+
     if ($action === 'login') {
         $document = taskproAuthDocument(taskproAuthText($data, 'document', 15));
         $password = taskproAuthText($data, 'password', 15);

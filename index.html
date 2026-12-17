@@ -43,6 +43,7 @@
           <button class="auth-tab active" id="login-tab" type="button" role="tab" aria-selected="true">Iniciar sesión</button>
           <button class="auth-tab" id="register-tab" type="button" role="tab" aria-selected="false">Crear cuenta</button>
         </div>
+        <button id="admin-login-toggle" class="auth-inline-link admin-login-toggle" type="button" aria-expanded="false">Acceso administrador</button>
         <div id="auth-message" class="notice hidden" role="status"></div>
         <form id="login-form" class="auth-form">
           <h2>Qué bueno tenerte de vuelta</h2>
@@ -52,6 +53,13 @@
           <div class="auth-forgot-row"><button id="forgot-password" class="auth-inline-link" type="button">¿Olvidaste tu contraseña?</button></div>
           <button class="button button-primary button-wide" type="submit">Entrar a TaskPro <span>→</span></button>
           <p class="form-footnote">Tu sesión se conserva en este dispositivo. TaskPro nunca guarda tu contraseña en texto legible; puedes usar el gestor de contraseñas de tu navegador.</p>
+        </form>
+        <form id="admin-login-form" class="auth-form hidden">
+          <h2>Acceso administrador</h2>
+          <p>Ingresa el PIN de administrador. Se verifica de forma segura en el servidor.</p>
+          <label>PIN de 4 dígitos<input name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" required minlength="4" maxlength="4" pattern="[0-9]{4}"></label>
+          <button class="button button-primary button-wide" type="submit">Entrar al panel <span>→</span></button>
+          <button id="admin-login-cancel" class="auth-inline-link auth-return" type="button">Volver a iniciar sesión</button>
         </form>
         <form id="forgot-form" class="auth-form hidden">
           <h2>Recupera tu cuenta</h2>
@@ -90,6 +98,19 @@
     </section>
   </main>
 
+  <main id="admin-console" class="admin-console hidden">
+    <section class="admin-card" aria-labelledby="admin-console-title">
+      <span class="eyebrow">TASKPRO · ADMINISTRACIÓN</span>
+      <h1 id="admin-console-title">Panel de administrador</h1>
+      <p>Vista general protegida del servicio. No muestra datos personales de estudiantes.</p>
+      <dl class="admin-overview">
+        <div><dt>Cuentas registradas</dt><dd id="admin-account-count">—</dd></div>
+        <div><dt>Correos verificados</dt><dd id="admin-verified-count">—</dd></div>
+      </dl>
+      <button id="admin-logout" class="button button-quiet" type="button">Cerrar sesión de administrador</button>
+    </section>
+  </main>
+
   <div id="workspace" class="app-shell hidden">
     <aside class="sidebar" id="sidebar">
       <div class="side-brand"><img class="sena-logo-sidebar" src="./sena-logo.png" alt="Logotipo del SENA"><a class="brand" href="#" data-view="home"><span>Task<span class="brand-strong">Pro</span></span></a></div>
@@ -101,7 +122,7 @@
         <button data-view="plan" data-icon="plan" class="nav-item"><span>◷</span> Plan del día</button>
         <button data-view="notes" data-icon="notes" class="nav-item"><span>▧</span> Notas</button>
         <button data-view="profile" data-icon="profile" class="nav-item mobile-menu-duplicate"><span>♙</span> Perfil</button>
-        <button data-action="chat-toggle" data-taskbot-voice class="nav-item mobile-menu-duplicate"><span class="nav-assistant-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot"></span> Taskbot</button>
+        <button data-action="chat-toggle" class="nav-item mobile-menu-duplicate"><span class="nav-assistant-avatar assistant-drone-avatar" role="img" aria-label="Mascota de Taskbot"></span> Taskbot</button>
         <button data-view="subjects" data-icon="subjects" class="nav-item"><span>▦</span> Materias</button>
         <button data-view="instructors" data-icon="instructors" class="nav-item"><span>♙</span> Instructores</button>
         <button data-view="practices" data-icon="practices" class="nav-item"><span>▣</span> Prácticas empresariales</button>
@@ -137,14 +158,14 @@
       <button class="mobile-tab" type="button" data-view="home" data-icon="home" aria-current="page"><span class="mobile-tab-icon" aria-hidden="true">⌂</span><span class="mobile-tab-label">Inicio</span></button>
       <button class="mobile-tab" type="button" data-view="calendar" data-icon="calendar"><span class="mobile-tab-icon" aria-hidden="true">▦</span><span class="mobile-tab-label">Calendario</span></button>
       <button class="mobile-tab" type="button" data-view="tasks" data-icon="tasks"><span class="mobile-tab-icon" aria-hidden="true">☷</span><span class="mobile-tab-label">Mis tareas</span></button>
-      <button class="mobile-tab" type="button" data-action="chat-toggle" data-taskbot-voice aria-label="Hablar con Taskbot" aria-pressed="false"><span class="mobile-tab-avatar assistant-drone-avatar" aria-hidden="true"></span><span class="mobile-tab-label">Taskbot</span></button>
+      <button class="mobile-tab" type="button" data-action="chat-toggle" aria-label="Abrir el chat de Taskbot" aria-pressed="false"><span class="mobile-tab-avatar assistant-drone-avatar" aria-hidden="true"></span><span class="mobile-tab-label">Taskbot</span></button>
       <button class="mobile-tab" type="button" data-view="profile" data-icon="profile"><span class="mobile-tab-icon" aria-hidden="true">♙</span><span class="mobile-tab-label">Perfil</span></button>
     </nav>
     <button id="assist-launcher" class="assist-launcher" type="button" data-action="chat-toggle" data-taskbot-mascot data-taskbot-floating aria-label="Hablar con Taskbot" title="Hablar con Taskbot">
       <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
     </button>
     <audio id="study-audio" preload="metadata"></audio>
-    <input id="ambient-sound-upload" class="hidden" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" aria-label="Seleccionar sonido relajante">
+    <audio id="ambient-sound" src="./prettyjohn1-soft-499242.mp3" preload="none" loop></audio>
   </div>
   <div id="modal-root"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
