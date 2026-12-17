@@ -89,7 +89,7 @@
         </form>
       </div>
     </section>
-    <button id="auth-taskbot-launcher" class="auth-taskbot-launcher" type="button" aria-label="Preguntar a Taskbot" aria-expanded="false" title="Preguntar a Taskbot">
+    <button id="auth-taskbot-launcher" class="auth-taskbot-launcher" type="button" aria-label="Hablar con Taskbot" aria-expanded="false" title="Hablar con Taskbot">
       <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
     </button>
   </main>
@@ -145,7 +145,7 @@
       <button class="mobile-tab" type="button" data-action="chat-toggle" aria-label="Abrir el chat de Taskbot" aria-pressed="false"><span class="mobile-tab-avatar assistant-drone-avatar" aria-hidden="true"></span><span class="mobile-tab-label">Taskbot</span></button>
       <button class="mobile-tab" type="button" data-view="profile" data-icon="profile"><span class="mobile-tab-icon" aria-hidden="true">♙</span><span class="mobile-tab-label">Perfil</span></button>
     </nav>
-    <button id="assist-launcher" class="assist-launcher" type="button" data-action="quick-taskbot-toggle" data-taskbot-mascot data-taskbot-floating aria-label="Preguntar a Taskbot" aria-expanded="false" title="Preguntar a Taskbot">
+    <button id="assist-launcher" class="assist-launcher" type="button" data-action="quick-taskbot-toggle" data-taskbot-mascot data-taskbot-floating aria-label="Hablar con Taskbot" aria-expanded="false" title="Hablar con Taskbot">
       <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
     </button>
     <audio id="study-audio" preload="metadata"></audio>
@@ -153,18 +153,22 @@
   </div>
   <section id="quick-taskbot-panel" class="quick-taskbot-panel hidden" role="dialog" aria-modal="false" aria-labelledby="quick-taskbot-title">
     <header class="quick-taskbot-head">
-      <span class="quick-taskbot-avatar assistant-drone-avatar taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
-      <div><strong id="quick-taskbot-title">Taskbot</strong><small>Pregúntame algo; no abriré el chat completo.</small></div>
-      <button id="quick-taskbot-close" class="chat-close" type="button" aria-label="Cerrar Taskbot">×</button>
+      <div><small>ASISTENTE DE VOZ</small><strong id="quick-taskbot-title">Habla con Taskbot</strong></div>
+      <button id="quick-taskbot-close" class="quick-taskbot-close" type="button" aria-label="Cerrar llamada">×</button>
     </header>
-    <div id="quick-taskbot-messages" class="quick-taskbot-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
-    <form id="quick-taskbot-form" class="quick-taskbot-form">
-      <label class="sr-only" for="quick-taskbot-input">Tu pregunta para Taskbot</label>
-      <textarea id="quick-taskbot-input" name="message" rows="1" maxlength="1200" placeholder="Escribe tu pregunta…" autocomplete="off"></textarea>
-      <button type="submit" aria-label="Enviar pregunta a Taskbot">Enviar</button>
-    </form>
-    <label class="quick-taskbot-consent"><input id="quick-taskbot-ai-consent" type="checkbox"><span>Permitir IA online para preguntas que Taskbot no pueda responder localmente.</span></label>
-    <p id="quick-taskbot-status" class="quick-taskbot-status" aria-live="polite"></p>
+    <div class="quick-taskbot-stage">
+      <span class="quick-taskbot-call-avatar assistant-drone-avatar taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
+      <p id="quick-taskbot-status" class="quick-taskbot-status" role="status" aria-live="polite">Preparando el micrófono…</p>
+      <p id="quick-taskbot-transcript" class="quick-taskbot-transcript" aria-live="polite"></p>
+      <div class="quick-taskbot-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <footer class="quick-taskbot-controls">
+      <label class="quick-taskbot-consent"><input id="quick-taskbot-ai-consent" type="checkbox"><span>Permitir IA online para preguntas que Taskbot no pueda responder localmente.</span></label>
+      <button id="quick-taskbot-call-toggle" class="quick-taskbot-call-toggle" type="button" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.8 9 3.2l2 4.8-2 1.4a14.5 14.5 0 0 0 5.6 5.6l1.4-2 4.8 2-.6 2.4a2 2 0 0 1-2 1.5A15.4 15.4 0 0 1 5.1 5.8a2 2 0 0 1 1.5-2Z"/></svg>
+        <span>Finalizar llamada</span>
+      </button>
+    </footer>
   </section>
   <div id="modal-root"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

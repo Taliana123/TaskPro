@@ -3,7 +3,7 @@
 
   const DB_NAME = 'taskpro-local-v1';
   const AUTH_STORAGE_KEY = 'taskpro-user';
-  const ADMIN_PIN_DOCUMENT = '__taskpro_admin__';
+  const LEGACY_ADMIN_PIN_DOCUMENT = '__taskpro_admin__';
   const AI_CONSENT_KEY = 'taskpro-taskbot-ai-consent';
   const PUSH_TOKEN_KEY = 'taskpro-push-device-token';
   const MAX_FILE_SIZE = 8 * 1024 * 1024;
@@ -184,6 +184,11 @@
     adminRecordsRequestId: 0,
     miniChatMessages: [],
     miniChatController: null,
+    quickTaskbotRecognition: null,
+    quickTaskbotCallActive: false,
+    quickTaskbotCallBusy: false,
+    quickTaskbotRestartTimer: null,
+    quickTaskbotRequestId: 0,
     notificationEmptyCleanup: false,
     chatAnswerCache: new Map(),
     aiConsent: true,
@@ -1163,32 +1168,39 @@
   async function adminLogin(pin) {
     if (!/^[0-9]{4}$/.test(pin)) return showAuthMessage('El PIN debe tener exactamente cuatro dígitos.');
     const result = await authRequest('admin-login', { pin });
-    if (result.role !== 'admin' || typeof result.sessionToken !== 'string' || !/^[a-f0-9]{64}$/i.test(result.sessionToken)) {
+    const account = result.account;
+    if (result.role !== 'admin' || !account || account.role !== 'admin'
+      || typeof account.document !== 'string' || !/^[0-9]{5,15}$/.test(account.document)
+      || typeof result.sessionToken !== 'string' || !/^[a-f0-9]{64}$/i.test(result.sessionToken)) {
       throw new AuthApiError('El servidor no entregó una sesión administrativa válida.', 502, 'invalid_admin_session');
     }
-    app.adminSessionToken = result.sessionToken;
+    const localUser = await storeRequest('users', 'get', account.document);
     app.user = {
-      document: ADMIN_PIN_DOCUMENT,
-      documentType: 'ADMIN',
-      firstName: 'Administrador',
-      lastName: 'TaskPro',
-      email: '',
-      phone: '',
-      ageGroup: 'adult',
-      role: 'admin',
-      settings: { language: 'es', theme: 'light', textSize: 'medium' }
+      ...localUser,
+      ...account,
+      syncToken: result.sessionToken,
+      profileImage: localUser?.profileImage,
+      settings: { ...(localUser?.settings || {}), ...(account.settings || {}) }
     };
-    app.view = 'profile';
-    app.viewHistory = [];
-    app.records = [];
-    app.musicTracks = [];
-    app.pushReady = false;
-    $('#login-form').reset();
+    app.adminSessionToken = result.sessionToken;
     try {
+      await storeRequest('users', 'put', app.user);
+      saveLoginSession(account.document);
+      app.view = 'profile';
+      app.viewHistory = [];
+      app.records = [];
+      app.musicTracks = [];
+      app.pushReady = false;
+      $('#login-form').reset();
       await enterWorkspace();
     } catch (error) {
       app.user = null;
       app.adminSessionToken = '';
+      try {
+        clearLoginSession();
+      } catch (cleanupError) {
+        console.error('TaskPro could not clear a failed administrator login.', cleanupError);
+      }
       try {
         await adminRequest('admin-logout', result.sessionToken);
       } catch (logoutError) {
@@ -1779,10 +1791,6 @@
       }
     }
     await refreshRecords();
-    if (app.user.document === ADMIN_PIN_DOCUMENT) {
-      render();
-      return;
-    }
     app.musicTracks = await storeRequest('music', 'getAllByUser', app.user.document);
     render();
     if (!app.user.syncToken && navigator.onLine) {
@@ -1801,7 +1809,6 @@
 
   async function signOut() {
     const isAdmin = app.user?.role === 'admin';
-    const isPinAdmin = app.user?.document === ADMIN_PIN_DOCUMENT;
     const adminToken = currentAdminToken();
     if (isAdmin) {
       try {
@@ -1813,15 +1820,13 @@
         }
       }
       app.adminSessionToken = '';
-      if (!isPinAdmin) {
-        try {
-          clearLoginSession();
-        } catch (error) {
-          toast(error.message);
-          return;
-        }
-        await clearPushScheduleOnSignOut();
+      try {
+        clearLoginSession();
+      } catch (error) {
+        toast(error.message);
+        return;
       }
+      await clearPushScheduleOnSignOut();
     } else {
       try {
         clearLoginSession();
@@ -1960,7 +1965,7 @@
         <div class="progress-track" aria-label="Avance ${Number(item.progress || 0)} por ciento"><span style="width:${Math.max(0, Math.min(100, Number(item.progress || 0)))}%"></span></div>
       </div>
       <time class="task-due" datetime="${esc(item.dueAt || '')}">${esc(dueSoon(item))}</time>
-      ${full ? `<div class="row-actions"><button title="Editar tarea" aria-label="Editar tarea" data-action="edit-task">✎</button><button title="Enviar a papelera" aria-label="Enviar a papelera" data-action="trash-record">⌫</button></div>` : ''}
+      ${full ? `<div class="row-actions"><button title="Editar tarea" aria-label="Editar tarea" data-action="edit-task"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.2-.8L20 7.4 16.6 4 4.8 15.8 4 20Z"/></svg></button><button title="Enviar a papelera" aria-label="Enviar a papelera" data-action="trash-record"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16m-14 0 1 14h10l1-14M9 7V4h6v3m-5 4v6m4-6v6"/></svg></button></div>` : ''}
     </article>`;
   }
 
@@ -2051,7 +2056,7 @@
       grades: '<path d="M4 20V4m0 16h17"/><path d="m7 15 4-4 3 2 5-7"/>',
       trash: '<path d="M4 7h16m-14 0 1 14h10l1-14M9 7V4h6v3m-5 4v6m4-6v6"/>',
       help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.7 1.2c-.9 1.3-2.3 1.5-2.3 3.3m0 3h.01"/>',
-      settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4L7.9 15a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z"/>',
+      settings: '<path d="M10.2 2.8h3.6l.5 2.1a7.5 7.5 0 0 1 1.5.9l2-.7 1.8 3.1-1.5 1.5a7.6 7.6 0 0 1 0 1.7l1.5 1.5-1.8 3.1-2-.7a7.5 7.5 0 0 1-1.5.9l-.5 2.1h-3.6l-.5-2.1a7.5 7.5 0 0 1-1.5-.9l-2 .7-1.8-3.1 1.5-1.5a7.6 7.6 0 0 1 0-1.7L4.4 8.2l1.8-3.1 2 .7a7.5 7.5 0 0 1 1.5-.9z"/><circle cx="12" cy="10.6" r="2.6"/>',
       logout: '<path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>'
     };
     return `<span class="${mobile ? 'mobile-tab-icon' : 'nav-item-icon'}" aria-hidden="true"><svg viewBox="0 0 24 24">${drawings[name] || drawings.help}</svg></span>`;
@@ -2356,7 +2361,7 @@
     }).join('');
     const monthLabel = new Intl.DateTimeFormat(dateLocale(), { month: 'long', year: 'numeric' }).format(month);
     return `<div class="page-heading"><div><span class="eyebrow">${english ? 'LEARN THROUGH EXPERIENCE' : 'APRENDE EN LA EXPERIENCIA'}</span><h1>${english ? 'Work placement' : 'Prácticas empresariales'}</h1><p>${english ? 'Keep track of your workplace activities and hours.' : 'Lleva el registro de tus actividades y horas en la empresa.'}</p></div></div>
-      <section class="panel practice-summary"><div class="practice-total"><span class="stat-icon">◷</span><div><strong>${hours.toLocaleString(dateLocale())} / ${target}</strong><small>${english ? 'hours completed / target' : 'horas registradas / meta'}</small><div class="practice-progress" role="progressbar" aria-label="${english ? 'Practice hour progress' : 'Progreso de horas de práctica'}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div></div></div>
+      <section class="panel practice-summary"><div class="practice-total"><span class="stat-icon practice-time-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span><div><strong>${hours.toLocaleString(dateLocale())} / ${target}</strong><small>${english ? 'hours completed / target' : 'horas registradas / meta'}</small><div class="practice-progress" role="progressbar" aria-label="${english ? 'Practice hour progress' : 'Progreso de horas de práctica'}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div></div></div>
         <form id="practice-company-form" class="practice-preference-form"><label>${english ? 'Company name for your work placement' : 'Nombre de la empresa de prácticas'}<input name="company" maxlength="100" value="${esc(company)}" required placeholder="${english ? 'Set once; used for every workday' : 'Se define una vez y se usa en cada jornada'}"></label><div class="form-actions"><button class="button button-soft" type="submit">${english ? 'Save company' : 'Guardar empresa'}</button><button class="button button-quiet" type="reset">${english ? 'Cancel' : 'Cancelar'}</button></div></form>
         <form id="practice-target-form" class="practice-target-form"><label>${english ? 'Your hour target (max 900)' : 'Meta de horas (máximo 900)'}<input name="target" type="number" min="1" max="900" step="1" value="${target}" required></label><div class="form-actions"><button class="button button-soft" type="submit">${english ? 'Save target' : 'Guardar meta'}</button><button class="button button-quiet" type="reset">${english ? 'Cancel' : 'Cancelar'}</button></div></form>
       </section>
@@ -2573,7 +2578,7 @@
     const files = attachmentItems().filter(file => !app.query || `${file.name} ${file.subject} ${file.taskTitle}`.toLowerCase().includes(app.query.toLowerCase()));
     return `<div class="page-heading"><div><span class="eyebrow">TUS MATERIALES</span><h1>Biblioteca</h1><p>Archivos guardados en tu dispositivo, organizados por actividad.</p></div><button class="button button-primary" data-action="upload-file">↑ Subir archivo</button></div>
       <section class="panel"><div class="panel-heading"><div><h2>Archivos y fotografías</h2><p>PDF, Office, texto e imágenes · máximo 8 MB por archivo.</p></div><span class="tag">${files.length} archivos</span></div>
-      ${files.length ? `<div class="file-list">${files.map(file => `<div class="file-row" data-file-id="${esc(file.id || '')}" data-task-id="${esc(file.taskId || '')}"><span class="file-icon">${String(file.mimeType || file.type || '').startsWith('image/') ? '▧' : '▱'}</span><div><strong>${esc(file.name)}</strong><small>${esc(file.subject || 'Sin materia')} · ${esc(file.taskTitle || 'Biblioteca')} · ${esc(fmtDate(file.createdAt))}</small></div><span class="tag">${esc(formatBytes(file.size || file.blob?.size || 0))}</span><div class="row-actions"><button data-action="preview-file" aria-label="Vista previa de ${esc(file.name)}" title="Vista previa"><svg class="icon-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/></svg></button><button data-action="download-file" aria-label="Descargar ${esc(file.name)}" title="Descargar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 19h16"/></svg></button>${file.taskId ? '' : `<button data-action="delete-file" aria-label="Enviar archivo a papelera" title="Enviar a papelera">⌫</button>`}</div></div>`).join('')}</div>` : emptyState('Tu biblioteca está vacía', 'Adjunta archivos a una tarea o sube materiales aquí.', '▱')}
+      ${files.length ? `<div class="file-list">${files.map(file => `<div class="file-row" data-file-id="${esc(file.id || '')}" data-task-id="${esc(file.taskId || '')}"><span class="file-icon">${String(file.mimeType || file.type || '').startsWith('image/') ? '▧' : '▱'}</span><div><strong>${esc(file.name)}</strong><small>${esc(file.subject || 'Sin materia')} · ${esc(file.taskTitle || 'Biblioteca')} · ${esc(fmtDate(file.createdAt))}</small></div><span class="tag">${esc(formatBytes(file.size || file.blob?.size || 0))}</span><div class="row-actions"><button data-action="preview-file" aria-label="Vista previa de ${esc(file.name)}" title="Vista previa"><svg class="icon-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/></svg></button><button data-action="download-file" aria-label="Descargar ${esc(file.name)}" title="Descargar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 19h16"/></svg></button>${file.taskId ? '' : `<button data-action="delete-file" aria-label="Enviar archivo a papelera" title="Enviar a papelera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16m-14 0 1 14h10l1-14M9 7V4h6v3m-5 4v6m4-6v6"/></svg></button>`}</div></div>`).join('')}</div>` : emptyState('Tu biblioteca está vacía', 'Adjunta archivos a una tarea o sube materiales aquí.', '▱')}
       </section><input id="library-upload" class="hidden" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp">`;
   }
 
@@ -2606,8 +2611,7 @@
     return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div></div>
       <section class="panel pomodoro-hero${app.isRest ? ' is-rest' : ''}" aria-label="Modo Concentración">
         <div class="pomodoro-hero-head"><span class="pomodoro-emblem" aria-hidden="true">◉</span><div><span class="eyebrow">TU ESPACIO DE ESTUDIO</span><h2>Modo Concentración</h2><p>Un bloque a la vez, con pausas para recuperar energía.</p></div><span id="timer-state" class="pomodoro-state">${app.isRest ? 'En descanso' : app.timer ? 'En curso' : 'Listo para empezar'}</span></div>
-        <div class="pomodoro-motivation"><span aria-hidden="true">✦</span><div><strong id="timer-motivation">${app.isRest ? 'Tómate una pausa; también es parte del progreso.' : app.timer ? 'Sigue a tu ritmo, tú puedes.' : 'Cada bloque comienza con un paso.'}</strong><small>Respira, organiza tu espacio y vuelve cuando estés listo.</small></div></div>
-        <div class="pomodoro-stage"><div class="pomodoro-mascot"><img class="study-mascot-gif" src="./study-robot.gif" alt="Robot blanco y verde estudiando con un libro"></div><div class="pomodoro-clock"><div class="timer-ring"><span class="timer-time" id="timer-display" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode">${app.isRest ? `Descanso${app.cycles % 4 === 0 ? ' largo' : ''} · ${breakMinutes()} minutos` : `Bloque de estudio · ciclo ${cycle} de 4 · ${app.activeStudyMinutes || studyDuration} min`}</span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
+        <div class="pomodoro-stage"><div class="pomodoro-mascot"><img class="study-mascot-gif" src="./pomodoro-robot.gif" alt="Robotito estudiando feliz con su libro"></div><div class="pomodoro-clock"><div class="timer-ring"><span class="timer-time" id="timer-display" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode">${app.isRest ? `Descanso${app.cycles % 4 === 0 ? ' largo' : ''} · ${breakMinutes()} minutos` : `Bloque de estudio · ciclo ${cycle} de 4 · ${app.activeStudyMinutes || studyDuration} min`}</span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
         <div class="pomodoro-stats"><div class="pomodoro-stat"><span aria-hidden="true">◷</span><div><small>Tiempo estudiado</small><strong id="study-minutes">${studyMinutes()} min</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">↻</span><div><small>Ciclo actual</small><strong id="timer-cycle">${cycle} de 4</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">◌</span><div><small>Progreso del bloque</small><strong id="timer-progress-text">${timerProgress}%</strong></div></div></div>
         <div class="pomodoro-controls"><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">${app.timer ? 'Pausar' : 'Iniciar'}</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div><button class="button button-soft" data-action="focus">◎ Enfocarme en una tarea</button></div>
       </section>
@@ -2656,7 +2660,7 @@
       <div class="grade-grid"><section class="panel"><div class="panel-heading"><div><h2>Promedio del periodo</h2><p>${esc(currentTerm().replace('-', ' · '))} · escala de 0 a 100</p></div></div><div class="stat-card" style="--stat-tint:var(--mint);border:0;background:var(--surface-soft)"><span>Calificaciones registradas</span><strong>${value === null ? '—' : `${value.toFixed(1)}%`}</strong><small>${grades.length} notas registradas</small></div><p style="margin:15px 0 0;color:var(--muted);font-size: var(--tp-font-10, 10px)">Mejora continua: revisa las actividades que aún no tienen nota y pide retroalimentación cuando la necesites.</p></section>
       <section class="panel"><div class="panel-heading"><div><h2>Promedio por materia</h2><p>Calificaciones del periodo actual</p></div></div>${chart}</section></div>
       <section class="panel grade-calculator" style="margin-top:15px"><div class="panel-heading"><div><h2>Calculadora de notas</h2><p>Estima la calificación que necesitas en tu próxima actividad.</p></div></div><div class="form-grid"><label class="settings-field">Promedio actual<input id="calc-current" type="number" min="0" max="100" step="0.1" value="${value === null ? '' : value}" placeholder="Ej. 75"></label><label class="settings-field">Actividades calificadas<input id="calc-count" type="number" min="0" max="100" value="${grades.length || 3}"></label><label class="settings-field">Promedio objetivo<input id="calc-target" type="number" min="0" max="100" step="0.1" value="80"></label><label class="settings-field">Resultado<input id="calc-result" readonly placeholder="Completa los datos"></label></div><button class="button button-soft" style="margin-top:12px" data-action="calculate-grade">Calcular nota necesaria</button></section>
-      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Tareas finalizadas</h2><p>Periodo actual · agrega la calificación cuando la conozcas</p></div><button class="text-button" data-action="new-grade">＋ Agregar calificación</button></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row"><span class="task-icon">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : task.result === 'not-approved' ? 'No aprobó' : 'Sin indicar'}</div></div><strong>${task.grade === '' || task.grade == null ? 'Sin nota' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Al completar tareas, podrás relacionar sus calificaciones con ellas desde aquí.</p></div>'}</section>`;
+      <section class="panel" style="margin-top:15px"><div class="panel-heading"><div><h2>Tareas finalizadas</h2><p>Periodo actual · agrega la calificación cuando la conozcas</p></div><button class="text-button" data-action="new-grade">＋ Agregar calificación</button></div>${term.length ? `<div class="task-list">${term.map(task => `<div class="task-row grade-task-row"><span class="task-icon" aria-hidden="true">✓</span><div class="task-info"><p class="task-title">${esc(task.title)}</p><div class="task-meta">${esc(task.subject || 'Sin materia')} · ${task.result === 'approved' ? 'Aprobó' : task.result === 'not-approved' ? 'No aprobó' : 'Sin indicar'}</div></div><strong>${task.grade === '' || task.grade == null ? 'Sin nota' : `${esc(task.grade)}%`}</strong></div>`).join('')}</div>` : '<div class="empty-state"><p>Al completar tareas, podrás relacionar sus calificaciones con ellas desde aquí.</p></div>'}</section>`;
   }
 
   function textSizeSettingsControl(settings) {
@@ -2702,11 +2706,11 @@
           <section class="panel"><h2>Mi perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><div class="form-actions"><button class="button button-soft" data-action="save-profile">Guardar perfil</button><button class="button button-quiet" data-action="cancel-profile">Cancelar</button></div></section>
           <section class="panel"><h2>Recuperación de cuenta</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">${emailStatus}</p>${app.user.emailVerified ? '' : '<button class="button button-soft button-small" data-action="verify-email">Verificar correo</button>'}</section>
           <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><button class="button button-quiet button-small" style="margin-top:12px" data-view="trash">Abrir Papelera (${trash.length})</button></section>
+          <section class="panel settings-help-panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><div class="settings-actions"><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" data-action="help-email">Enviar correo de ayuda</button></div></section>
         </div>
         <div class="settings-column settings-column--preferences">
           <section class="panel settings-preferences-panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tipo de letra (50 opciones)<select id="setting-font">${FONT_OPTIONS.map(font => `<option value="${font.id}" ${selectedFont === font.id ? 'selected' : ''}>${font.name}</option>`).join('')}</select></label><p id="font-preview" class="font-preview">Vista previa · TaskPro organiza tu día.</p>${textSizeSettingsControl(settings)}${homeTaskbotSettingsControl(settings)}<label class="settings-field">Color de fondo<input id="setting-background-color" type="color" value="${backgroundColor}"></label><label class="settings-field">Imagen de fondo (también se aplica a Taskbot)<input id="setting-background-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small id="background-image-status">${backgroundImageStatus}</small></label><div id="setting-background-preview" class="background-preview" role="img" aria-label="Vista previa del fondo"><span>Vista previa del fondo</span></div><button class="button button-quiet button-small" data-action="clear-background-image">${app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo'}</button><div class="form-actions"><button class="button button-soft" data-action="save-settings">Guardar preferencias</button><button class="button button-quiet" data-action="cancel-settings">Cancelar</button></div></section>
-          <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Los datos de estudio se guardan en este dispositivo. La cuenta y la verificación de correo permiten iniciar sesión y recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button><button class="button button-quiet button-small" data-action="help-email">Contactar soporte</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
-          <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><div class="settings-actions"><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" data-action="help-email">Enviar correo de ayuda</button></div></section>
+          <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Los datos de estudio se guardan en este dispositivo. La cuenta y la verificación de correo permiten iniciar sesión y recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
         </div>
       </div>`;
   }
@@ -2758,8 +2762,7 @@
     if (!task) return `<div class="focus-screen"><div class="focus-card focus-card--empty"><span class="insight-emoji">✦</span><h2>No tienes tareas pendientes</h2><p>Agrega una actividad para iniciar una sesión de concentración.</p><button class="button button-primary" data-action="new-task">Crear tarea</button><button class="text-button focus-exit" data-action="go-back">Volver</button></div></div>`;
     return `<div class="focus-screen"><section class="focus-card focus-card--study">
       <div class="focus-card-head"><div><span class="eyebrow">MODO CONCENTRACIÓN</span><span class="tag">${esc(task.subject || 'Sin materia')} · ${Number(task.progress || 0)}% de avance</span></div><button class="icon-quiet focus-close" data-action="go-back" aria-label="Salir del modo concentración">×</button></div>
-      <div class="focus-task-heading"><h2>${esc(task.title)}</h2><p>${esc(task.description || 'Un paso a la vez. Concéntrate en esta actividad.')}</p></div>
-      <div class="pomodoro-motivation focus-motivation"><span aria-hidden="true">✦</span><div><strong id="timer-motivation">${app.isRest ? 'Descansa un momento; tu tarea seguirá aquí.' : app.timer ? 'Sigue a tu ritmo, tú puedes.' : 'Un paso a la vez. Puedes hacerlo.'}</strong><small>Respira y vuelve a tu tarea cuando estés listo.</small></div></div>
+      <div class="focus-task-heading"><h2>${esc(task.title)}</h2>${task.description ? `<p>${esc(task.description)}</p>` : ''}</div>
       <div class="focus-stage"><div class="focus-mascot"><img class="study-mascot-gif" src="./study-robot.gif" alt="Robot blanco y verde estudiando con un libro"></div><div class="focus-clock"><div class="timer-ring"><span id="timer-display" class="timer-time" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode"></span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
       <div class="pomodoro-stats focus-stats"><div class="pomodoro-stat"><span aria-hidden="true">◷</span><div><small>Tiempo estudiado</small><strong id="study-minutes">${studyMinutes()} min</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">↻</span><div><small>Ciclo actual</small><strong id="timer-cycle">${app.isRest ? (app.cycles % 4 || 4) : (app.cycles % 4) + 1} de 4</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">✓</span><div><small>Avance de la tarea</small><strong>${Number(task.progress || 0)}%</strong></div></div></div>
       <div class="focus-controls"><button id="timer-toggle" class="button button-primary" data-action="timer-toggle">${app.timer ? 'Pausar' : 'Iniciar'}</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button><button class="button button-soft" data-action="toggle-task" data-id="${esc(task.id)}">Completar tarea ✓</button></div>
@@ -3867,14 +3870,6 @@
         : paused
           ? (english ? 'Paused' : 'En pausa')
           : (english ? 'Ready to start' : 'Listo para empezar');
-    const motivation = $('#timer-motivation');
-    if (motivation) motivation.textContent = app.isRest
-      ? (english ? 'Take a break; it is part of your progress.' : 'Tómate una pausa; también es parte del progreso.')
-      : app.timer
-        ? (english ? 'Keep going at your own pace.' : 'Sigue a tu ritmo, tú puedes.')
-        : paused
-          ? (english ? 'Your timer is paused. Continue when you are ready.' : 'Tu temporizador está en pausa. Continúa cuando estés listo.')
-          : (english ? 'Every block starts with one step.' : 'Cada bloque comienza con un paso.');
     const cycleDisplay = $('#timer-cycle');
     if (cycleDisplay) cycleDisplay.textContent = `${cycle} de 4`;
     const minutesDisplay = $('#study-minutes');
@@ -4463,22 +4458,39 @@
     }
   }
 
-  function appendQuickTaskbotMessage(message) {
-    const messages = $('#quick-taskbot-messages');
-    const bubble = document.createElement('p');
-    bubble.className = `quick-taskbot-message${message.user ? ' user' : ''}`;
-    bubble.textContent = message.text;
-    messages.append(bubble);
-    messages.scrollTop = messages.scrollHeight;
+  function setQuickTaskbotCallButton(active) {
+    const button = $('#quick-taskbot-call-toggle');
+    if (!button) return;
+    button.setAttribute('aria-pressed', String(active));
+    button.classList.toggle('is-active', active);
+    button.querySelector('span').textContent = active ? 'Finalizar llamada' : 'Volver a hablar';
+  }
+
+  function stopQuickTaskbotCall(message = '') {
+    app.quickTaskbotCallActive = false;
+    app.quickTaskbotCallBusy = false;
+    app.quickTaskbotRequestId++;
+    clearTimeout(app.quickTaskbotRestartTimer);
+    app.quickTaskbotRestartTimer = null;
+    const recognition = app.quickTaskbotRecognition;
+    app.quickTaskbotRecognition = null;
+    recognition?.abort();
+    app.miniChatController?.abort();
+    app.miniChatController = null;
+    window.speechSynthesis?.cancel();
+    const panel = $('#quick-taskbot-panel');
+    panel?.classList.remove('is-listening', 'is-speaking');
+    panel?.classList.add('is-ended');
+    setQuickTaskbotCallButton(false);
+    if (message) $('#quick-taskbot-status').textContent = message;
   }
 
   function closeQuickTaskbot() {
     const panel = $('#quick-taskbot-panel');
+    stopQuickTaskbotCall();
     panel?.classList.add('hidden');
     $('#assist-launcher')?.setAttribute('aria-expanded', 'false');
     $('#auth-taskbot-launcher')?.setAttribute('aria-expanded', 'false');
-    app.miniChatController?.abort();
-    app.miniChatController = null;
   }
 
   function toggleQuickTaskbot() {
@@ -4488,69 +4500,165 @@
       closeQuickTaskbot();
       return;
     }
-    if (!app.miniChatMessages.length) {
-      app.miniChatMessages.push({
-        text: app.user?.settings?.language === 'en'
-          ? 'Hi! I’m Taskbot. Ask a question here and I’ll reply without opening the full chat.'
-          : '¡Hola! Soy Taskbot. Pregúntame aquí y responderé sin abrir el chat completo.',
-        user: false
-      });
-    }
-    $('#quick-taskbot-messages').replaceChildren();
-    app.miniChatMessages.forEach(appendQuickTaskbotMessage);
-    panel.classList.remove('hidden');
+    panel.classList.remove('hidden', 'is-ended');
+    $('#quick-taskbot-transcript').textContent = '';
     $('#assist-launcher')?.setAttribute('aria-expanded', 'true');
     $('#auth-taskbot-launcher')?.setAttribute('aria-expanded', 'true');
-    $('#quick-taskbot-input').focus();
+    app.quickTaskbotCallActive = true;
+    app.quickTaskbotCallBusy = false;
+    setQuickTaskbotCallButton(true);
+    $('#quick-taskbot-status').textContent = 'Solicitando acceso al micrófono…';
+    startQuickTaskbotRecognition();
   }
 
-  async function sendQuickTaskbotMessage(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const input = form.elements.message;
-    const message = String(input.value || '').trim();
-    if (!message || input.disabled) return;
+  function toggleQuickTaskbotCall() {
+    if (app.quickTaskbotCallActive) {
+      stopQuickTaskbotCall('Llamada finalizada. Pulsa “Volver a hablar” para retomarla.');
+      return;
+    }
+    const panel = $('#quick-taskbot-panel');
+    if (!panel || panel.classList.contains('hidden')) return;
+    app.quickTaskbotCallActive = true;
+    app.quickTaskbotCallBusy = false;
+    panel.classList.remove('is-ended');
+    setQuickTaskbotCallButton(true);
+    $('#quick-taskbot-status').textContent = 'Solicitando acceso al micrófono…';
+    startQuickTaskbotRecognition();
+  }
+
+  function startQuickTaskbotRecognition() {
+    const panel = $('#quick-taskbot-panel');
+    if (!app.quickTaskbotCallActive || !panel || panel.classList.contains('hidden') || app.quickTaskbotCallBusy || app.quickTaskbotRecognition) return;
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      stopQuickTaskbotCall('El reconocimiento de voz no está disponible en este navegador.');
+      return;
+    }
+    const recognition = new Recognition();
+    recognition.lang = app.user?.settings?.language === 'en' ? 'en-US' : 'es-CO';
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    app.quickTaskbotRecognition = recognition;
+    recognition.onstart = () => {
+      panel.classList.add('is-listening');
+      $('#quick-taskbot-status').textContent = 'Escuchando… habla con naturalidad.';
+    };
+    recognition.onresult = event => {
+      const results = Array.from(event.results).slice(event.resultIndex || 0);
+      const interim = results.filter(result => !result.isFinal).map(result => result[0]?.transcript || '').join(' ').trim();
+      const transcript = results.filter(result => result.isFinal).map(result => result[0]?.transcript || '').join(' ').trim();
+      if (interim) {
+        $('#quick-taskbot-status').textContent = 'Te escucho…';
+        $('#quick-taskbot-transcript').textContent = interim;
+      }
+      if (!transcript || app.quickTaskbotCallBusy) return;
+      app.quickTaskbotCallBusy = true;
+      $('#quick-taskbot-transcript').textContent = `Tú: ${transcript}`;
+      recognition.stop();
+      answerQuickTaskbotByVoice(transcript);
+    };
+    recognition.onerror = event => {
+      const errors = {
+        'not-allowed': 'Permite el acceso al micrófono para hablar con Taskbot.',
+        'service-not-allowed': 'El navegador no permite usar el servicio de reconocimiento de voz.',
+        'audio-capture': 'No se encontró un micrófono disponible.',
+        network: 'El servicio de dictado requiere conexión en este navegador.',
+        'no-speech': 'No detecté voz; sigo escuchando.',
+        aborted: ''
+      };
+      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(event.error)) {
+        stopQuickTaskbotCall(errors[event.error]);
+      } else if (event.error === 'no-speech') {
+        $('#quick-taskbot-status').textContent = errors[event.error];
+      }
+    };
+    recognition.onend = () => {
+      if (app.quickTaskbotRecognition === recognition) app.quickTaskbotRecognition = null;
+      panel.classList.remove('is-listening');
+      if (app.quickTaskbotCallActive && !app.quickTaskbotCallBusy && !panel.classList.contains('hidden')) {
+        clearTimeout(app.quickTaskbotRestartTimer);
+        app.quickTaskbotRestartTimer = window.setTimeout(startQuickTaskbotRecognition, 450);
+      }
+    };
+    try {
+      recognition.start();
+    } catch (error) {
+      stopQuickTaskbotCall(`No se pudo iniciar el micrófono: ${error.message}`);
+    }
+  }
+
+  function finishQuickTaskbotAnswer(requestId, status) {
+    const panel = $('#quick-taskbot-panel');
+    if (requestId !== app.quickTaskbotRequestId || !panel || panel.classList.contains('hidden')) return;
+    panel.classList.remove('is-speaking');
+    panel.querySelector('.quick-taskbot-call-avatar')?.classList.remove('is-listening');
+    app.quickTaskbotCallBusy = false;
+    if (!app.quickTaskbotCallActive) return;
+    $('#quick-taskbot-status').textContent = status || 'Respuesta lista. Puedes seguir hablando.';
+    clearTimeout(app.quickTaskbotRestartTimer);
+    app.quickTaskbotRestartTimer = window.setTimeout(startQuickTaskbotRecognition, 350);
+  }
+
+  function speakQuickTaskbotAnswer(text, requestId) {
+    const panel = $('#quick-taskbot-panel');
+    const language = app.user?.settings?.language === 'en' ? 'en' : 'es';
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      finishQuickTaskbotAnswer(requestId, 'Taskbot respondió; la lectura en voz alta no está disponible aquí.');
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = language === 'en' ? 'en-US' : 'es-CO';
+    utterance.voice = selectTaskbotVoice(language);
+    utterance.rate = 0.94;
+    utterance.pitch = 1.04;
+    utterance.volume = 1;
+    utterance.onstart = () => {
+      if (requestId !== app.quickTaskbotRequestId || !panel || panel.classList.contains('hidden')) return;
+      panel.classList.add('is-speaking');
+      panel.querySelector('.quick-taskbot-call-avatar')?.classList.add('is-listening');
+      $('#quick-taskbot-status').textContent = 'Taskbot está respondiendo…';
+    };
+    utterance.onend = () => finishQuickTaskbotAnswer(requestId, 'Respuesta lista. Puedes seguir hablando.');
+    utterance.onerror = () => finishQuickTaskbotAnswer(requestId, 'No se pudo reproducir la respuesta; sigo escuchando.');
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function answerQuickTaskbotByVoice(rawMessage) {
+    const panel = $('#quick-taskbot-panel');
+    const message = String(rawMessage || '').trim();
+    if (!message || !app.quickTaskbotCallActive || !panel || panel.classList.contains('hidden')) return;
+    const requestId = ++app.quickTaskbotRequestId;
     const consent = $('#quick-taskbot-ai-consent').checked;
     const useOnlineAI = shouldUseOnlineAI(message, 'academic');
-    const status = $('#quick-taskbot-status');
-    const submit = $('button[type="submit"]', form);
-    input.value = '';
-    input.disabled = true;
-    submit.disabled = true;
-    const question = { text: message, user: true };
-    app.miniChatMessages.push(question);
-    appendQuickTaskbotMessage(question);
-    status.textContent = useOnlineAI && consent
-      ? 'Taskbot está consultando la IA online…'
+    app.miniChatMessages.push({ text: message, user: true });
+    app.miniChatMessages = app.miniChatMessages.slice(-8);
+    $('#quick-taskbot-status').textContent = useOnlineAI && consent
+      ? 'Taskbot está pensando…'
       : useOnlineAI
-        ? 'Responderé con mis herramientas locales. Activa IA online si quieres que consulte un servicio externo.'
+        ? 'Responderé con mis herramientas locales; activa IA online si quieres consultar el servicio externo.'
         : 'Taskbot está preparando una respuesta…';
+    let answer;
     try {
-      const answer = useOnlineAI && consent
+      answer = useOnlineAI && consent
         ? await requestTaskbotOnline('academic', app.miniChatMessages, 'miniChatController')
         : answerChat(message, 'academic');
-      const response = { text: answer, user: false };
-      app.miniChatMessages.push(response);
-      appendQuickTaskbotMessage(response);
     } catch (error) {
-      console.error('Taskbot mini chat request failed.', error);
-      const response = {
-        text: error instanceof TaskbotServiceError
-          ? error.message
-          : error.name === 'AbortError'
-            ? 'La consulta tardó demasiado. Inténtalo de nuevo.'
-            : 'No pude conectar con la IA online. Revisa internet; las herramientas locales siguen disponibles.',
-        user: false
-      };
-      app.miniChatMessages.push(response);
-      appendQuickTaskbotMessage(response);
-    } finally {
-      app.miniChatController = null;
-      input.disabled = false;
-      submit.disabled = !input.value.trim();
-      status.textContent = '';
-      if (!$('#quick-taskbot-panel').classList.contains('hidden')) input.focus();
+      if (requestId !== app.quickTaskbotRequestId || !app.quickTaskbotCallActive) return;
+      console.error('Taskbot voice request failed.', error);
+      answer = error instanceof TaskbotServiceError
+        ? error.message
+        : error.name === 'AbortError'
+          ? 'La consulta tardó demasiado. Inténtalo de nuevo.'
+          : 'No pude conectar con la IA online. Revisa internet; las herramientas locales siguen disponibles.';
     }
+    if (requestId !== app.quickTaskbotRequestId || !app.quickTaskbotCallActive || panel.classList.contains('hidden')) return;
+    app.miniChatController = null;
+    app.miniChatMessages.push({ text: answer, user: false });
+    app.miniChatMessages = app.miniChatMessages.slice(-8);
+    $('#quick-taskbot-transcript').textContent = `Tú: ${message}\nTaskbot: ${answer}`;
+    speakQuickTaskbotAnswer(answer, requestId);
   }
 
   function showChat({ startVoice = false } = {}) {
@@ -5605,19 +5713,9 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#assist-launcher').addEventListener('click', event => handleAction(event).catch(error => toast(error.message)));
     $('#auth-taskbot-launcher').addEventListener('click', toggleQuickTaskbot);
     $('#quick-taskbot-close').addEventListener('click', closeQuickTaskbot);
-    const quickInput = $('#quick-taskbot-input');
-    const quickSubmit = $('#quick-taskbot-form').querySelector('button[type="submit"]');
-    quickSubmit.disabled = true;
-    quickInput.addEventListener('input', () => { quickSubmit.disabled = !quickInput.value.trim(); });
-    $('#quick-taskbot-form').addEventListener('submit', event => sendQuickTaskbotMessage(event).catch(error => {
-      console.error('Taskbot mini chat failed.', error);
-      $('#quick-taskbot-status').textContent = `No se pudo responder: ${error.message}`;
-    }));
-    $('#quick-taskbot-input').addEventListener('keydown', event => {
-      if (event.key === 'Enter' && !event.shiftKey) {
-        event.preventDefault();
-        $('#quick-taskbot-form').requestSubmit();
-      }
+    $('#quick-taskbot-call-toggle').addEventListener('click', toggleQuickTaskbotCall);
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !$('#quick-taskbot-panel').classList.contains('hidden')) closeQuickTaskbot();
     });
     $('#content').addEventListener('change', event => {
       if (event.target.matches('.task-check')) handleAction(event).catch(error => toast(error.message));
@@ -5758,12 +5856,21 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
         showAuthMessage(`No se pudo revisar la sesión de esta pestaña: ${error.message}`);
       }
     }
+    if (savedDoc === LEGACY_ADMIN_PIN_DOCUMENT) {
+      try {
+        clearLoginSession();
+        savedDoc = null;
+        showAuthMessage('Vuelve a ingresar tu PIN para abrir la cuenta administradora existente.');
+      } catch (error) {
+        showAuthMessage(error.message);
+      }
+    }
     if (savedDoc) {
       $('#login-form').elements.namedItem('document').value = savedDoc;
       app.user = await storeRequest('users', 'get', savedDoc);
       if (app.user) {
         app.user.role = 'student';
-        if (app.user.document !== ADMIN_PIN_DOCUMENT && app.user.syncToken && navigator.onLine) {
+        if (app.user.syncToken && navigator.onLine) {
           try {
             const session = await authRequest('session-role', {}, app.user.syncToken);
             app.user.role = session.role === 'admin' ? 'admin' : 'student';

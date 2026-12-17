@@ -44,7 +44,20 @@ try {
     if (($expiryColumn['Null'] ?? '') !== 'YES') {
         $db->exec('ALTER TABLE taskpro_auth_admin_sessions MODIFY expires_at DATETIME DEFAULT NULL');
     }
+    $adminDocumentColumn = $db->query("SHOW COLUMNS FROM taskpro_auth_admin_sessions LIKE 'document_number'")->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($adminDocumentColumn)) {
+        $db->exec(
+            'ALTER TABLE taskpro_auth_admin_sessions
+             ADD COLUMN document_number VARCHAR(15) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL
+             AFTER token_hash'
+        );
+        $db->exec(
+            'ALTER TABLE taskpro_auth_admin_sessions
+             ADD KEY idx_taskpro_auth_admin_sessions_account (document_number)'
+        );
+    }
     $db->exec('UPDATE taskpro_auth_admin_sessions SET expires_at = NULL WHERE expires_at > NOW()');
+    $db->exec('DELETE FROM taskpro_auth_admin_sessions WHERE document_number IS NULL');
 
     $configPath = taskproAuthConfigPath();
     if (!is_file($configPath)) {
