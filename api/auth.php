@@ -64,6 +64,7 @@ function taskproAuthAccount(array $row): array
         'email' => $row['email'],
         'phone' => $row['phone'],
         'ageGroup' => $row['age_group'],
+        'role' => ($row['account_role'] ?? 'student') === 'admin' ? 'admin' : 'student',
         'salt' => $row['password_salt'],
         'passwordHash' => $row['password_hash'],
         'emailVerified' => (bool)$row['email_verified'],
@@ -241,12 +242,32 @@ function taskproAuthRequireAdminSession(PDO $db): string
     );
     $session->execute([$tokenHash]);
     $storedHash = $session->fetchColumn();
-    if (!is_string($storedHash)) {
+    if (is_string($storedHash)) {
+        $db->prepare('UPDATE taskpro_auth_admin_sessions SET last_used_at = NOW() WHERE token_hash = ?')
+            ->execute([$tokenHash]);
+        return $tokenHash;
+    }
+
+    $accountSession = $db->prepare(
+        "SELECT sessions.token_hash
+         FROM taskpro_auth_sessions AS sessions
+         INNER JOIN taskpro_accounts AS accounts
+           ON accounts.document_number = sessions.document_number
+         WHERE sessions.token_hash = ? AND sessions.expires_at > NOW()
+           AND accounts.account_role = 'admin'
+         LIMIT 1"
+    );
+    $accountSession->execute([$tokenHash]);
+    $accountTokenHash = $accountSession->fetchColumn();
+    if (!is_string($accountTokenHash)) {
         pushResponse(401, ['error' => 'La sesión administrativa venció. Inicia sesión nuevamente.', 'code' => 'admin_session_expired']);
     }
 
-    $db->prepare('UPDATE taskpro_auth_admin_sessions SET last_used_at = NOW() WHERE token_hash = ?')
-        ->execute([$tokenHash]);
+    $db->prepare(
+        'UPDATE taskpro_auth_sessions
+         SET last_used_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 90 DAY)
+         WHERE token_hash = ?'
+    )->execute([$tokenHash]);
     return $tokenHash;
 }
 
@@ -493,6 +514,31 @@ function taskproAuthSyncRecords(PDO $db, array $data): never
     ]);
 }
 
+function taskproAuthSessionRole(PDO $db): never
+{
+    $tokenHash = taskproAuthSessionHash();
+    $session = $db->prepare(
+        'SELECT accounts.account_role
+         FROM taskpro_auth_sessions AS sessions
+         INNER JOIN taskpro_accounts AS accounts
+           ON accounts.document_number = sessions.document_number
+         WHERE sessions.token_hash = ? AND sessions.expires_at > NOW()
+         LIMIT 1'
+    );
+    $session->execute([$tokenHash]);
+    $role = $session->fetchColumn();
+    if (!is_string($role)) {
+        pushResponse(401, ['error' => 'La sesión venció. Inicia sesión nuevamente.', 'code' => 'session_expired']);
+    }
+
+    $db->prepare(
+        'UPDATE taskpro_auth_sessions
+         SET last_used_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 90 DAY)
+         WHERE token_hash = ?'
+    )->execute([$tokenHash]);
+    pushResponse(200, ['role' => $role === 'admin' ? 'admin' : 'student']);
+}
+
 function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $action): never
 {
     if ($action === 'admin-login') {
@@ -558,7 +604,12 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
     if ($action === 'admin-logout') {
         $tokenHash = taskproAuthRequireAdminSession($db);
         $db->prepare('DELETE FROM taskpro_auth_admin_sessions WHERE token_hash = ?')->execute([$tokenHash]);
+        $db->prepare('DELETE FROM taskpro_auth_sessions WHERE token_hash = ?')->execute([$tokenHash]);
         pushResponse(200, ['loggedOut' => true]);
+    }
+
+    if ($action === 'session-role') {
+        taskproAuthSessionRole($db);
     }
 
     if ($action === 'login') {

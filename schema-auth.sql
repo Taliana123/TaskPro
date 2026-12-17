@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS `taskpro_accounts` (
   `email` VARCHAR(254) NOT NULL,
   `phone` VARCHAR(15) NOT NULL,
   `age_group` ENUM('adult', 'minor') NOT NULL,
+  `account_role` ENUM('student', 'admin') NOT NULL DEFAULT 'student',
   `password_salt` CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `password_hash` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `email_verified` TINYINT(1) NOT NULL DEFAULT 0,

@@ -29,6 +29,14 @@ try {
         }
     }
 
+    $accountRoleColumn = $db->query("SHOW COLUMNS FROM taskpro_accounts LIKE 'account_role'")->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($accountRoleColumn)) {
+        $db->exec(
+            "ALTER TABLE taskpro_accounts
+             ADD COLUMN account_role ENUM('student', 'admin') NOT NULL DEFAULT 'student' AFTER age_group"
+        );
+    }
+
     $expiryColumn = $db->query("SHOW COLUMNS FROM taskpro_auth_admin_sessions LIKE 'expires_at'")->fetch(PDO::FETCH_ASSOC);
     if (!is_array($expiryColumn)) {
         throw new RuntimeException('Could not inspect the administrator session expiry column.');

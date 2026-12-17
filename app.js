@@ -3,6 +3,7 @@
 
   const DB_NAME = 'taskpro-local-v1';
   const AUTH_STORAGE_KEY = 'taskpro-user';
+  const ADMIN_PIN_DOCUMENT = '__taskpro_admin__';
   const AI_CONSENT_KEY = 'taskpro-taskbot-ai-consent';
   const PUSH_TOKEN_KEY = 'taskpro-push-device-token';
   const MAX_FILE_SIZE = 8 * 1024 * 1024;
@@ -1098,12 +1099,16 @@
     return String(value).replace(/\D/g, '');
   }
 
-  async function authRequest(action, payload = {}) {
+  async function authRequest(action, payload = {}, token = '') {
     let response;
     try {
       response = await fetch('./api/auth.php', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         cache: 'no-store',
         body: JSON.stringify({ action, ...payload })
       });
@@ -1122,7 +1127,11 @@
     return result;
   }
 
-  async function adminRequest(action, token = app.adminSessionToken, payload = {}) {
+  function currentAdminToken() {
+    return app.adminSessionToken || (app.user?.role === 'admin' ? app.user.syncToken : '') || '';
+  }
+
+  async function adminRequest(action, token = currentAdminToken(), payload = {}) {
     let response;
     try {
       response = await fetch('./api/auth.php', {
@@ -1159,7 +1168,7 @@
     }
     app.adminSessionToken = result.sessionToken;
     app.user = {
-      document: '__taskpro_admin__',
+      document: ADMIN_PIN_DOCUMENT,
       documentType: 'ADMIN',
       firstName: 'Administrador',
       lastName: 'TaskPro',
@@ -1190,10 +1199,10 @@
   }
 
   async function loadAdminRegistrations(page = 1, query = app.adminRecordsQuery) {
-    if (app.user?.role !== 'admin' || !app.adminSessionToken) {
+    if (app.user?.role !== 'admin' || !currentAdminToken()) {
       throw new AuthApiError('Solo el administrador puede consultar los registros.', 403, 'admin_required');
     }
-    const sessionToken = app.adminSessionToken;
+    const sessionToken = currentAdminToken();
     const requestId = ++app.adminRecordsRequestId;
     app.adminRecordsLoading = true;
     app.adminRecordsPage = page;
@@ -1204,7 +1213,7 @@
         page: app.adminRecordsPage,
         query: app.adminRecordsQuery
       });
-      if (app.adminRecordsRequestId !== requestId || app.adminSessionToken !== sessionToken || app.user?.role !== 'admin') return;
+      if (app.adminRecordsRequestId !== requestId || currentAdminToken() !== sessionToken || app.user?.role !== 'admin') return;
       if (!Array.isArray(result.registrations) || !Number.isInteger(result.total)
         || !Number.isInteger(result.page) || !Number.isInteger(result.pageSize)) {
         throw new AuthApiError('El servidor devolvió una lista de registros no válida.', 502, 'invalid_admin_records');
@@ -1503,6 +1512,7 @@
     try {
       const result = await authRequest('enroll', authAccountPayload(user));
       user.emailVerified = result.emailVerified;
+      user.role = result.account?.role === 'admin' ? 'admin' : 'student';
       user.syncToken = result.sessionToken || user.syncToken || '';
       await storeRequest('users', 'put', user);
       app.user = user;
@@ -1719,8 +1729,10 @@
       const credentials = await hashPassword(values.password, localUser.salt);
       if (credentials.hash !== localUser.passwordHash) return showAuthMessage('La contraseña no coincide. Inténtalo de nuevo.');
       user = localUser;
+      user.role = 'student';
     }
     const remembered = saveLoginSession(doc);
+    app.adminSessionToken = '';
     app.user = user;
     await enterWorkspace();
     if (enrollLocalAccount) {
@@ -1767,7 +1779,7 @@
       }
     }
     await refreshRecords();
-    if (app.user.role === 'admin') {
+    if (app.user.document === ADMIN_PIN_DOCUMENT) {
       render();
       return;
     }
@@ -1789,7 +1801,8 @@
 
   async function signOut() {
     const isAdmin = app.user?.role === 'admin';
-    const adminToken = app.adminSessionToken;
+    const isPinAdmin = app.user?.document === ADMIN_PIN_DOCUMENT;
+    const adminToken = currentAdminToken();
     if (isAdmin) {
       try {
         await adminRequest('admin-logout', adminToken);
@@ -1800,6 +1813,15 @@
         }
       }
       app.adminSessionToken = '';
+      if (!isPinAdmin) {
+        try {
+          clearLoginSession();
+        } catch (error) {
+          toast(error.message);
+          return;
+        }
+        await clearPushScheduleOnSignOut();
+      }
     } else {
       try {
         clearLoginSession();
@@ -5739,7 +5761,20 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     if (savedDoc) {
       $('#login-form').elements.namedItem('document').value = savedDoc;
       app.user = await storeRequest('users', 'get', savedDoc);
-      if (app.user) await enterWorkspace();
+      if (app.user) {
+        app.user.role = 'student';
+        if (app.user.document !== ADMIN_PIN_DOCUMENT && app.user.syncToken && navigator.onLine) {
+          try {
+            const session = await authRequest('session-role', {}, app.user.syncToken);
+            app.user.role = session.role === 'admin' ? 'admin' : 'student';
+            await storeRequest('users', 'put', app.user);
+          } catch (error) {
+            app.user.syncToken = error.status === 401 ? '' : app.user.syncToken;
+            await storeRequest('users', 'put', app.user);
+          }
+        }
+        await enterWorkspace();
+      }
       else {
         try {
           clearLoginSession();
