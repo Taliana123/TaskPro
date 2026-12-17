@@ -19,6 +19,8 @@ $FileNames = @(
   'sena-logo.png',
   'drone-directions.webp',
   'drone-reactions.webp',
+  'study-robot.gif',
+  'task-completed.gif',
   'prettyjohn1-soft-499242.mp3',
   'PAGE-MASCOT-LICENSE.md',
   'HUMATION-LICENSE.md',

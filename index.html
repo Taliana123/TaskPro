@@ -43,23 +43,16 @@
           <button class="auth-tab active" id="login-tab" type="button" role="tab" aria-selected="true">Iniciar sesión</button>
           <button class="auth-tab" id="register-tab" type="button" role="tab" aria-selected="false">Crear cuenta</button>
         </div>
-        <button id="admin-login-toggle" class="auth-inline-link admin-login-toggle" type="button" aria-expanded="false">Acceso administrador</button>
         <div id="auth-message" class="notice hidden" role="status"></div>
         <form id="login-form" class="auth-form">
           <h2>Qué bueno tenerte de vuelta</h2>
           <p>Ingresa con tu número de documento.</p>
-          <label>Número de documento<input name="document" type="text" autocomplete="username" inputmode="numeric" required aria-describedby="login-document-hint login-document-error" placeholder="Ej. 1.020.304.050"><small id="login-document-hint" class="field-hint">Puedes escribirlo seguido o con espacios; se agrupa automáticamente.</small><small id="login-document-error" class="field-error" aria-live="polite"></small></label>
-          <label>Contraseña<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" placeholder="10 a 15 letras o números"></label>
+          <label>Número de documento<input name="document" type="text" autocomplete="username" inputmode="numeric" aria-describedby="login-document-hint login-document-error" placeholder="Ej. 1.020.304.050"><small id="login-document-hint" class="field-hint">Puedes escribirlo seguido o con espacios; se agrupa automáticamente.</small><small id="login-document-error" class="field-error" aria-live="polite"></small></label>
+          <label>Contraseña<input name="password" type="password" autocomplete="current-password" minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" placeholder="10 a 15 letras o números"></label>
+          <label class="admin-pin-field">Acceso administrador<input id="admin-pin" name="adminPin" type="password" inputmode="numeric" autocomplete="off" minlength="4" maxlength="4" pattern="[0-9]{4}" placeholder="PIN de 4 dígitos"><small>Opcional · ingresa tu PIN para abrir Mi cuenta de administrador.</small></label>
           <div class="auth-forgot-row"><button id="forgot-password" class="auth-inline-link" type="button">¿Olvidaste tu contraseña?</button></div>
           <button class="button button-primary button-wide" type="submit">Entrar a TaskPro <span>→</span></button>
           <p class="form-footnote">Tu sesión se conserva en este dispositivo. TaskPro nunca guarda tu contraseña en texto legible; puedes usar el gestor de contraseñas de tu navegador.</p>
-        </form>
-        <form id="admin-login-form" class="auth-form hidden">
-          <h2>Acceso administrador</h2>
-          <p>Ingresa el PIN de administrador. Se verifica de forma segura en el servidor.</p>
-          <label>PIN de 4 dígitos<input name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" required minlength="4" maxlength="4" pattern="[0-9]{4}"></label>
-          <button class="button button-primary button-wide" type="submit">Entrar al panel <span>→</span></button>
-          <button id="admin-login-cancel" class="auth-inline-link auth-return" type="button">Volver a iniciar sesión</button>
         </form>
         <form id="forgot-form" class="auth-form hidden">
           <h2>Recupera tu cuenta</h2>
@@ -96,19 +89,9 @@
         </form>
       </div>
     </section>
-  </main>
-
-  <main id="admin-console" class="admin-console hidden">
-    <section class="admin-card" aria-labelledby="admin-console-title">
-      <span class="eyebrow">TASKPRO · ADMINISTRACIÓN</span>
-      <h1 id="admin-console-title">Panel de administrador</h1>
-      <p>Vista general protegida del servicio. No muestra datos personales de estudiantes.</p>
-      <dl class="admin-overview">
-        <div><dt>Cuentas registradas</dt><dd id="admin-account-count">—</dd></div>
-        <div><dt>Correos verificados</dt><dd id="admin-verified-count">—</dd></div>
-      </dl>
-      <button id="admin-logout" class="button button-quiet" type="button">Cerrar sesión de administrador</button>
-    </section>
+    <button id="auth-taskbot-launcher" class="auth-taskbot-launcher" type="button" aria-label="Preguntar a Taskbot" aria-expanded="false" title="Preguntar a Taskbot">
+      <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
+    </button>
   </main>
 
   <div id="workspace" class="app-shell hidden">
@@ -131,6 +114,7 @@
         <button data-view="grades" data-icon="grades" class="nav-item"><span>⌁</span> Notas y reportes</button>
         <button data-view="trash" data-icon="trash" class="nav-item"><span>♲</span> Papelera</button>
         <button data-view="help" data-icon="help" class="nav-item"><span>?</span> Guía de uso</button>
+        <button data-view="admin-records" data-icon="profile" class="nav-item hidden" data-admin-nav><span>▤</span> Registros</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="sena-card"><span class="sena-spark" aria-hidden="true">✦</span><span id="daily-motto"></span><span class="sena-dot"></span></div>
@@ -161,17 +145,32 @@
       <button class="mobile-tab" type="button" data-action="chat-toggle" aria-label="Abrir el chat de Taskbot" aria-pressed="false"><span class="mobile-tab-avatar assistant-drone-avatar" aria-hidden="true"></span><span class="mobile-tab-label">Taskbot</span></button>
       <button class="mobile-tab" type="button" data-view="profile" data-icon="profile"><span class="mobile-tab-icon" aria-hidden="true">♙</span><span class="mobile-tab-label">Perfil</span></button>
     </nav>
-    <button id="assist-launcher" class="assist-launcher" type="button" data-action="chat-toggle" data-taskbot-mascot data-taskbot-floating aria-label="Hablar con Taskbot" title="Hablar con Taskbot">
+    <button id="assist-launcher" class="assist-launcher" type="button" data-action="quick-taskbot-toggle" data-taskbot-mascot data-taskbot-floating aria-label="Preguntar a Taskbot" aria-expanded="false" title="Preguntar a Taskbot">
       <span class="taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
     </button>
     <audio id="study-audio" preload="metadata"></audio>
     <audio id="ambient-sound" src="./prettyjohn1-soft-499242.mp3" preload="none" loop></audio>
   </div>
+  <section id="quick-taskbot-panel" class="quick-taskbot-panel hidden" role="dialog" aria-modal="false" aria-labelledby="quick-taskbot-title">
+    <header class="quick-taskbot-head">
+      <span class="quick-taskbot-avatar assistant-drone-avatar taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
+      <div><strong id="quick-taskbot-title">Taskbot</strong><small>Pregúntame algo; no abriré el chat completo.</small></div>
+      <button id="quick-taskbot-close" class="chat-close" type="button" aria-label="Cerrar Taskbot">×</button>
+    </header>
+    <div id="quick-taskbot-messages" class="quick-taskbot-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+    <form id="quick-taskbot-form" class="quick-taskbot-form">
+      <label class="sr-only" for="quick-taskbot-input">Tu pregunta para Taskbot</label>
+      <textarea id="quick-taskbot-input" name="message" rows="1" maxlength="1200" placeholder="Escribe tu pregunta…" autocomplete="off"></textarea>
+      <button type="submit" aria-label="Enviar pregunta a Taskbot">Enviar</button>
+    </form>
+    <label class="quick-taskbot-consent"><input id="quick-taskbot-ai-consent" type="checkbox"><span>Permitir IA online para preguntas que Taskbot no pueda responder localmente.</span></label>
+    <p id="quick-taskbot-status" class="quick-taskbot-status" aria-live="polite"></p>
+  </section>
   <div id="modal-root"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <template id="task-modal-template">
     <div class="modal-backdrop" data-close>
-      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <section class="modal-card task-modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <button class="modal-close" data-close aria-label="Cerrar">×</button>
         <span class="eyebrow">PLANEA TU SIGUIENTE PASO</span>
         <h2 id="modal-title">Nueva tarea</h2>
@@ -181,7 +180,7 @@
           <div class="form-grid">
             <label>Materia<select name="subjectId"><option value="">Sin materia</option></select></label>
             <label>Importancia<select name="priority"><option value="medium">Media</option><option value="high">Alta</option><option value="low">Baja</option></select></label>
-            <label>Fecha de entrega<input name="dueAt" type="datetime-local" required></label>
+            <label class="task-due-field">Fecha de entrega<input name="dueAt" type="datetime-local" required></label>
             <label>Tiempo estimado (min)<input name="estimate" type="number" min="5" max="1440" value="60"></label>
             <label>Archivo o foto<input name="attachment" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.webp" multiple></label>
           </div>
@@ -287,9 +286,8 @@
     <div class="modal-backdrop completion-backdrop" data-close>
       <section class="completion-card" role="dialog" aria-modal="true" aria-labelledby="completion-heading">
         <button class="modal-close" data-close aria-label="Cerrar">×</button>
-        <div class="completion-confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <span class="completion-check" aria-hidden="true">✓</span>
-        <div class="completion-mascot" role="img" aria-label="Taskbot celebra tu tarea completada"></div>
+        <img class="completion-mascot" src="./task-completed.gif" alt="TaskPro celebra la tarea completada con confeti y estrellas">
         <span class="eyebrow">¡TAREA COMPLETADA!</span>
         <h2 id="completion-heading">¡Tarea completada!</h2>
         <p><strong class="completion-title"></strong><span>¡Vas por buen camino!</span></p>

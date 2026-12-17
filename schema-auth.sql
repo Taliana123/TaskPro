@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS `taskpro_auth_admin_sessions` (
   `token_hash` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `last_used_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `expires_at` DATETIME NOT NULL,
+  `expires_at` DATETIME DEFAULT NULL,
   PRIMARY KEY (`token_hash`),
   KEY `idx_taskpro_auth_admin_sessions_expiry` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -224,10 +224,10 @@ function taskproAuthAdminSessionHash(): string
 function taskproAuthIssueAdminSession(PDO $db): string
 {
     $token = bin2hex(random_bytes(32));
-    $db->prepare('DELETE FROM taskpro_auth_admin_sessions WHERE expires_at < NOW()')->execute();
+    $db->prepare('DELETE FROM taskpro_auth_admin_sessions WHERE expires_at IS NOT NULL AND expires_at < NOW()')->execute();
     $db->prepare(
         'INSERT INTO taskpro_auth_admin_sessions (token_hash, expires_at)
-         VALUES (?, DATE_ADD(NOW(), INTERVAL 8 HOUR))'
+         VALUES (?, NULL)'
     )->execute([hash('sha256', $token)]);
     return $token;
 }
@@ -237,7 +237,7 @@ function taskproAuthRequireAdminSession(PDO $db): string
     $tokenHash = taskproAuthAdminSessionHash();
     $session = $db->prepare(
         'SELECT token_hash FROM taskpro_auth_admin_sessions
-         WHERE token_hash = ? AND expires_at > NOW() LIMIT 1'
+         WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > NOW()) LIMIT 1'
     );
     $session->execute([$tokenHash]);
     $storedHash = $session->fetchColumn();
@@ -245,12 +245,71 @@ function taskproAuthRequireAdminSession(PDO $db): string
         pushResponse(401, ['error' => 'La sesión administrativa venció. Inicia sesión nuevamente.', 'code' => 'admin_session_expired']);
     }
 
-    $db->prepare(
-        'UPDATE taskpro_auth_admin_sessions
-         SET last_used_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 8 HOUR)
-         WHERE token_hash = ?'
-    )->execute([$tokenHash]);
+    $db->prepare('UPDATE taskpro_auth_admin_sessions SET last_used_at = NOW() WHERE token_hash = ?')
+        ->execute([$tokenHash]);
     return $tokenHash;
+}
+
+function taskproAuthAdminRegistrations(PDO $db, array $data): never
+{
+    taskproAuthRequireAdminSession($db);
+    $query = taskproAuthText($data, 'query', 100, false);
+    $page = $data['page'] ?? 1;
+    if (!is_int($page) || $page < 1 || $page > 100000) {
+        pushResponse(400, ['error' => 'La página solicitada no es válida.']);
+    }
+
+    $where = '';
+    $parameters = [];
+    if ($query !== '') {
+        $escapedQuery = strtr($query, ['!' => '!!', '%' => '!%', '_' => '!_']);
+        $pattern = '%' . $escapedQuery . '%';
+        $where = " WHERE document_number LIKE ? ESCAPE '!'
+            OR document_type LIKE ? ESCAPE '!'
+            OR first_name LIKE ? ESCAPE '!'
+            OR last_name LIKE ? ESCAPE '!'
+            OR email LIKE ? ESCAPE '!'
+            OR phone LIKE ? ESCAPE '!'
+            OR age_group LIKE ? ESCAPE '!'";
+        $parameters = array_fill(0, 7, $pattern);
+    }
+
+    $count = $db->prepare('SELECT COUNT(*) FROM taskpro_accounts' . $where);
+    $count->execute($parameters);
+    $total = (int)$count->fetchColumn();
+    $pageSize = 25;
+    $offset = ($page - 1) * $pageSize;
+    $statement = $db->prepare(
+        'SELECT document_number, document_type, first_name, last_name, email, phone,
+                age_group, email_verified, created_at
+         FROM taskpro_accounts' . $where . '
+         ORDER BY created_at DESC, document_number ASC
+         LIMIT ? OFFSET ?'
+    );
+    foreach ($parameters as $index => $parameter) {
+        $statement->bindValue($index + 1, $parameter, PDO::PARAM_STR);
+    }
+    $statement->bindValue(count($parameters) + 1, $pageSize, PDO::PARAM_INT);
+    $statement->bindValue(count($parameters) + 2, $offset, PDO::PARAM_INT);
+    $statement->execute();
+
+    $registrations = array_map(static fn(array $row): array => [
+        'document' => $row['document_number'],
+        'documentType' => $row['document_type'],
+        'firstName' => $row['first_name'],
+        'lastName' => $row['last_name'],
+        'email' => $row['email'],
+        'phone' => $row['phone'],
+        'ageGroup' => $row['age_group'],
+        'emailVerified' => (bool)$row['email_verified'],
+        'createdAt' => $row['created_at'],
+    ], $statement->fetchAll());
+    pushResponse(200, [
+        'registrations' => $registrations,
+        'page' => $page,
+        'pageSize' => $pageSize,
+        'total' => $total,
+    ]);
 }
 
 function taskproAuthSessionHash(): string
@@ -490,6 +549,10 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
             'totalAccounts' => (int)$overview['total_accounts'],
             'verifiedAccounts' => (int)$overview['verified_accounts'],
         ]);
+    }
+
+    if ($action === 'admin-registrations') {
+        taskproAuthAdminRegistrations($db, $data);
     }
 
     if ($action === 'admin-logout') {

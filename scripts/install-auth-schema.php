@@ -29,6 +29,15 @@ try {
         }
     }
 
+    $expiryColumn = $db->query("SHOW COLUMNS FROM taskpro_auth_admin_sessions LIKE 'expires_at'")->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($expiryColumn)) {
+        throw new RuntimeException('Could not inspect the administrator session expiry column.');
+    }
+    if (($expiryColumn['Null'] ?? '') !== 'YES') {
+        $db->exec('ALTER TABLE taskpro_auth_admin_sessions MODIFY expires_at DATETIME DEFAULT NULL');
+    }
+    $db->exec('UPDATE taskpro_auth_admin_sessions SET expires_at = NULL WHERE expires_at > NOW()');
+
     $configPath = taskproAuthConfigPath();
     if (!is_file($configPath)) {
         $config = ['recovery_secret' => bin2hex(random_bytes(32))];
@@ -47,7 +56,7 @@ try {
         taskproLoadAuthConfig();
     }
 
-    fwrite(STDOUT, "TaskPro account tables installed; the private recovery key is ready.\n");
+    fwrite(STDOUT, "TaskPro account tables installed; administrator sessions do not expire until logout.\n");
 } catch (PDOException $error) {
     fwrite(STDERR, "Could not install TaskPro account tables. Check the private database configuration.\n");
     exit(1);
