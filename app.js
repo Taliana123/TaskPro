@@ -1165,9 +1165,11 @@
     return result;
   }
 
-  async function adminLogin(pin) {
-    if (!/^[0-9]{4}$/.test(pin)) return showAuthMessage('El PIN debe tener exactamente cuatro dígitos.');
-    const result = await authRequest('admin-login', { pin });
+  async function adminLogin(document, password, pin) {
+    if (!/^[0-9]{5,15}$/.test(document)) return showAuthMessage('El documento debe tener entre 5 y 15 números.');
+    if (!/^[A-Za-z0-9]{10,15}$/.test(password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres alfanuméricos.');
+    if (!/^[0-9]{4}$/.test(pin)) return showAuthMessage('El número de administrador debe tener exactamente cuatro dígitos.');
+    const result = await authRequest('admin-login', { document, password, pin });
     const account = result.account;
     if (result.role !== 'admin' || !account || account.role !== 'admin'
       || typeof account.document !== 'string' || !/^[0-9]{5,15}$/.test(account.document)
@@ -1697,21 +1699,25 @@
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form));
     const adminPin = String(values.adminPin || '');
-    if (adminPin) {
-      if (!/^[0-9]{4}$/.test(adminPin)) return showAuthMessage('El PIN debe tener exactamente cuatro dígitos.');
-      return adminLogin(adminPin);
-    }
+    if (adminPin && !/^[0-9]{4}$/.test(adminPin)) return showAuthMessage('El número de administrador debe tener exactamente cuatro dígitos.');
     if (!form.reportValidity()) return;
     const doc = normalizeDocument(values.document);
     if (!/^[0-9]{5,15}$/.test(doc)) return showAuthMessage('El documento debe tener entre 5 y 15 números.');
     if (!/^[A-Za-z0-9]{10,15}$/.test(values.password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres alfanuméricos.');
     const localUser = await storeRequest('users', 'get', doc);
+    if (localUser?.role === 'admin' && !adminPin) {
+      return showAuthMessage('La cuenta administradora requiere documento, contraseña y número de administrador.');
+    }
+    if (adminPin) return adminLogin(doc, values.password, adminPin);
     let user = null;
     let enrollLocalAccount = false;
     let remoteUnavailable = false;
     if (navigator.onLine) {
       try {
         const result = await authRequest('login', { document: doc, password: values.password });
+        if (result.account?.role === 'admin') {
+          return showAuthMessage('La cuenta administradora requiere documento, contraseña y número de administrador.');
+        }
         user = {
           ...localUser,
           ...result.account,
@@ -2608,10 +2614,9 @@
       ? 'El reproductor conserva el orden de la playlist. Si está activado Aleatorio, desactívalo en Spotify. La duración de cada pista depende de las reglas y la cuenta de Spotify.'
       : 'Spotify aplica sus propias restricciones de cuenta y disponibilidad; algunas pistas pueden reproducirse solo como muestra.';
     return `<div class="page-heading study-page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div></div>
-      <div class="study-heading-mascot"><img src="./pomodoro-robot.gif" alt="Robotito estudiando feliz con su libro"></div>
       <section class="panel pomodoro-hero${app.isRest ? ' is-rest' : ''}" aria-label="Modo Concentración">
-        <div class="pomodoro-hero-head"><span class="pomodoro-emblem" aria-hidden="true">◉</span><div><span class="eyebrow">TU ESPACIO DE ESTUDIO</span><h2>Modo Concentración</h2></div><span id="timer-state" class="pomodoro-state">${app.isRest ? 'En descanso' : app.timer ? 'En curso' : 'Listo para empezar'}</span></div>
-        <div class="pomodoro-stage pomodoro-stage--timer"><div class="pomodoro-clock"><div class="timer-ring"><span class="timer-time" id="timer-display" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode">${app.isRest ? `Descanso${app.cycles % 4 === 0 ? ' largo' : ''} · ${breakMinutes()} minutos` : `Bloque de estudio · ciclo ${cycle} de 4 · ${app.activeStudyMinutes || studyDuration} min`}</span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
+        <div class="pomodoro-hero-head"><span class="pomodoro-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l3 2M9 2h6m-3 0v3"></path></svg></span><div><span class="eyebrow">TU ESPACIO DE ESTUDIO</span><h2>Modo Concentración</h2></div><span id="timer-state" class="pomodoro-state">${app.isRest ? 'En descanso' : app.timer ? 'En curso' : 'Listo para empezar'}</span></div>
+        <div class="pomodoro-stage"><div class="pomodoro-mascot"><img class="study-mascot-gif" src="./pomodoro-robot.gif" alt="Robotito estudiando feliz con su libro"></div><div class="pomodoro-clock"><div class="timer-ring"><span class="timer-time" id="timer-display" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode">${app.isRest ? `Descanso${app.cycles % 4 === 0 ? ' largo' : ''} · ${breakMinutes()} minutos` : `Bloque de estudio · ciclo ${cycle} de 4 · ${app.activeStudyMinutes || studyDuration} min`}</span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
         <div class="pomodoro-stats"><div class="pomodoro-stat"><span aria-hidden="true">◷</span><div><small>Tiempo estudiado</small><strong id="study-minutes">${studyMinutes()} min</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">↻</span><div><small>Ciclo actual</small><strong id="timer-cycle">${cycle} de 4</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">◌</span><div><small>Progreso del bloque</small><strong id="timer-progress-text">${timerProgress}%</strong></div></div></div>
         <div class="pomodoro-controls"><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">${app.timer ? 'Pausar' : 'Iniciar'}</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div><button class="button button-soft" data-action="focus">◎ Enfocarme en una tarea</button></div>
       </section>
@@ -4737,13 +4742,11 @@
     if (!message || !app.quickTaskbotCallActive || !panel || panel.classList.contains('hidden')) return;
     const requestId = ++app.quickTaskbotRequestId;
     const consent = $('#quick-taskbot-ai-consent').checked;
-    const useOnlineAI = shouldUseOnlineAI(message, 'academic');
+    const useOnlineAI = consent;
     app.miniChatMessages.push({ text: message, user: true });
-    $('#quick-taskbot-status').textContent = useOnlineAI && consent
+    $('#quick-taskbot-status').textContent = useOnlineAI
       ? 'Taskbot está pensando…'
-      : useOnlineAI
-        ? 'Responderé con mis herramientas locales; activa IA online si quieres consultar el servicio externo.'
-        : 'Taskbot está preparando una respuesta…';
+      : 'Responderé con mis herramientas locales; activa IA online si quieres consultar el servicio externo.';
     let answer;
     try {
       answer = useOnlineAI && consent

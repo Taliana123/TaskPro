@@ -225,11 +225,32 @@ function taskproAuthAdminSessionHash(): string
 function taskproAuthIssueAdminSession(PDO $db, string $document): string
 {
     $token = bin2hex(random_bytes(32));
-    $db->prepare('DELETE FROM taskpro_auth_admin_sessions WHERE expires_at IS NOT NULL AND expires_at < NOW()')->execute();
-    $db->prepare(
-        'INSERT INTO taskpro_auth_admin_sessions (token_hash, document_number, expires_at)
-         VALUES (?, ?, NULL)'
-    )->execute([hash('sha256', $token), $document]);
+    $db->beginTransaction();
+    try {
+        $account = $db->prepare(
+            "SELECT document_number FROM taskpro_accounts
+             WHERE document_number = ? AND account_role = 'admin' FOR UPDATE"
+        );
+        $account->execute([$document]);
+        if (!is_string($account->fetchColumn())) {
+            $db->rollBack();
+            pushResponse(401, ['error' => 'La cuenta administradora ya no está disponible.']);
+        }
+
+        $db->prepare('DELETE FROM taskpro_auth_admin_sessions WHERE expires_at IS NOT NULL AND expires_at < NOW()')->execute();
+        $db->prepare('DELETE FROM taskpro_auth_admin_sessions WHERE document_number = ?')->execute([$document]);
+        $db->prepare('DELETE FROM taskpro_auth_sessions WHERE document_number = ?')->execute([$document]);
+        $db->prepare(
+            'INSERT INTO taskpro_auth_admin_sessions (token_hash, document_number, expires_at)
+             VALUES (?, ?, NULL)'
+        )->execute([hash('sha256', $token), $document]);
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $error;
+    }
     return $token;
 }
 
@@ -243,37 +264,29 @@ function taskproAuthRequireAdminSession(PDO $db): string
            ON accounts.document_number = sessions.document_number
          WHERE sessions.token_hash = ? AND (sessions.expires_at IS NULL OR sessions.expires_at > NOW())
            AND accounts.account_role = 'admin'
+           AND NOT EXISTS (
+             SELECT 1
+             FROM taskpro_auth_admin_sessions AS newer
+             WHERE newer.document_number = sessions.document_number
+               AND (
+                 newer.created_at > sessions.created_at
+                 OR (newer.created_at = sessions.created_at AND newer.token_hash > sessions.token_hash)
+               )
+           )
          LIMIT 1"
     );
     $session->execute([$tokenHash]);
     $storedHash = $session->fetchColumn();
-    if (is_string($storedHash)) {
-        $db->prepare('UPDATE taskpro_auth_admin_sessions SET last_used_at = NOW() WHERE token_hash = ?')
-            ->execute([$tokenHash]);
-        return $tokenHash;
-    }
-
-    $accountSession = $db->prepare(
-        "SELECT sessions.token_hash
-         FROM taskpro_auth_sessions AS sessions
-         INNER JOIN taskpro_accounts AS accounts
-           ON accounts.document_number = sessions.document_number
-         WHERE sessions.token_hash = ? AND sessions.expires_at > NOW()
-           AND accounts.account_role = 'admin'
-         LIMIT 1"
-    );
-    $accountSession->execute([$tokenHash]);
-    $accountTokenHash = $accountSession->fetchColumn();
-    if (!is_string($accountTokenHash)) {
+    if (!is_string($storedHash)) {
         pushResponse(401, ['error' => 'La sesión administrativa venció. Inicia sesión nuevamente.', 'code' => 'admin_session_expired']);
     }
 
     $db->prepare(
-        'UPDATE taskpro_auth_sessions
-         SET last_used_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 90 DAY)
+        'UPDATE taskpro_auth_admin_sessions
+         SET last_used_at = NOW()
          WHERE token_hash = ?'
     )->execute([$tokenHash]);
-    return $tokenHash;
+    return $storedHash;
 }
 
 function taskproAuthAdminRegistrations(PDO $db, array $data): never
@@ -539,32 +552,18 @@ function taskproAuthSessionRole(PDO $db): never
 {
     $tokenHash = taskproAuthSessionHash();
     $session = $db->prepare(
-        'SELECT accounts.account_role
+        "SELECT accounts.account_role
          FROM taskpro_auth_sessions AS sessions
          INNER JOIN taskpro_accounts AS accounts
            ON accounts.document_number = sessions.document_number
          WHERE sessions.token_hash = ? AND sessions.expires_at > NOW()
-         LIMIT 1'
+           AND accounts.account_role = 'student'
+         LIMIT 1"
     );
     $session->execute([$tokenHash]);
     $role = $session->fetchColumn();
     if (!is_string($role)) {
-        $adminSession = $db->prepare(
-            "SELECT accounts.account_role
-             FROM taskpro_auth_admin_sessions AS sessions
-             INNER JOIN taskpro_accounts AS accounts
-               ON accounts.document_number = sessions.document_number
-             WHERE sessions.token_hash = ? AND (sessions.expires_at IS NULL OR sessions.expires_at > NOW())
-               AND accounts.account_role = 'admin'
-             LIMIT 1"
-        );
-        $adminSession->execute([$tokenHash]);
-        $role = $adminSession->fetchColumn();
-        if (!is_string($role)) {
-            pushResponse(401, ['error' => 'La sesión venció. Inicia sesión nuevamente.', 'code' => 'session_expired']);
-        }
-        $db->prepare('UPDATE taskpro_auth_admin_sessions SET last_used_at = NOW() WHERE token_hash = ?')
-            ->execute([$tokenHash]);
+        taskproAuthRequireAdminSession($db);
         pushResponse(200, ['role' => 'admin']);
     }
 
@@ -573,7 +572,7 @@ function taskproAuthSessionRole(PDO $db): never
          SET last_used_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 90 DAY)
          WHERE token_hash = ?'
     )->execute([$tokenHash]);
-    pushResponse(200, ['role' => $role === 'admin' ? 'admin' : 'student']);
+    pushResponse(200, ['role' => 'student']);
 }
 
 function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $action): never
@@ -584,6 +583,9 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
             pushResponse(503, ['error' => 'El acceso administrativo aún no está configurado en el servidor.', 'code' => 'admin_not_configured']);
         }
 
+        $document = taskproAuthDocument(taskproAuthText($data, 'document', 15));
+        $password = taskproAuthText($data, 'password', 15);
+        taskproAuthRequirePassword($password);
         $pin = $data['pin'] ?? '';
         if (!is_string($pin)) {
             pushResponse(400, ['error' => 'El PIN debe tener cuatro dígitos.']);
@@ -608,13 +610,6 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
             pushResponse(429, ['error' => 'Demasiados intentos. Espera 15 minutos e inténtalo nuevamente.', 'code' => 'rate_limited']);
         }
 
-        if (!preg_match('/^[0-9]{4}$/', $pin) || !password_verify($pin, $adminConfig['pin_hash'])) {
-            $insertAttempt = $db->prepare('INSERT INTO taskpro_auth_login_attempts (bucket_hash) VALUES (?)');
-            $insertAttempt->execute([$ipBucket]);
-            $insertAttempt->execute([$globalBucket]);
-            pushResponse(401, ['error' => 'El PIN administrativo no coincide.', 'code' => 'invalid_admin_pin']);
-        }
-
         $adminAccounts = $db->query(
             "SELECT * FROM taskpro_accounts WHERE account_role = 'admin'
              ORDER BY created_at ASC, document_number ASC LIMIT 2"
@@ -626,6 +621,17 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
             ]);
         }
         $account = $adminAccounts[0];
+        $calculated = hash_pbkdf2('sha256', $password, hex2bin($account['password_salt']), 120000, 64);
+        $documentMatches = hash_equals((string)$account['document_number'], $document);
+        $passwordMatches = hash_equals((string)$account['password_hash'], $calculated);
+        $pinMatches = preg_match('/^[0-9]{4}$/', $pin) === 1
+            && password_verify($pin, $adminConfig['pin_hash']);
+        if (!$documentMatches || !$passwordMatches || !$pinMatches) {
+            $insertAttempt = $db->prepare('INSERT INTO taskpro_auth_login_attempts (bucket_hash) VALUES (?)');
+            $insertAttempt->execute([$ipBucket]);
+            $insertAttempt->execute([$globalBucket]);
+            pushResponse(401, ['error' => 'El documento, la contraseña o el número de administrador no coinciden.', 'code' => 'invalid_admin_credentials']);
+        }
         $db->prepare('DELETE FROM taskpro_auth_login_attempts WHERE bucket_hash = ?')->execute([$ipBucket]);
         $sessionToken = taskproAuthIssueAdminSession($db, $account['document_number']);
         $publicAccount = taskproAuthAccount($account);
@@ -687,6 +693,12 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
         if (!hash_equals($account['password_hash'], $calculated)) {
             $db->prepare('INSERT INTO taskpro_auth_login_attempts (bucket_hash) VALUES (?)')->execute([$bucket]);
             pushResponse(401, ['error' => 'El documento o la contraseña no coinciden.', 'code' => 'invalid_credentials']);
+        }
+        if (($account['account_role'] ?? 'student') === 'admin') {
+            pushResponse(403, [
+                'error' => 'La cuenta administradora requiere documento, contraseña y número de administrador.',
+                'code' => 'admin_pin_required',
+            ]);
         }
         $db->prepare('DELETE FROM taskpro_auth_login_attempts WHERE bucket_hash = ?')->execute([$bucket]);
         $sessionToken = taskproAuthIssueSession($db, $document);
