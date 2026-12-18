@@ -258,6 +258,9 @@
     'TaskPro, a un escaneo de distancia.': 'TaskPro, one scan away.',
     'Comparte el acceso a TaskPro con tu comunidad. Escanea el código QR con la cámara del celular o toca el botón para compartir el enlace desde tu dispositivo.': 'Share access to TaskPro with your community. Scan the QR code with your phone camera or tap the button to share the link from your device.',
     'Escanea y comparte': 'Scan and share',
+    'Diseño del código QR': 'QR code design',
+    'QR normal': 'Standard QR',
+    'Tarjeta pastel': 'Pastel card',
     'Compartir TaskPro': 'Share TaskPro',
     'Descargar QR para compartir': 'Download QR to share',
     'Descargar el código QR de TaskPro': 'Download the TaskPro QR code',
@@ -3381,7 +3384,7 @@
   }
 
   function shareView() {
-    return `<div class="page-heading share-page-heading"><div><span class="eyebrow">COMPARTE LA PLATAFORMA</span><h1>TaskPro, a un escaneo de distancia.</h1><p>Comparte el acceso a TaskPro con tu comunidad. Escanea el código QR con la cámara del celular o toca el botón para compartir el enlace desde tu dispositivo.</p></div></div><section class="panel share-qr-panel" aria-labelledby="share-qr-heading"><h2 id="share-qr-heading">Escanea y comparte</h2><a class="share-qr-image" href="./taskpro-share-qr.png" download="TaskPro-QR.png" aria-label="Descargar el código QR de TaskPro"><img src="./taskpro-share-qr.png" alt="Código QR original de TaskPro para escanear y compartir"></a><button class="button button-primary share-qr-share-button" data-action="share-taskpro" type="button"><span aria-hidden="true">↗</span> Compartir TaskPro</button><a class="text-button share-qr-download" href="./taskpro-share-qr.png" download="TaskPro-QR.png">Descargar QR para compartir</a></section>`;
+    return `<div class="page-heading share-page-heading"><div><span class="eyebrow">COMPARTE LA PLATAFORMA</span><h1>TaskPro, a un escaneo de distancia.</h1><p>Comparte el acceso a TaskPro con tu comunidad. Escanea el código QR con la cámara del celular o toca el botón para compartir el enlace desde tu dispositivo.</p></div></div><section class="panel share-qr-panel" aria-labelledby="share-qr-heading"><h2 id="share-qr-heading">Escanea y comparte</h2><label class="settings-field" for="share-qr-style">Diseño del código QR<select id="share-qr-style"><option value="normal">QR normal</option><option value="pastel">Tarjeta pastel</option></select></label><div id="share-qr-stage" class="share-qr-stage" data-qr-style="normal"><span class="share-qr-corner share-qr-corner--top-left" aria-hidden="true"></span><span class="share-qr-corner share-qr-corner--top-right" aria-hidden="true"></span><span class="share-qr-corner share-qr-corner--bottom-left" aria-hidden="true"></span><span class="share-qr-corner share-qr-corner--bottom-right" aria-hidden="true"></span><a class="share-qr-image" href="./taskpro-share-qr.png" download="TaskPro-QR.png" aria-label="Descargar el código QR de TaskPro"><img src="./taskpro-share-qr.png" alt="Código QR original de TaskPro para escanear y compartir"></a></div><button class="button button-primary share-qr-share-button" data-action="share-taskpro" type="button"><span aria-hidden="true">↗</span> Compartir TaskPro</button><a class="text-button share-qr-download" href="./taskpro-share-qr.png" download="TaskPro-QR.png">Descargar QR para compartir</a></section>`;
   }
 
   async function shareTaskPro() {
@@ -6557,6 +6560,10 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       if (event.target.matches('.task-check')) handleAction(event).catch(error => toast(error.message));
       if (event.target.id === 'task-subject-filter') { app.taskSubjectFilter = event.target.value; render(); }
       if (event.target.id === 'planner-date') { app.planDate = event.target.value || localDateInput(); render(); }
+      if (event.target.id === 'share-qr-style') {
+        const stage = $('#share-qr-stage');
+        if (stage) stage.dataset.qrStyle = event.target.value;
+      }
     });
     $('#content').addEventListener('input', event => {
       if (event.target.id === 'global-search') { app.query = event.target.value.trim(); render(); }
