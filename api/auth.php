@@ -154,10 +154,10 @@ function taskproAuthLoginBucket(string $document, array $authConfig): string
     return hash_hmac('sha256', $document . "\0" . $ip, $authConfig['recovery_secret']);
 }
 
-function taskproAuthRequirePassword(string $password): void
+function taskproAuthRequirePassword(string $password, int $maxLength = 15): void
 {
-    if (!preg_match('/^[A-Za-z0-9]{10,15}$/', $password)) {
-        pushResponse(400, ['error' => 'La contraseña debe tener entre 10 y 15 caracteres alfanuméricos.']);
+    if (!preg_match('/^[A-Za-z0-9]{10,' . $maxLength . '}$/', $password)) {
+        pushResponse(400, ['error' => 'La contraseña debe tener entre 10 y ' . $maxLength . ' caracteres alfanuméricos.']);
     }
 }
 
@@ -584,8 +584,8 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
         }
 
         $document = taskproAuthDocument(taskproAuthText($data, 'document', 15));
-        $password = taskproAuthText($data, 'password', 15);
-        taskproAuthRequirePassword($password);
+        $password = taskproAuthText($data, 'password', 64);
+        taskproAuthRequirePassword($password, 64);
         $pin = $data['pin'] ?? '';
         if (!is_string($pin)) {
             pushResponse(400, ['error' => 'El PIN debe tener cuatro dígitos.']);
@@ -670,8 +670,8 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
 
     if ($action === 'login') {
         $document = taskproAuthDocument(taskproAuthText($data, 'document', 15));
-        $password = taskproAuthText($data, 'password', 15);
-        taskproAuthRequirePassword($password);
+        $password = taskproAuthText($data, 'password', 64);
+        taskproAuthRequirePassword($password, 64);
         $bucket = taskproAuthLoginBucket($document, $authConfig);
         $db->prepare('DELETE FROM taskpro_auth_login_attempts WHERE created_at < DATE_SUB(NOW(), INTERVAL 1 DAY)')
             ->execute();

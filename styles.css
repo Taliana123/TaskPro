@@ -106,6 +106,8 @@ h1, h2, h3, p { margin-top: 0; }
 .auth-form input, .auth-form select, .modal-form input, .modal-form select, .modal-form textarea, .settings-field input, .settings-field select { width: 100%; min-width: 0; border: 1px solid #e1d8f6; border-radius: 9px; padding: 12px 13px; background: var(--surface-soft); color: var(--ink); }
 .auth-password-control { position: relative; display: block; min-width: 0; }
 .auth-password-control > input { padding-right: 46px; }
+.auth-form .auth-remember { display: flex; align-items: center; gap: 9px; margin: 0 0 16px; color: var(--muted); font-size: var(--tp-font-11, 11px); font-weight: 500; }
+.auth-form .auth-remember input { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; accent-color: var(--green); }
 .password-reveal { position: absolute; top: 50%; right: 7px; display: grid; width: 34px; height: 34px; place-items: center; transform: translateY(-50%); border: 0; border-radius: 7px; padding: 0; background: transparent; color: var(--muted); cursor: pointer; }
 .password-reveal[hidden] { display: none; }
 .password-reveal:hover { background: var(--lavender); color: var(--purple); }
@@ -592,8 +594,8 @@ h1, h2, h3, p { margin-top: 0; }
 .settings-column > .panel { display: flex; min-width: 0; flex-direction: column; margin-top: 0; }
 .settings-column > .panel + .panel { margin-top: 0; }
 .settings-grid .settings-actions, .settings-grid .form-actions { margin-top: 14px; padding-top: 0; }
-.settings-preferences-panel { gap: 12px; }
-.settings-preferences-panel > .settings-field { margin-top: 0; gap: 6px; }
+.settings-preferences-panel { gap: 18px; }
+.settings-preferences-panel > .settings-field { margin-top: 0; gap: 8px; }
 .settings-preferences-panel .font-preview { margin: 0; }
 .form-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 14px; }
 .form-actions .button { width: 100%; min-width: 0; }
@@ -804,6 +806,7 @@ body.dark.has-user-background-image .chat-panel { background-image: linear-gradi
 .focus-task-heading h2 { margin: 0 0 5px; font: 750 var(--tp-font-24, 24px) var(--app-font); }
 .focus-task-heading p { margin: 0; color: var(--muted); font-size: var(--tp-font-11, 11px); line-height: 1.55; }
 .focus-stage { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 0; max-width: 540px; }
+.focus-mascot { border-radius: 18px; background: #fff; }
 .focus-mascot .study-mascot-scene { width: min(100%, 330px); }
 .focus-clock .timer-ring { width: clamp(170px, 24vw, 210px); height: clamp(170px, 24vw, 210px); }
 .focus-stats { max-width: 690px; }
@@ -1142,7 +1145,7 @@ body[data-text-size="large"] {
   .guide-grid { grid-template-columns: 1fr; }
   .settings-grid { grid-template-columns: 1fr; }
   .settings-grid .settings-column > .panel { padding: 14px; }
-  .settings-preferences-panel { gap: 10px; }
+  .settings-preferences-panel { gap: 15px; }
   .settings-actions { gap: 9px; }
   .form-actions { gap: 8px; }
   .settings-field input, .settings-field select { width: 100%; min-width: 0; max-width: 100%; }

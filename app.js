@@ -21,8 +21,8 @@
     'text/plain', 'image/png', 'image/jpeg', 'image/webp'
   ]);
   const STRINGS = {
-    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', plan: 'Plan del día', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', instructors: 'Instructores', practices: 'Prácticas empresariales', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso', logout: 'Cerrar sesión' },
-    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', plan: 'Day planner', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', instructors: 'Instructors', practices: 'Work placement', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide', logout: 'Log out' }
+    es: { home: 'Inicio', tasks: 'Mis tareas', calendar: 'Calendario', plan: 'Plan del día', notes: 'Notas', chat: 'Taskbot', profile: 'Perfil', subjects: 'Materias', instructors: 'Instructores', practices: 'Prácticas empresariales', library: 'Biblioteca', study: 'Tiempo de estudio', grades: 'Notas y reportes', settings: 'Configuración', trash: 'Papelera', help: 'Guía de uso', share: 'Compartir TaskPro', logout: 'Cerrar sesión' },
+    en: { home: 'Home', tasks: 'My tasks', calendar: 'Calendar', plan: 'Day planner', notes: 'Notes', chat: 'Taskbot', profile: 'Profile', subjects: 'Subjects', instructors: 'Instructors', practices: 'Work placement', library: 'Library', study: 'Study time', grades: 'Grades and reports', settings: 'Settings', trash: 'Trash', help: 'User guide', share: 'Share TaskPro', logout: 'Log out' }
   };
   const FONT_OPTIONS = [
     { id: 'dm-sans', name: 'DM Sans', family: "'DM Sans', 'Segoe UI', sans-serif" },
@@ -789,7 +789,16 @@
     return { salt: [...salt].map(byte => byte.toString(16).padStart(2, '0')).join(''), hash: [...new Uint8Array(bits)].map(byte => byte.toString(16).padStart(2, '0')).join('') };
   }
 
-  function saveLoginSession(doc) {
+  function saveLoginSession(doc, remember = true) {
+    if (!remember) {
+      try {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        sessionStorage.setItem(AUTH_STORAGE_KEY, doc);
+        return false;
+      } catch (error) {
+        throw new Error(`No se pudo guardar la sesión en esta pestaña: ${error.message}`);
+      }
+    }
     try {
       localStorage.setItem(AUTH_STORAGE_KEY, doc);
       return true;
@@ -1165,9 +1174,9 @@
     return result;
   }
 
-  async function adminLogin(document, password, pin) {
+  async function adminLogin(document, password, pin, remember = true) {
     if (!/^[0-9]{5,15}$/.test(document)) return showAuthMessage('El documento debe tener entre 5 y 15 números.');
-    if (!/^[A-Za-z0-9]{10,15}$/.test(password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres alfanuméricos.');
+    if (!/^[A-Za-z0-9]{10,64}$/.test(password)) return showAuthMessage('La contraseña debe tener entre 10 y 64 caracteres alfanuméricos.');
     if (!/^[0-9]{4}$/.test(pin)) return showAuthMessage('El número de administrador debe tener exactamente cuatro dígitos.');
     const result = await authRequest('admin-login', { document, password, pin });
     const account = result.account;
@@ -1187,7 +1196,7 @@
     app.adminSessionToken = result.sessionToken;
     try {
       await storeRequest('users', 'put', app.user);
-      saveLoginSession(account.document);
+      const remembered = saveLoginSession(account.document, remember);
       app.view = 'profile';
       app.viewHistory = [];
       app.records = [];
@@ -1195,6 +1204,7 @@
       app.pushReady = false;
       $('#login-form').reset();
       await enterWorkspace();
+      if (!remembered) toast('La sesión solo se conservará mientras esta pestaña permanezca abierta.');
     } catch (error) {
       app.user = null;
       app.adminSessionToken = '';
@@ -1699,16 +1709,17 @@
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form));
     const adminPin = String(values.adminPin || '');
+    const rememberLogin = $('#remember-login').checked;
     if (adminPin && !/^[0-9]{4}$/.test(adminPin)) return showAuthMessage('El número de administrador debe tener exactamente cuatro dígitos.');
     if (!form.reportValidity()) return;
     const doc = normalizeDocument(values.document);
     if (!/^[0-9]{5,15}$/.test(doc)) return showAuthMessage('El documento debe tener entre 5 y 15 números.');
-    if (!/^[A-Za-z0-9]{10,15}$/.test(values.password)) return showAuthMessage('La contraseña debe tener entre 10 y 15 caracteres alfanuméricos.');
+    if (!/^[A-Za-z0-9]{10,64}$/.test(values.password)) return showAuthMessage('La contraseña debe tener entre 10 y 64 caracteres alfanuméricos.');
     const localUser = await storeRequest('users', 'get', doc);
     if (localUser?.role === 'admin' && !adminPin) {
       return showAuthMessage('La cuenta administradora requiere documento, contraseña y número de administrador.');
     }
-    if (adminPin) return adminLogin(doc, values.password, adminPin);
+    if (adminPin) return adminLogin(doc, values.password, adminPin, rememberLogin);
     let user = null;
     let enrollLocalAccount = false;
     let remoteUnavailable = false;
@@ -1749,7 +1760,7 @@
       user = localUser;
       user.role = 'student';
     }
-    const remembered = saveLoginSession(doc);
+    const remembered = saveLoginSession(doc, rememberLogin);
     app.adminSessionToken = '';
     app.user = user;
     await enterWorkspace();
@@ -2060,6 +2071,7 @@
       study: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6m-3 0v3m7-1 2 2"/>',
       grades: '<path d="M4 20V4m0 16h17"/><path d="m7 15 4-4 3 2 5-7"/>',
       trash: '<path d="M4 7h16m-14 0 1 14h10l1-14M9 7V4h6v3m-5 4v6m4-6v6"/>',
+      share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4"/>',
       help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.7 1.2c-.9 1.3-2.3 1.5-2.3 3.3m0 3h.01"/>',
       settings: '<path d="M10.2 2.8h3.6l.5 2.1a7.5 7.5 0 0 1 1.5.9l2-.7 1.8 3.1-1.5 1.5a7.6 7.6 0 0 1 0 1.7l1.5 1.5-1.8 3.1-2-.7a7.5 7.5 0 0 1-1.5.9l-.5 2.1h-3.6l-.5-2.1a7.5 7.5 0 0 1-1.5-.9l-2 .7-1.8-3.1 1.5-1.5a7.6 7.6 0 0 1 0-1.7L4.4 8.2l1.8-3.1 2 .7a7.5 7.5 0 0 1 1.5-.9z"/><circle cx="12" cy="10.6" r="2.6"/>',
       logout: '<path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>'
@@ -2751,8 +2763,8 @@
       <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:12px 0;color:var(--muted);font-size: var(--tp-font-11, 11px);line-height:1.6">¿Necesitas ayuda? Escríbenos y te orientaremos.</p><a class="text-button" href="mailto:cardozo.15guzman.07@gmail.com">cardozo.15guzman.07@gmail.com</a></section></div></div>`;
   }
 
-  function taskProShareQrView() {
-    return `<section class="panel share-qr-panel"><h2>Comparte TaskPro</h2><p>Escanea el código o descárgalo para compartirlo.</p><a class="share-qr-image" href="./taskpro-share-qr.png" download="TaskPro-QR.png" aria-label="Descargar el código QR de TaskPro"><img src="./taskpro-share-qr.png" alt="Código QR de TaskPro para compartir"></a><a class="text-button" href="./taskpro-share-qr.png" download="TaskPro-QR.png">Descargar QR para compartir</a></section>`;
+  function shareView() {
+    return `<div class="page-heading"><div><span class="eyebrow">INVITA A TU COMUNIDAD</span><h1>Comparte TaskPro</h1><p>Escanea el código o descárgalo para compartir la aplicación.</p></div></div><section class="panel share-qr-panel" aria-label="Código QR de TaskPro"><a class="share-qr-image" href="./taskpro-share-qr.png" download="TaskPro-QR.png" aria-label="Descargar el código QR de TaskPro"><img src="./taskpro-share-qr.png" alt="Código QR de TaskPro para compartir"></a><a class="text-button" href="./taskpro-share-qr.png" download="TaskPro-QR.png">Descargar QR para compartir</a></section>`;
   }
 
   function focusView() {
@@ -2762,7 +2774,7 @@
     return `<div class="focus-screen"><section class="focus-card focus-card--study">
       <div class="focus-card-head"><div><span class="eyebrow">MODO CONCENTRACIÓN</span><span class="tag">${esc(task.subject || 'Sin materia')} · ${Number(task.progress || 0)}% de avance</span></div><button class="icon-quiet focus-close" data-action="go-back" aria-label="Salir del modo concentración">×</button></div>
       <div class="focus-task-heading"><h2>${esc(task.title)}</h2>${task.description ? `<p>${esc(task.description)}</p>` : ''}</div>
-      <div class="focus-stage"><div class="focus-mascot"><img class="study-mascot-gif" src="./study-robot.gif" alt="Robot blanco y verde estudiando con un libro"></div><div class="focus-clock"><div class="timer-ring"><span id="timer-display" class="timer-time" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode"></span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
+      <div class="focus-stage"><div class="focus-mascot"><img class="study-mascot-gif" src="./study-robot-focus.gif" alt="Robot blanco y verde estudiando con un libro"></div><div class="focus-clock"><div class="timer-ring"><span id="timer-display" class="timer-time" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode"></span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
       <div class="pomodoro-stats focus-stats"><div class="pomodoro-stat"><span aria-hidden="true">◷</span><div><small>Tiempo estudiado</small><strong id="study-minutes">${studyMinutes()} min</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">↻</span><div><small>Ciclo actual</small><strong id="timer-cycle">${app.isRest ? (app.cycles % 4 || 4) : (app.cycles % 4) + 1} de 4</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">✓</span><div><small>Avance de la tarea</small><strong>${Number(task.progress || 0)}%</strong></div></div></div>
       <div class="focus-controls"><button id="timer-toggle" class="button button-primary" data-action="timer-toggle">${app.timer ? 'Pausar' : 'Iniciar'}</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button><button class="button button-soft" data-action="toggle-task" data-id="${esc(task.id)}">Completar tarea ✓</button></div>
       <button class="text-button focus-exit" data-action="go-back">Salir del modo concentración</button>
@@ -2819,8 +2831,8 @@
     $$('.mobile-tab-avatar').forEach(avatar => { avatar.innerHTML = taskbotAvatarArt(); });
     const logout = $('#logout');
     if (logout) logout.innerHTML = `${navigationIconMarkup('logout')} ${esc(lang.logout)}`;
-    const views = { home: homeView, tasks: taskView, calendar: calendarView, plan: plannerView, notes: noteView, profile: profileView, subjects: subjectsView, instructors: instructorsView, practices: practicesView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView, 'admin-records': adminRecordsView };
-    content.innerHTML = `${(views[app.view] || homeView)()}${app.view === 'profile' ? taskProShareQrView() : ''}`;
+    const views = { home: homeView, tasks: taskView, calendar: calendarView, plan: plannerView, notes: noteView, profile: profileView, subjects: subjectsView, instructors: instructorsView, practices: practicesView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, share: shareView, focus: focusView, 'admin-records': adminRecordsView };
+    content.innerHTML = (views[app.view] || homeView)();
     applyVisualPreferences();
     updateNotificationButton();
     updateAmbientSoundButton();
