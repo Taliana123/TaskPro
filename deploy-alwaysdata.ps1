@@ -24,6 +24,7 @@ $FileNames = @(
   'study-robot-focus.gif',
   'pomodoro-robot.gif',
   'task-completed.gif',
+  'task-empty-mascot.png',
   'prettyjohn1-soft-499242.mp3',
   'PAGE-MASCOT-LICENSE.md',
   'HUMATION-LICENSE.md',

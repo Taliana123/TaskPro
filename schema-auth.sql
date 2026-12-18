@@ -81,3 +81,31 @@ CREATE TABLE IF NOT EXISTS `taskpro_user_records` (
     FOREIGN KEY (`document_number`) REFERENCES `taskpro_accounts` (`document_number`)
     ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `taskpro_user_assets` (
+  `document_number` VARCHAR(15) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `asset_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `asset_type` VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `revision` INT UNSIGNED NOT NULL DEFAULT 1,
+  `metadata_json` MEDIUMTEXT NOT NULL,
+  `client_updated_at` VARCHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `asset_size` INT UNSIGNED NOT NULL DEFAULT 0,
+  `asset_hash` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `asset_data` LONGBLOB DEFAULT NULL,
+  `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+  `is_purged` TINYINT(1) NOT NULL DEFAULT 0,
+  `pending_upload_token` CHAR(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `pending_size` INT UNSIGNED NOT NULL DEFAULT 0,
+  `pending_hash` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `pending_metadata_json` MEDIUMTEXT DEFAULT NULL,
+  `pending_client_updated_at` VARCHAR(40) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `pending_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+  `pending_offset` INT UNSIGNED NOT NULL DEFAULT 0,
+  `pending_data` LONGBLOB DEFAULT NULL,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`document_number`, `asset_id`),
+  KEY `idx_taskpro_user_assets_type` (`document_number`, `asset_type`),
+  CONSTRAINT `fk_taskpro_user_assets_account`
+    FOREIGN KEY (`document_number`) REFERENCES `taskpro_accounts` (`document_number`)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

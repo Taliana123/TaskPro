@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/push-common.php';
 require_once __DIR__ . '/auth-mail.php';
+require_once __DIR__ . '/auth-session.php';
 
 $pushConfig = pushApiStart(['POST']);
 $authConfig = null;
@@ -320,7 +321,7 @@ function taskproAuthAdminRegistrations(PDO $db, array $data): never
     $offset = ($page - 1) * $pageSize;
     $statement = $db->prepare(
         'SELECT document_number, document_type, first_name, last_name, email, phone,
-                age_group, email_verified, created_at
+                age_group, account_role, email_verified, created_at
          FROM taskpro_accounts' . $where . '
          ORDER BY created_at DESC, document_number ASC
          LIMIT ? OFFSET ?'
@@ -340,6 +341,7 @@ function taskproAuthAdminRegistrations(PDO $db, array $data): never
         'email' => $row['email'],
         'phone' => $row['phone'],
         'ageGroup' => $row['age_group'],
+        'role' => ($row['account_role'] ?? 'student') === 'admin' ? 'admin' : 'student',
         'emailVerified' => (bool)$row['email_verified'],
         'createdAt' => $row['created_at'],
     ], $statement->fetchAll());
@@ -351,56 +353,9 @@ function taskproAuthAdminRegistrations(PDO $db, array $data): never
     ]);
 }
 
-function taskproAuthSessionHash(): string
-{
-    $authorization = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
-    if ($authorization === '' && function_exists('getallheaders')) {
-        $headers = getallheaders();
-        $authorization = is_array($headers)
-            ? (string)($headers['Authorization'] ?? $headers['authorization'] ?? '')
-            : '';
-    }
-
-    if (!preg_match('/^Bearer ([a-f0-9]{64})$/i', $authorization, $matches)) {
-        pushResponse(401, ['error' => 'Inicia sesión nuevamente para sincronizar tus datos.']);
-    }
-
-    return hash('sha256', strtolower($matches[1]));
-}
-
 function taskproAuthSyncRecords(PDO $db, array $data): never
 {
-    $tokenHash = taskproAuthSessionHash();
-    $session = $db->prepare(
-        'SELECT document_number FROM taskpro_auth_sessions
-         WHERE token_hash = ? AND expires_at > NOW() LIMIT 1'
-    );
-    $session->execute([$tokenHash]);
-    $document = $session->fetchColumn();
-    if (!is_string($document)) {
-        $adminSession = $db->prepare(
-            "SELECT sessions.document_number
-             FROM taskpro_auth_admin_sessions AS sessions
-             INNER JOIN taskpro_accounts AS accounts
-               ON accounts.document_number = sessions.document_number
-             WHERE sessions.token_hash = ? AND (sessions.expires_at IS NULL OR sessions.expires_at > NOW())
-               AND accounts.account_role = 'admin'
-             LIMIT 1"
-        );
-        $adminSession->execute([$tokenHash]);
-        $document = $adminSession->fetchColumn();
-        if (!is_string($document)) {
-            pushResponse(401, ['error' => 'La sesión de sincronización venció. Inicia sesión nuevamente.']);
-        }
-        $db->prepare('UPDATE taskpro_auth_admin_sessions SET last_used_at = NOW() WHERE token_hash = ?')
-            ->execute([$tokenHash]);
-    } else {
-        $db->prepare(
-            'UPDATE taskpro_auth_sessions
-             SET last_used_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 90 DAY)
-             WHERE token_hash = ?'
-        )->execute([$tokenHash]);
-    }
+    $document = taskproAuthRequireDocument($db);
 
     $records = $data['records'] ?? [];
     $deletedIds = $data['deletedIds'] ?? [];
@@ -850,8 +805,8 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
     if ($action === 'reset-password') {
         $email = taskproAuthEmail(taskproAuthText($data, 'email', 254));
         $code = taskproAuthText($data, 'code', 6);
-        $password = taskproAuthText($data, 'password', 15);
-        taskproAuthRequirePassword($password);
+        $password = taskproAuthText($data, 'password', 64);
+        taskproAuthRequirePassword($password, 64);
         $db->beginTransaction();
         $lookup = $db->prepare('SELECT * FROM taskpro_accounts WHERE email = ? AND email_verified = 1 LIMIT 1 FOR UPDATE');
         $lookup->execute([$email]);

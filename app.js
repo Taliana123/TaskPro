@@ -9,6 +9,7 @@
   const MAX_FILE_SIZE = 8 * 1024 * 1024;
   const MAX_MUSIC_FILE_SIZE = 25 * 1024 * 1024;
   const MAX_PROFILE_IMAGE_SIZE = 10 * 1024 * 1024;
+  const CLOUD_ASSET_CHUNK_SIZE = 1024 * 1024;
   const SYNCABLE_RECORD_TYPES = new Set(['task', 'note', 'study', 'subject', 'instructor', 'practice', 'practice-settings', 'day-block']);
   const PRACTICE_SETTINGS_ID = '00000000-0000-4000-8000-000000000001';
   const ALLOWED_TYPES = new Set([
@@ -146,8 +147,8 @@
     {
       title: { es: 'Cuenta, recuperación y datos', en: 'Account, recovery, and data' },
       body: {
-        es: 'Inicia sesión con internet para sincronizar tareas, materias, notas, calificaciones, prácticas y sesiones entre tus dispositivos. Los archivos adjuntos, la biblioteca y la música permanecen locales. Para recuperar tu contraseña usa ¿Olvidaste tu contraseña? y verifica tu correo.',
-        en: 'Sign in while online to sync tasks, subjects, notes, grades, work-placement entries, and sessions across devices. Attachments, library files, and music stay local. Use Forgot your password? and verify your email to recover your password.'
+        es: 'Inicia sesión con internet para sincronizar tareas, materias, notas, calificaciones, prácticas, sesiones, adjuntos, Biblioteca, música, foto de perfil y preferencias entre tus dispositivos. Para recuperar tu contraseña usa ¿Olvidaste tu contraseña? y verifica tu correo.',
+        en: 'Sign in while online to sync tasks, subjects, notes, grades, work-placement entries, sessions, attachments, Library, music, profile photo, and preferences across devices. Use Forgot your password? and verify your email to recover your password.'
       }
     }
   ];
@@ -201,6 +202,7 @@
     pendingBackgroundImage: '',
     ambientAudio: null,
     syncTimer: null,
+    syncPollTimer: null,
     syncing: false,
     syncingUser: null,
     syncRequested: false,
@@ -250,7 +252,21 @@
     'Buscar tareas, notas...': 'Search tasks, notes...',
     'Guardado en este dispositivo': 'Saved on this device',
     'Sin conexión · guardado local': 'Offline · saved locally',
+    'Si lo marcas, se conservará tu sesión en este dispositivo. TaskPro no guarda la contraseña ni el PIN administrativo en texto legible; puedes usar el gestor de contraseñas del navegador.': 'If checked, your session will be remembered on this device. TaskPro never stores your password or administrator PIN in readable text; you can use your browser password manager.',
     'MANTÉN EL RITMO': 'KEEP YOUR MOMENTUM',
+    'COMPARTE LA PLATAFORMA': 'SHARE THE PLATFORM',
+    'TaskPro, a un escaneo de distancia.': 'TaskPro, one scan away.',
+    'Comparte el acceso a TaskPro con tu comunidad. Escanea el código QR con la cámara del celular o toca el botón para compartir el enlace desde tu dispositivo.': 'Share access to TaskPro with your community. Scan the QR code with your phone camera or tap the button to share the link from your device.',
+    'Escanea y comparte': 'Scan and share',
+    'Compartir TaskPro': 'Share TaskPro',
+    'Descargar QR para compartir': 'Download QR to share',
+    'Descargar el código QR de TaskPro': 'Download the TaskPro QR code',
+    'Código QR original de TaskPro para escanear y compartir': 'Original TaskPro QR code to scan and share',
+    'TaskPro · organiza tu aprendizaje': 'TaskPro · organize your learning',
+    'Organiza tus tareas académicas con TaskPro.': 'Organize your schoolwork with TaskPro.',
+    'Enlace de TaskPro copiado.': 'TaskPro link copied.',
+    'TaskPro compartido.': 'TaskPro shared.',
+    'Copia y comparte este enlace:': 'Copy and share this link:',
     'Todo lo que tienes pendiente, en un solo lugar.': 'Everything you need to do, all in one place.',
     '＋ Agregar tarea': '＋ Add task',
     'Todas': 'All',
@@ -341,8 +357,10 @@
     'Ingresa el código enviado a tu correo. Vence en 10 minutos.': 'Enter the code sent to your email. It expires in 10 minutes.',
     'Código de 6 dígitos': '6-digit code',
     'Nueva contraseña': 'New password',
+    '10 a 64 letras o números': '10 to 64 letters or numbers',
     'Confirma la contraseña': 'Confirm the password',
     'Restablecer contraseña': 'Reset password',
+    'La contraseña debe tener entre 10 y 64 caracteres alfanuméricos.': 'The password must be 10 to 64 alphanumeric characters.',
     'SEGURIDAD DE LA CUENTA': 'ACCOUNT SECURITY',
     'Verifica tu correo': 'Verify your email',
     'Escribe el código de 6 dígitos enviado a tu Gmail. Vence en 10 minutos.': 'Enter the 6-digit code sent to your Gmail. It expires in 10 minutes.',
@@ -469,7 +487,7 @@
     ,'Elegir tarea →': 'Choose a task →'
     ,'A TU MANERA': 'YOUR WAY'
     ,'Personaliza TaskPro y administra tus datos.': 'Customize TaskPro and manage your data.'
-    ,'Tus tareas, notas, materias, calificaciones, prácticas y sesiones se guardan primero aquí y se sincronizan con tu cuenta cuando el servidor está disponible. Los archivos adjuntos, la Biblioteca y la playlist permanecen en este dispositivo. La verificación de correo permite recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.': 'Your tasks, notes, subjects, grades, placements, and study sessions are saved here first and sync to your account when the server is available. Attachments, Library files, and playlists stay on this device. Email verification enables account recovery; passwords are derived with PBKDF2 and never stored in readable form. Do not reuse passwords from other services.'
+    ,'Tus tareas, notas, materias, calificaciones, prácticas, sesiones, adjuntos, Biblioteca, música, foto de perfil y preferencias se guardan primero aquí y se sincronizan con tu cuenta al conectarte. La verificación de correo permite recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.': 'Your tasks, notes, subjects, grades, placements, sessions, attachments, Library files, music, profile photo, and preferences are saved here first and sync to your account when online. Email verification enables account recovery; passwords are derived with PBKDF2 and never stored in readable form. Do not reuse passwords from other services.'
     ,'Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.': 'Push notifications may arrive while TaskPro is closed when the server is configured, this device has permission, and it is online. Only identifiers and due times are synced, not task content.'
     ,'Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.': 'Export a backup of your records. Importing adds or updates items for this account.'
     ,'Abrir Papelera': 'Open Trash'
@@ -716,7 +734,7 @@
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 2);
+      const request = indexedDB.open(DB_NAME, 3);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains('users')) db.createObjectStore('users', { keyPath: 'document' });
@@ -727,6 +745,10 @@
         if (!db.objectStoreNames.contains('music')) {
           const music = db.createObjectStore('music', { keyPath: 'id' });
           music.createIndex('userId', 'userId', { unique: false });
+        }
+        if (!db.objectStoreNames.contains('cloudAssets')) {
+          const assets = db.createObjectStore('cloudAssets', { keyPath: 'id' });
+          assets.createIndex('userId', 'userId', { unique: false });
         }
       };
       request.onsuccess = () => resolve(request.result);
@@ -1191,6 +1213,11 @@
       ...account,
       syncToken: result.sessionToken,
       profileImage: localUser?.profileImage,
+      profileImageUpdatedAt: localUser?.profileImageUpdatedAt,
+      profileImageDeleted: localUser?.profileImageDeleted,
+      visualSettingsUpdatedAt: localUser?.visualSettingsUpdatedAt,
+      backgroundImageUpdatedAt: localUser?.backgroundImageUpdatedAt,
+      backgroundImageDeleted: localUser?.backgroundImageDeleted,
       settings: { ...(localUser?.settings || {}), ...(account.settings || {}) }
     };
     app.adminSessionToken = result.sessionToken;
@@ -1317,6 +1344,15 @@
     }, 900);
   }
 
+  function startCloudSyncPolling() {
+    if (app.syncPollTimer || !app.user?.syncToken) return;
+    app.syncPollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine && app.user?.syncToken) {
+        syncRemoteRecords();
+      }
+    }, 30000);
+  }
+
   function cloudRecord(record) {
     const copy = { ...record, syncVersion: Number(record.syncVersion) || 0 };
     if (copy.type === 'task') copy.attachments = [];
@@ -1342,6 +1378,570 @@
     }
     if (batch.length) batches.push(batch);
     return batches;
+  }
+
+  function cloudAssetKey(userId, kind, id) {
+    return `${userId}:${kind}:${id}`;
+  }
+
+  async function saveCloudAssetState(user, asset, remote, sha256 = '') {
+    const remoteSize = Number(remote.size);
+    const state = {
+      id: cloudAssetKey(user.document, asset.kind, asset.id),
+      userId: user.document,
+      kind: asset.kind,
+      assetId: asset.id,
+      sha256: remote.purged ? '' : (remote.sha256 || sha256),
+      updatedAt: remote.updatedAt || asset.updatedAt,
+      version: Number(remote.version) || 0,
+      size: Number.isFinite(remoteSize) ? remoteSize : Number(asset.size || asset.blob?.size || 0),
+      deleted: Boolean(remote.deleted),
+      purged: Boolean(remote.purged),
+      pendingDelete: false
+    };
+    await storeRequest('cloudAssets', 'put', state);
+    return state;
+  }
+
+  async function queueCloudAssetPurge(user, kind, id, updatedAt = nowIso()) {
+    await storeRequest('cloudAssets', 'put', {
+      id: cloudAssetKey(user.document, kind, id),
+      userId: user.document,
+      kind,
+      assetId: id,
+      updatedAt,
+      deleted: true,
+      purged: true,
+      pendingDelete: true
+    });
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    const match = /^data:([^;,]+);base64,([\s\S]+)$/.exec(dataUrl || '');
+    if (!match) throw new Error('No se pudo validar el archivo de imagen guardado.');
+    return base64ToBlob(match[2], match[1]);
+  }
+
+  async function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === 'string'
+        ? resolve(reader.result)
+        : reject(new Error('No se pudo preparar la imagen sincronizada.'));
+      reader.onerror = () => reject(reader.error || new Error('No se pudo leer la imagen sincronizada.'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function hashCloudAsset(blob) {
+    if (!crypto.subtle) throw new Error('La sincronización de archivos requiere una conexión HTTPS segura.');
+    const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+    return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function authAssetRequest(payload, token) {
+    let response;
+    try {
+      response = await fetch('./api/assets.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        cache: 'no-store',
+        body: JSON.stringify(payload)
+      });
+    } catch {
+      throw new AuthApiError('No se pudo contactar el almacenamiento sincronizado.', 0, 'unavailable');
+    }
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new AuthApiError('El almacenamiento sincronizado no está disponible.', response.status, 'unavailable');
+    }
+    if (!response.ok) {
+      throw new AuthApiError(result.error || 'No se pudieron sincronizar tus archivos.', response.status, result.code || 'request_failed');
+    }
+    return result;
+  }
+
+  function cloudPreferenceSettings(settings = {}) {
+    const keys = [
+      'language', 'theme', 'textSize', 'largeText', 'fontFamily', 'backgroundColor',
+      'spotifyUrl', 'youtubeUrl', 'hideHomeTaskbotCard', 'sidebarCollapsed'
+    ];
+    return Object.fromEntries(keys
+      .filter(key => settings[key] !== undefined)
+      .map(key => [key, settings[key]]));
+  }
+
+  function cloudAssetMetadataEqual(first, second) {
+    const normalize = value => {
+      if (Array.isArray(value)) return value.map(normalize);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.keys(value).sort().map(key => [key, normalize(value[key])]));
+      }
+      return value;
+    };
+    return JSON.stringify(normalize(first)) === JSON.stringify(normalize(second));
+  }
+
+  async function localCloudAssets(user) {
+    const assets = new Map();
+    const states = await storeRequest('cloudAssets', 'getAllByUser', user.document);
+    const stateByKey = new Map(states.map(state => [state.id, state]));
+    const add = asset => {
+      asset.updatedAt = asset.updatedAt || asset.metadata?.updatedAt || asset.metadata?.createdAt || '';
+      asset.state = stateByKey.get(cloudAssetKey(user.document, asset.kind, asset.id));
+      const cachedHash = asset.state?.updatedAt === asset.updatedAt
+        && Number(asset.state.size || asset.blob?.size || 0) === Number(asset.blob?.size || 0)
+        ? asset.state.sha256
+        : '';
+      asset.sha256 = cachedHash || '';
+      assets.set(cloudAssetKey(user.document, asset.kind, asset.id), asset);
+    };
+
+    for (const record of app.records) {
+      if (record.type === 'file') {
+        add({
+          id: record.id,
+          kind: 'library',
+          blob: record.blob,
+          size: Number(record.size || record.blob?.size || 0),
+          updatedAt: record.updatedAt || record.createdAt || '',
+          deleted: Boolean(record.deleted),
+          purged: false,
+          metadata: {
+            name: record.name,
+            mimeType: record.mimeType || record.blob?.type || 'application/octet-stream',
+            subject: record.subject || '',
+            createdAt: record.createdAt || ''
+          },
+          record
+        });
+      }
+      if (record.type === 'task' && Array.isArray(record.attachments)) {
+        for (const attachment of record.attachments) {
+          add({
+            id: attachment.id,
+            kind: 'attachment',
+            blob: attachment.blob,
+            size: Number(attachment.size || attachment.blob?.size || 0),
+            updatedAt: attachment.updatedAt || attachment.createdAt || record.updatedAt || '',
+            deleted: false,
+            purged: false,
+            metadata: {
+              name: attachment.name,
+              mimeType: attachment.mimeType || attachment.type || 'application/octet-stream',
+              type: attachment.type || attachment.mimeType || '',
+              taskId: record.id,
+              createdAt: attachment.createdAt || ''
+            },
+            record: attachment,
+            taskId: record.id
+          });
+        }
+      }
+    }
+
+    for (const track of app.musicTracks) {
+      add({
+        id: track.id,
+        kind: 'music',
+        blob: track.blob,
+        size: Number(track.size || track.blob?.size || 0),
+        updatedAt: track.updatedAt || track.createdAt || '',
+        deleted: false,
+        purged: false,
+        metadata: {
+          name: track.name,
+          mimeType: track.type || track.blob?.type || 'audio/mpeg',
+          type: track.type || track.blob?.type || 'audio/mpeg',
+          createdAt: track.createdAt || ''
+        },
+        record: track
+      });
+    }
+
+    if (typeof user.profileImage === 'string' && user.profileImage.startsWith('data:image/')) {
+      const blob = dataUrlToBlob(user.profileImage);
+      add({
+        id: 'profile-image',
+        kind: 'profile',
+        blob,
+        size: blob.size,
+        updatedAt: user.profileImageUpdatedAt || '',
+        deleted: false,
+        purged: false,
+        metadata: { name: 'profile-image', mimeType: blob.type }
+      });
+    } else if (user.profileImageDeleted && user.profileImageUpdatedAt) {
+      add({
+        id: 'profile-image', kind: 'profile', updatedAt: user.profileImageUpdatedAt,
+        deleted: true, purged: true, metadata: { name: 'profile-image', mimeType: 'image/webp' }
+      });
+    }
+
+    const backgroundImage = user.settings?.backgroundImage;
+    if (typeof backgroundImage === 'string' && backgroundImage.startsWith('data:image/')) {
+      const blob = dataUrlToBlob(backgroundImage);
+      add({
+        id: 'background-image',
+        kind: 'background',
+        blob,
+        size: blob.size,
+        updatedAt: user.backgroundImageUpdatedAt || '',
+        deleted: false,
+        purged: false,
+        metadata: { name: 'background-image', mimeType: blob.type }
+      });
+    } else if (user.backgroundImageDeleted && user.backgroundImageUpdatedAt) {
+      add({
+        id: 'background-image', kind: 'background', updatedAt: user.backgroundImageUpdatedAt,
+        deleted: true, purged: true, metadata: { name: 'background-image', mimeType: 'image/png' }
+      });
+    }
+
+    add({
+      id: 'visual-preferences',
+      kind: 'preferences',
+      updatedAt: user.visualSettingsUpdatedAt || '',
+      deleted: false,
+      purged: false,
+      metadata: { settings: cloudPreferenceSettings(user.settings) }
+    });
+
+    for (const state of states) {
+      if (state.pendingDelete && !assets.has(state.id)) {
+        assets.set(state.id, {
+          id: state.assetId,
+          kind: state.kind,
+          updatedAt: state.updatedAt || nowIso(),
+          deleted: true,
+          purged: true,
+          pendingDelete: true,
+          metadata: {}
+        });
+      }
+    }
+    return assets;
+  }
+
+  async function listRemoteCloudAssets(user, token) {
+    const assets = [];
+    let cursor = '';
+    do {
+      if (app.user !== user) return [];
+      const result = await authAssetRequest({ action: 'list', cursor }, token);
+      assets.push(...(result.assets || []));
+      cursor = result.nextCursor || '';
+    } while (cursor);
+    return assets;
+  }
+
+  async function downloadCloudAsset(asset, token) {
+    const parts = [];
+    let offset = 0;
+    while (offset < asset.size) {
+      const result = await authAssetRequest({ action: 'download', id: asset.id, offset }, token);
+      const part = base64ToBlob(result.data, asset.metadata?.mimeType || 'application/octet-stream');
+      if (!part.size || result.nextOffset <= offset || result.nextOffset > asset.size) {
+        throw new Error('La descarga del archivo sincronizado quedó incompleta.');
+      }
+      parts.push(part);
+      offset = result.nextOffset;
+    }
+    const blob = new Blob(parts, { type: asset.metadata?.mimeType || 'application/octet-stream' });
+    if (blob.size !== asset.size || await hashCloudAsset(blob) !== asset.sha256) {
+      throw new Error('El archivo sincronizado no superó la verificación de integridad.');
+    }
+    return blob;
+  }
+
+  async function applyRemoteCloudAsset(user, asset, token) {
+    if (app.user !== user) return false;
+    const blob = !asset.purged && asset.kind !== 'preferences' && asset.size > 0
+      ? await downloadCloudAsset(asset, token)
+      : null;
+    if (app.user !== user) return false;
+
+    if (asset.kind === 'library') {
+      if (asset.purged) {
+        await storeRequest('records', 'delete', asset.id);
+        app.records = app.records.filter(record => record.id !== asset.id);
+      } else {
+        const record = {
+          ...asset.metadata,
+          id: asset.id,
+          type: 'file',
+          userId: user.document,
+          size: asset.size,
+          blob,
+          deleted: Boolean(asset.deleted),
+          updatedAt: asset.updatedAt
+        };
+        await storeRequest('records', 'put', record);
+        replaceCachedRecord(record);
+      }
+    } else if (asset.kind === 'attachment') {
+      const task = app.records.find(record => record.type === 'task' && record.id === asset.metadata.taskId);
+      if (task) {
+        const attachments = Array.isArray(task.attachments) ? task.attachments.filter(file => file.id !== asset.id) : [];
+        if (!asset.purged) {
+          attachments.push({
+            ...asset.metadata,
+            id: asset.id,
+            type: asset.metadata.type || asset.metadata.mimeType,
+            size: asset.size,
+            blob,
+            updatedAt: asset.updatedAt
+          });
+        }
+        task.attachments = attachments;
+        await storeRequest('records', 'put', task);
+        replaceCachedRecord(task);
+      }
+    } else if (asset.kind === 'music') {
+      if (asset.purged) {
+        await storeRequest('music', 'delete', asset.id);
+        app.musicTracks = app.musicTracks.filter(track => track.id !== asset.id);
+        if (app.currentMusicId === asset.id) {
+          $('#study-audio')?.pause();
+          $('#study-audio')?.removeAttribute('src');
+          app.currentMusicId = '';
+        }
+      } else {
+        const track = {
+          id: asset.id,
+          userId: user.document,
+          name: asset.metadata.name,
+          type: asset.metadata.type || asset.metadata.mimeType,
+          size: asset.size,
+          blob,
+          createdAt: asset.metadata.createdAt || asset.updatedAt,
+          updatedAt: asset.updatedAt
+        };
+        await storeRequest('music', 'put', track);
+        app.musicTracks = app.musicTracks.filter(item => item.id !== asset.id);
+        app.musicTracks.push(track);
+      }
+    } else if (asset.kind === 'profile') {
+      user.profileImage = asset.purged || asset.deleted ? '' : await blobToDataUrl(blob);
+      user.profileImageDeleted = Boolean(asset.purged || asset.deleted);
+      user.profileImageUpdatedAt = asset.updatedAt;
+      await storeRequest('users', 'put', user);
+      updateAvatar($('#top-avatar'), user);
+    } else if (asset.kind === 'background') {
+      user.settings = {
+        ...(user.settings || {}),
+        backgroundImage: asset.purged || asset.deleted ? '' : await blobToDataUrl(blob)
+      };
+      user.backgroundImageDeleted = Boolean(asset.purged || asset.deleted);
+      user.backgroundImageUpdatedAt = asset.updatedAt;
+      await storeRequest('users', 'put', user);
+    } else if (asset.kind === 'preferences') {
+      user.settings = {
+        ...(user.settings || {}),
+        ...(asset.metadata.settings || {})
+      };
+      user.visualSettingsUpdatedAt = asset.updatedAt;
+      await storeRequest('users', 'put', user);
+    }
+    await saveCloudAssetState(user, asset, asset, asset.sha256);
+    return true;
+  }
+
+  async function uploadCloudAsset(user, asset, token) {
+    if (asset.kind === 'preferences') {
+      const result = await authAssetRequest({
+        action: 'save-preferences',
+        updatedAt: asset.updatedAt || nowIso(),
+        metadata: asset.metadata
+      }, token);
+      if (result.status === 'remote-wins') {
+        await applyRemoteCloudAsset(user, result.asset, token);
+        return false;
+      }
+      await rememberCloudAssetTime(user, asset, result.asset);
+      await saveCloudAssetState(user, asset, result.asset || {
+        updatedAt: asset.updatedAt,
+        version: 1
+      });
+      return true;
+    }
+
+    if (!asset.blob || !(asset.blob instanceof Blob)) {
+      throw new Error(`No se encontró el archivo local ${asset.metadata?.name || asset.id} para sincronizar.`);
+    }
+    const sha256 = asset.sha256 || await hashCloudAsset(asset.blob);
+    const begin = await authAssetRequest({
+      action: 'begin',
+      id: asset.id,
+      kind: asset.kind,
+      metadata: asset.metadata,
+      updatedAt: asset.updatedAt || nowIso(),
+      size: asset.blob.size,
+      sha256,
+      deleted: Boolean(asset.deleted)
+    }, token);
+    if (begin.status === 'remote-wins' || begin.status === 'purged') {
+      await applyRemoteCloudAsset(user, begin.asset, token);
+      return false;
+    }
+    if (begin.status === 'unchanged') {
+      await rememberCloudAssetTime(user, asset, begin.asset);
+      await saveCloudAssetState(user, asset, begin.asset, sha256);
+      return true;
+    }
+    if (begin.status !== 'upload' || !/^[a-f0-9]{32}$/.test(begin.uploadToken || '')) {
+      throw new Error('El servidor no pudo iniciar la carga segura del archivo.');
+    }
+
+    let offset = Number(begin.offset) || 0;
+    while (offset < asset.blob.size) {
+      if (app.user !== user) return false;
+      const chunk = asset.blob.slice(offset, Math.min(offset + CLOUD_ASSET_CHUNK_SIZE, asset.blob.size));
+      const encoded = await blobToBase64(chunk);
+      const result = await authAssetRequest({
+        action: 'chunk',
+        id: asset.id,
+        uploadToken: begin.uploadToken,
+        offset,
+        data: encoded
+      }, token);
+      if (result.offset !== offset + chunk.size) {
+        throw new Error('El servidor no confirmó el bloque completo del archivo.');
+      }
+      offset = result.offset;
+    }
+    const completed = await authAssetRequest({
+      action: 'complete',
+      id: asset.id,
+      uploadToken: begin.uploadToken
+    }, token);
+    if (completed.status !== 'complete') throw new Error('El servidor no confirmó el archivo sincronizado.');
+    await rememberCloudAssetTime(user, asset, completed.asset);
+    await saveCloudAssetState(user, asset, completed.asset, sha256);
+    return true;
+  }
+
+  async function rememberCloudAssetTime(user, asset, remote) {
+    if (!remote?.updatedAt || asset.updatedAt) return;
+    asset.updatedAt = remote.updatedAt;
+    if (asset.kind === 'preferences') {
+      user.visualSettingsUpdatedAt = remote.updatedAt;
+      await storeRequest('users', 'put', user);
+    } else if (asset.kind === 'profile') {
+      user.profileImageUpdatedAt = remote.updatedAt;
+      await storeRequest('users', 'put', user);
+    } else if (asset.kind === 'background') {
+      user.backgroundImageUpdatedAt = remote.updatedAt;
+      await storeRequest('users', 'put', user);
+    } else if (asset.kind === 'music') {
+      asset.record.updatedAt = remote.updatedAt;
+      await storeRequest('music', 'put', asset.record);
+    } else if (asset.kind === 'library') {
+      asset.record.updatedAt = remote.updatedAt;
+      await storeRequest('records', 'put', asset.record);
+      replaceCachedRecord(asset.record);
+    } else if (asset.kind === 'attachment') {
+      asset.record.updatedAt = remote.updatedAt;
+      const task = app.records.find(record => record.type === 'task' && record.id === asset.taskId);
+      if (task) {
+        const attachment = task.attachments?.find(file => file.id === asset.id);
+        if (attachment) attachment.updatedAt = remote.updatedAt;
+        await storeRequest('records', 'put', task);
+      }
+    }
+  }
+
+  async function syncRemoteAssets(user, token) {
+    const remoteAssets = await listRemoteCloudAssets(user, token);
+    if (app.user !== user) return false;
+    const localAssets = await localCloudAssets(user);
+    const remoteByKey = new Map(remoteAssets.map(asset => [cloudAssetKey(user.document, asset.kind, asset.id), asset]));
+    let changed = false;
+
+    for (const remote of remoteAssets) {
+      if (app.user !== user) return changed;
+      const key = cloudAssetKey(user.document, remote.kind, remote.id);
+      const local = localAssets.get(key);
+      const taskRecord = remote.kind === 'attachment'
+        ? app.records.find(record => record.id === remote.metadata.taskId)
+        : null;
+      if (remote.kind === 'attachment' && taskRecord?.type === 'deleted' && taskRecord.purged) {
+        const result = await authAssetRequest({
+          action: 'delete', id: remote.id, kind: 'attachment', updatedAt: nowIso(), purged: true
+        }, token);
+        await saveCloudAssetState(user, remote, result.asset, remote.sha256);
+        continue;
+      }
+      if (remote.purged || (local?.purged && local.pendingDelete)) {
+        if (local?.purged && local.pendingDelete) {
+          const result = await authAssetRequest({
+            action: 'delete', id: local.id, kind: local.kind, updatedAt: local.updatedAt, purged: true
+          }, token);
+          if (result.status === 'remote-wins') await applyRemoteCloudAsset(user, result.asset, token);
+          else await saveCloudAssetState(user, local, result.asset);
+        } else {
+          changed = await applyRemoteCloudAsset(user, remote, token) || changed;
+        }
+        continue;
+      }
+      if (!local) {
+        changed = await applyRemoteCloudAsset(user, remote, token) || changed;
+        continue;
+      }
+      const localTime = Date.parse(local.updatedAt) || 0;
+      const remoteTime = Date.parse(remote.updatedAt) || 0;
+      if (local.kind !== 'preferences' && !local.sha256 && local.blob instanceof Blob) {
+        local.sha256 = await hashCloudAsset(local.blob);
+      }
+      if (local.purged) {
+        const result = await authAssetRequest({
+          action: 'delete', id: local.id, kind: local.kind, updatedAt: local.updatedAt, purged: true
+        }, token);
+        if (result.status === 'remote-wins') changed = await applyRemoteCloudAsset(user, result.asset, token) || changed;
+        else await saveCloudAssetState(user, local, result.asset);
+      } else if (localTime > remoteTime) {
+        await uploadCloudAsset(user, local, token);
+      } else if (remoteTime > localTime
+        || localTime === remoteTime && (local.kind === 'preferences'
+          ? !cloudAssetMetadataEqual(local.metadata, remote.metadata)
+          : local.deleted !== remote.deleted
+            || !cloudAssetMetadataEqual(local.metadata, remote.metadata)
+            || local.sha256 !== remote.sha256)) {
+        changed = await applyRemoteCloudAsset(user, remote, token) || changed;
+      } else {
+        await saveCloudAssetState(user, local, remote, local.sha256);
+      }
+    }
+
+    for (const [key, local] of localAssets) {
+      if (app.user !== user) return changed;
+      if (remoteByKey.has(key)) continue;
+      if (local.purged) {
+        const result = await authAssetRequest({
+          action: 'delete',
+          id: local.id,
+          kind: local.kind,
+          updatedAt: local.updatedAt || nowIso(),
+          purged: true
+        }, token);
+        if (result.status === 'remote-wins') changed = await applyRemoteCloudAsset(user, result.asset, token) || changed;
+        else await saveCloudAssetState(user, local, result.asset);
+      } else {
+        if (!local.updatedAt && local.kind === 'preferences') {
+          local.updatedAt = nowIso();
+          user.visualSettingsUpdatedAt = local.updatedAt;
+          await storeRequest('users', 'put', user);
+        }
+        await uploadCloudAsset(user, local, token);
+      }
+    }
+    return changed;
   }
 
   function replaceCachedRecord(record) {
@@ -1489,6 +2089,8 @@
       } while (cursor);
 
       if (app.user !== syncUser) return false;
+      changedRemoteRecords = await syncRemoteAssets(syncUser, syncToken) || changedRemoteRecords;
+      if (app.user !== syncUser) return false;
       app.syncState = conflictCount ? 'conflict' : 'synced';
       const activeElement = document.activeElement;
       const isEditing = $('#content').contains(activeElement)
@@ -1597,6 +2199,11 @@
         ...result.account,
         syncToken: result.sessionToken || localUser?.syncToken || '',
         profileImage: localUser?.profileImage,
+        profileImageUpdatedAt: localUser?.profileImageUpdatedAt,
+        profileImageDeleted: localUser?.profileImageDeleted,
+        visualSettingsUpdatedAt: localUser?.visualSettingsUpdatedAt,
+        backgroundImageUpdatedAt: localUser?.backgroundImageUpdatedAt,
+        backgroundImageDeleted: localUser?.backgroundImageDeleted,
         settings: { ...(localUser?.settings || {}), ...result.account.settings }
       };
       await storeRequest('users', 'put', account);
@@ -1734,6 +2341,11 @@
           ...result.account,
           syncToken: result.sessionToken || localUser?.syncToken || '',
           profileImage: localUser?.profileImage,
+          profileImageUpdatedAt: localUser?.profileImageUpdatedAt,
+          profileImageDeleted: localUser?.profileImageDeleted,
+          visualSettingsUpdatedAt: localUser?.visualSettingsUpdatedAt,
+          backgroundImageUpdatedAt: localUser?.backgroundImageUpdatedAt,
+          backgroundImageDeleted: localUser?.backgroundImageDeleted,
           settings: { ...(localUser?.settings || {}), ...result.account.settings }
         };
         await storeRequest('users', 'put', user);
@@ -1819,6 +2431,7 @@
       app.syncState = 'error';
       updateSyncStatus();
     }
+    startCloudSyncPolling();
     if (readPushToken()) await syncPushRemindersWithNotice();
     checkReminders();
     if (!app.reminderTimer) app.reminderTimer = window.setInterval(checkReminders, 60000);
@@ -1858,6 +2471,8 @@
     stopAmbientSound();
     clearTimeout(app.syncTimer);
     app.syncTimer = null;
+    clearInterval(app.syncPollTimer);
+    app.syncPollTimer = null;
     app.syncing = false;
     app.syncingUser = null;
     app.syncRequested = false;
@@ -1981,7 +2596,7 @@
         <div class="progress-track" aria-label="Avance ${Number(item.progress || 0)} por ciento"><span style="width:${Math.max(0, Math.min(100, Number(item.progress || 0)))}%"></span></div>
       </div>
       <time class="task-due" datetime="${esc(item.dueAt || '')}">${esc(dueSoon(item))}</time>
-      ${full ? `<div class="row-actions"><button title="Editar tarea" aria-label="Editar tarea" data-action="edit-task"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.2-.8L20 7.4 16.6 4 4.8 15.8 4 20Z"/></svg></button><button title="Enviar a papelera" aria-label="Enviar a papelera" data-action="trash-record"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16m-14 0 1 14h10l1-14M9 7V4h6v3m-5 4v6m4-6v6"/></svg></button></div>` : ''}
+      ${full ? `<div class="row-actions"><button title="Editar tarea" aria-label="Editar tarea" data-action="edit-task"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.2-.8L20 7.4 16.6 4 4.8 15.8 4 20Z"/></svg></button><button title="Eliminar tarea permanentemente" aria-label="Eliminar tarea permanentemente" data-action="trash-record"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16m-14 0 1 14h10l1-14M9 7V4h6v3m-5 4v6m4-6v6"/></svg></button></div>` : ''}
     </article>`;
   }
 
@@ -2266,7 +2881,7 @@
       title = english ? 'No tasks in this view' : 'No hay tareas en esta vista';
       message = english ? 'Change the filters or add a new task.' : 'Cambia los filtros o agrega una nueva tarea.';
     }
-    return `<section class="panel task-empty-panel">${studyMascotAnimation()}<strong>${title}</strong><p>${message}</p>${!hasTasks ? `<button class="button button-primary" data-action="new-task">${english ? 'Add your first task' : 'Agregar mi primera tarea'}</button>` : ''}</section>`;
+    return `<section class="panel task-empty-panel"><img class="task-empty-mascot" src="./task-empty-mascot.png" alt="Robot de TaskPro estudiando y escribiendo en su cuaderno" width="514" height="570"><strong>${title}</strong><p>${message}</p>${!hasTasks ? `<button class="button button-primary" data-action="new-task">${english ? 'Add your first task' : 'Agregar mi primera tarea'}</button>` : ''}</section>`;
   }
 
   function taskView() {
@@ -2643,7 +3258,7 @@
       </div>
       <div class="study-playlist local-playlist"><div class="panel-heading"><div><h2>Música local sin conexión</h2><p>Opcional: agrega archivos de audio de tu dispositivo.</p></div></div><label class="music-upload">＋ Agregar canciones<input id="music-upload" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.flac" multiple></label>
         <div class="music-player"><select id="music-track-select" aria-label="Seleccionar canción">${app.musicTracks.length ? app.musicTracks.map(track => `<option value="${esc(track.id)}" ${selectedMusic === track.id ? 'selected' : ''}>${esc(track.name)}</option>`).join('') : '<option value="">Agrega canciones a tu playlist</option>'}</select><button class="button button-quiet button-small" data-action="music-toggle" ${app.musicTracks.length ? '' : 'disabled'}>Reproducir</button><button class="button button-quiet button-small" data-action="music-next" aria-label="Siguiente canción" ${app.musicTracks.length ? '' : 'disabled'}>Siguiente →</button></div>
-        ${app.musicTracks.length ? `<div class="music-track-list">${app.musicTracks.map(track => `<div class="music-track"><span>${esc(track.name)} <small>${formatBytes(track.size)}</small></span><div class="music-track-actions"><button class="icon-quiet" data-action="music-remove" data-id="${esc(track.id)}" aria-label="Quitar ${esc(track.name)} de la playlist">×</button></div></div>`).join('')}</div>` : '<p class="music-empty">Tus canciones se guardan solo en este dispositivo y son independientes del sonido fijo de TaskPro.</p>'}
+        ${app.musicTracks.length ? `<div class="music-track-list">${app.musicTracks.map(track => `<div class="music-track"><span>${esc(track.name)} <small>${formatBytes(track.size)}</small></span><div class="music-track-actions"><button class="icon-quiet" data-action="music-remove" data-id="${esc(track.id)}" aria-label="Quitar ${esc(track.name)} de la playlist">×</button></div></div>`).join('')}</div>` : '<p class="music-empty">Tus canciones se sincronizan con tu cuenta y quedan disponibles sin conexión; son independientes del sonido fijo de TaskPro.</p>'}
       </div></section></div>`;
   }
 
@@ -2715,7 +3330,7 @@
           <section class="panel settings-help-panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><div class="settings-actions"><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" data-action="help-email">Enviar correo de ayuda</button></div></section>
         </div>
         <div class="settings-column settings-column--preferences">
-          <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Los datos de estudio se guardan en este dispositivo. La cuenta y la verificación de correo permiten iniciar sesión y recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
+          <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Tus datos se guardan primero en este dispositivo y, con sesión y conexión, se sincronizan en el servidor protegido de tu cuenta. Los archivos tienen un límite combinado de 500 MB por cuenta. La contraseña se deriva con PBKDF2 y nunca se almacena en texto legible; no reutilices contraseñas de otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
         </div>
       </div>`;
   }
@@ -2735,13 +3350,15 @@
       const created = new Date(record.createdAt);
       const createdLabel = Number.isNaN(created.getTime()) ? String(record.createdAt || '') : fmtDate(created);
       const age = record.ageGroup === 'minor' ? (english ? 'Under 18' : 'Menor de 18') : (english ? '18 or older' : 'Mayor de 18');
-      return `<tr><td>${esc(record.documentType)} · ${esc(record.document)}</td><td>${esc(`${record.firstName} ${record.lastName}`.trim())}</td><td>${esc(record.email)}</td><td>${esc(record.phone)}</td><td>${age}</td><td>${record.emailVerified ? (english ? 'Verified' : 'Verificado') : (english ? 'Pending' : 'Pendiente')}</td><td>${esc(createdLabel)}</td></tr>`;
+      const isAdmin = record.role === 'admin';
+      const role = isAdmin ? (english ? 'Administrator' : 'Administrador') : (english ? 'Student' : 'Estudiante');
+      return `<tr><td>${esc(record.documentType)} · ${esc(record.document)}</td><td>${esc(`${record.firstName} ${record.lastName}`.trim())}</td><td><span class="admin-record-role${isAdmin ? ' is-admin' : ''}">${role}</span></td><td>${esc(record.email)}</td><td>${esc(record.phone)}</td><td>${age}</td><td>${record.emailVerified ? (english ? 'Verified' : 'Verificado') : (english ? 'Pending' : 'Pendiente')}</td><td>${esc(createdLabel)}</td></tr>`;
     }).join('');
     return `<div class="page-heading"><div><span class="eyebrow">${english ? 'ADMINISTRATION' : 'ADMINISTRACIÓN'}</span><h1>${english ? 'Registrations' : 'Registros'}</h1><p>${english ? 'Protected directory of TaskPro accounts.' : 'Directorio protegido de cuentas de TaskPro.'}</p></div></div>
       <section class="panel">
         <form id="admin-records-search" class="admin-records-toolbar" role="search"><label>${english ? 'Search by document, name, email or phone' : 'Buscar por documento, nombre, correo o celular'}<input name="query" type="search" maxlength="100" value="${esc(app.adminRecordsQuery)}" placeholder="${english ? 'Type to search' : 'Escribe para buscar'}"></label><button class="button button-primary" type="submit">${english ? 'Search' : 'Buscar'}</button></form>
         <p class="form-footnote">${english ? `${app.adminRecordsTotal} registrations · personal details are visible only while the administrator session is active.` : `${app.adminRecordsTotal} registros · los datos personales solo se muestran mientras la sesión administrativa está activa.`}</p>
-        ${app.adminRecordsLoading ? `<div class="empty-state"><p>${english ? 'Loading registrations…' : 'Cargando registros…'}</p></div>` : app.adminRecords.length ? `<div class="admin-records-table-wrap"><table class="admin-records-table"><thead><tr><th>${english ? 'Document' : 'Documento'}</th><th>${english ? 'Name' : 'Nombre'}</th><th>${english ? 'Email' : 'Correo'}</th><th>${english ? 'Phone' : 'Celular'}</th><th>${english ? 'Age' : 'Edad'}</th><th>${english ? 'Email status' : 'Estado del correo'}</th><th>${english ? 'Registered' : 'Registro'}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty-state"><p>${english ? 'No registrations match this search.' : 'No hay registros que coincidan con la búsqueda.'}</p></div>`}
+        ${app.adminRecordsLoading ? `<div class="empty-state"><p>${english ? 'Loading registrations…' : 'Cargando registros…'}</p></div>` : app.adminRecords.length ? `<div class="admin-records-table-wrap"><table class="admin-records-table"><thead><tr><th>${english ? 'Document' : 'Documento'}</th><th>${english ? 'Name' : 'Nombre'}</th><th>${english ? 'Role' : 'Rol'}</th><th>${english ? 'Email' : 'Correo'}</th><th>${english ? 'Phone' : 'Celular'}</th><th>${english ? 'Age' : 'Edad'}</th><th>${english ? 'Email status' : 'Estado del correo'}</th><th>${english ? 'Registered' : 'Registro'}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty-state"><p>${english ? 'No registrations match this search.' : 'No hay registros que coincidan con la búsqueda.'}</p></div>`}
         <div class="admin-records-pagination"><p>${english ? `Page ${app.adminRecordsPage} of ${pageCount}` : `Página ${app.adminRecordsPage} de ${pageCount}`}</p><div class="heading-actions"><button class="button button-quiet" data-action="admin-records-page" data-page="${app.adminRecordsPage - 1}" ${app.adminRecordsPage <= 1 || app.adminRecordsLoading ? 'disabled' : ''}>${english ? 'Previous' : 'Anterior'}</button><button class="button button-quiet" data-action="admin-records-page" data-page="${app.adminRecordsPage + 1}" ${app.adminRecordsPage >= pageCount || app.adminRecordsLoading ? 'disabled' : ''}>${english ? 'Next' : 'Siguiente'}</button></div></div>
       </section>`;
   }
@@ -2759,12 +3376,43 @@
       <div class="profile-layout"><div class="profile-column"><section class="panel profile-hero"><div class="profile-avatar-area"><span class="avatar profile-avatar">${avatar}</span><div class="profile-image-actions"><button class="profile-image-picker" type="button" data-action="pick-profile-image">Elegir de galería</button><button class="profile-image-picker" type="button" data-action="take-profile-photo">Tomar foto</button></div><input id="profile-image-input" class="hidden" type="file" accept="image/*" aria-label="Elegir foto de perfil de la galería"><input id="profile-camera-input" class="hidden" type="file" accept="image/*" capture="user" aria-label="Tomar foto de perfil"></div><div><span class="tag">${isAdmin ? 'Administrador TaskPro' : 'Estudiante TaskPro'}</span><h2>${esc(fullName)}</h2><p>${esc(app.user.email || (isAdmin ? 'Acceso protegido por PIN' : ''))}</p></div></section>
       <section class="panel profile-details"><h2>Datos de cuenta</h2>${isAdmin ? '<div class="session-row"><span>Rol</span><strong>Administrador</strong></div><div class="session-row"><span>Acceso</span><strong>Sesión protegida por servidor</strong></div>' : `<div class="session-row"><span>Tipo de documento</span><strong>${esc(app.user.documentType)}</strong></div><div class="session-row"><span>Número de documento</span><strong>${esc(app.user.document)}</strong></div><div class="session-row"><span>Celular</span><strong>${esc(app.user.phone || 'Sin registrar')}</strong></div><div class="session-row"><span>Edad</span><strong>${app.user.ageGroup === 'minor' ? 'Menor de 18' : 'Mayor de 18'}</strong></div><div class="session-row"><span>Tareas completadas</span><strong>${completedTasks().length}</strong></div>`}</section>
       <section class="panel"><h2>Editar perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><div class="form-actions"><button class="button button-soft" data-action="save-profile">Guardar perfil</button><button class="button button-quiet" data-action="cancel-profile">Cancelar</button></div></section></div>
-      <div class="profile-column"><section class="panel settings-preferences-panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tipo de letra (50 opciones)<select id="setting-font">${FONT_OPTIONS.map(font => `<option value="${font.id}" ${selectedFont === font.id ? 'selected' : ''}>${font.name}</option>`).join('')}</select></label><p id="font-preview" class="font-preview">Vista previa · TaskPro organiza tu día.</p>${textSizeSettingsControl(settings)}${homeTaskbotSettingsControl(settings)}<label class="settings-field">Color de fondo<input id="setting-background-color" type="color" value="${/^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '') ? settings.backgroundColor : '#f6f2ff'}"></label><label class="settings-field">Imagen de fondo (también se aplica a Taskbot)<input id="setting-background-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small id="background-image-status">${app.clearBackgroundImage ? 'La imagen actual se quitará cuando guardes las preferencias.' : app.pendingBackgroundImage ? 'Imagen seleccionada; pulsa Guardar preferencias para aplicarla.' : settings.backgroundImage ? 'Hay una imagen guardada y aplicada al fondo de TaskPro y Taskbot.' : 'Puedes usar PNG, JPG, WebP o GIF de hasta 2 MB; la imagen se guarda solo en este dispositivo.'}</small></label><div id="setting-background-preview" class="background-preview" role="img" aria-label="Vista previa del fondo"><span>Vista previa del fondo</span></div><button class="button button-quiet button-small" data-action="clear-background-image">${app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo'}</button><div class="form-actions"><button class="button button-soft" data-action="save-settings">Guardar preferencias</button><button class="button button-quiet" data-action="cancel-settings">Cancelar</button></div></section>
+      <div class="profile-column"><section class="panel settings-preferences-panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tipo de letra (50 opciones)<select id="setting-font">${FONT_OPTIONS.map(font => `<option value="${font.id}" ${selectedFont === font.id ? 'selected' : ''}>${font.name}</option>`).join('')}</select></label><p id="font-preview" class="font-preview">Vista previa · TaskPro organiza tu día.</p>${textSizeSettingsControl(settings)}${homeTaskbotSettingsControl(settings)}<label class="settings-field">Color de fondo<input id="setting-background-color" type="color" value="${/^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '') ? settings.backgroundColor : '#f6f2ff'}"></label><div id="setting-background-preview" class="background-preview" role="img" aria-label="Vista previa del fondo"><span>Vista previa del fondo</span></div><button class="button button-quiet button-small" data-action="clear-background-image">${app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo'}</button><div class="form-actions"><button class="button button-soft" data-action="save-settings">Guardar preferencias</button><button class="button button-quiet" data-action="cancel-settings">Cancelar</button></div></section>
       <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:12px 0;color:var(--muted);font-size: var(--tp-font-11, 11px);line-height:1.6">¿Necesitas ayuda? Escríbenos y te orientaremos.</p><a class="text-button" href="mailto:cardozo.15guzman.07@gmail.com">cardozo.15guzman.07@gmail.com</a></section></div></div>`;
   }
 
   function shareView() {
-    return `<div class="page-heading"><div><span class="eyebrow">INVITA A TU COMUNIDAD</span><h1>Comparte TaskPro</h1><p>Escanea el código o descárgalo para compartir la aplicación.</p></div></div><section class="panel share-qr-panel" aria-label="Código QR de TaskPro"><a class="share-qr-image" href="./taskpro-share-qr.png" download="TaskPro-QR.png" aria-label="Descargar el código QR de TaskPro"><img src="./taskpro-share-qr.png" alt="Código QR de TaskPro para compartir"></a><a class="text-button" href="./taskpro-share-qr.png" download="TaskPro-QR.png">Descargar QR para compartir</a></section>`;
+    return `<div class="page-heading share-page-heading"><div><span class="eyebrow">COMPARTE LA PLATAFORMA</span><h1>TaskPro, a un escaneo de distancia.</h1><p>Comparte el acceso a TaskPro con tu comunidad. Escanea el código QR con la cámara del celular o toca el botón para compartir el enlace desde tu dispositivo.</p></div></div><section class="panel share-qr-panel" aria-labelledby="share-qr-heading"><h2 id="share-qr-heading">Escanea y comparte</h2><a class="share-qr-image" href="./taskpro-share-qr.png" download="TaskPro-QR.png" aria-label="Descargar el código QR de TaskPro"><img src="./taskpro-share-qr.png" alt="Código QR original de TaskPro para escanear y compartir"></a><button class="button button-primary share-qr-share-button" data-action="share-taskpro" type="button"><span aria-hidden="true">↗</span> Compartir TaskPro</button><a class="text-button share-qr-download" href="./taskpro-share-qr.png" download="TaskPro-QR.png">Descargar QR para compartir</a></section>`;
+  }
+
+  async function shareTaskPro() {
+    const shareData = {
+      title: localizedText('TaskPro · organiza tu aprendizaje'),
+      text: localizedText('Organiza tus tareas académicas con TaskPro.'),
+      url: new URL('./', window.location.href).href
+    };
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+        toast('TaskPro compartido.');
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+        console.error('TaskPro could not open the native share dialog.', error);
+      }
+    }
+    return copyShareLink(shareData.url);
+  }
+
+  async function copyShareLink(url) {
+    if (!navigator.clipboard?.writeText) {
+      return window.prompt(localizedText('Copia y comparte este enlace:'), url);
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('Enlace de TaskPro copiado.');
+    } catch (error) {
+      console.error('TaskPro could not copy the share link.', error);
+      window.prompt(localizedText('Copia y comparte este enlace:'), url);
+    }
   }
 
   function focusView() {
@@ -3340,6 +3988,7 @@
   async function trashRecord(id) {
     const record = app.records.find(item => item.id === id);
     if (!record) return;
+    if (record.type === 'task') return restoreRecord(id, true);
     record.deleted = true;
     await saveRecord(record);
     render();
@@ -3352,7 +4001,7 @@
       const selected = await readFiles(files);
       for (const file of selected) await saveRecord({ ...file, mimeType: file.type, type: 'file', userId: app.user.document, subject: '', deleted: false });
       render();
-      toast(`${selected.length} archivo(s) guardado(s) en este dispositivo.`);
+      toast(`${selected.length} archivo(s) guardado(s); se sincronizarán con tu cuenta al conectarte.`);
     } catch (error) { toast(error.message); }
   }
 
@@ -3485,8 +4134,13 @@
     else if (app.pendingBackgroundImage) backgroundImage = app.pendingBackgroundImage;
     else if (selectedFile) backgroundImage = await readBackgroundImage(selectedFile);
     const textSize = $('#setting-text')?.value || textSizePreference(previousSettings);
+    const updatedAt = nowIso();
+    const backgroundChanged = backgroundImage !== (previousSettings.backgroundImage || '');
     const user = {
       ...app.user,
+      visualSettingsUpdatedAt: updatedAt,
+      backgroundImageUpdatedAt: backgroundChanged ? updatedAt : app.user.backgroundImageUpdatedAt,
+      backgroundImageDeleted: backgroundChanged ? !backgroundImage : app.user.backgroundImageDeleted,
       settings: {
         ...previousSettings,
         language: $('#setting-language')?.value || previousSettings.language || 'es',
@@ -3502,9 +4156,10 @@
     app.user = user;
     app.clearBackgroundImage = false;
     app.pendingBackgroundImage = '';
+    scheduleCloudSync();
     applyVisualPreferences();
     render();
-    toast('Preferencias guardadas en este dispositivo.');
+    toast('Preferencias guardadas. Se sincronizarán con tus otros dispositivos al conectarte.');
   }
 
   function cancelSettingsChanges() {
@@ -3579,12 +4234,18 @@
     context.drawImage(source, 0, 0, canvas.width, canvas.height);
     let profileImage = canvas.toDataURL('image/webp', 0.84);
     if (!profileImage.startsWith('data:image/webp')) profileImage = canvas.toDataURL('image/jpeg', 0.84);
-    const updatedUser = { ...app.user, profileImage };
+    const updatedUser = {
+      ...app.user,
+      profileImage,
+      profileImageUpdatedAt: nowIso(),
+      profileImageDeleted: false
+    };
     await storeRequest('users', 'put', updatedUser);
     app.user = updatedUser;
+    scheduleCloudSync();
     updateAvatar($('#top-avatar'), app.user);
     render();
-    toast('Foto de perfil guardada en este dispositivo.');
+    toast('Foto de perfil guardada y pendiente de sincronización con tus otros dispositivos.');
   }
 
   function reportRows() {
@@ -3680,7 +4341,15 @@
     const record = app.records.find(item => item.id === id);
     if (!record) return;
     if (purge) {
-      if (!window.confirm('¿Eliminar este elemento permanentemente de todos tus dispositivos?')) return;
+      const confirmation = record.type === 'task'
+        ? '¿Eliminar esta tarea permanentemente de todos tus dispositivos? No aparecerá en Mis tareas ni en Papelera.'
+        : '¿Eliminar este elemento permanentemente de todos tus dispositivos?';
+      if (!window.confirm(confirmation)) return;
+      if (record.type === 'task') {
+        for (const attachment of record.attachments || []) {
+          await queueCloudAssetPurge(app.user, 'attachment', attachment.id);
+        }
+      }
       if (SYNCABLE_RECORD_TYPES.has(record.type)) {
         const tombstone = {
           id: record.id,
@@ -3696,11 +4365,13 @@
         replaceCachedRecord(tombstone);
         scheduleCloudSync();
       } else {
+        if (record.type === 'file') await queueCloudAssetPurge(app.user, 'library', record.id);
         await storeRequest('records', 'delete', id);
         app.records = app.records.filter(item => item.id !== id);
+        if (record.type === 'file') scheduleCloudSync();
       }
       render();
-      toast('Elemento eliminado permanentemente.');
+      toast(record.type === 'task' ? 'Tarea eliminada permanentemente.' : 'Elemento eliminado permanentemente.');
       if (record.type === 'task') await syncPushRemindersWithNotice();
       return;
     }
@@ -3798,13 +4469,17 @@
     const player = parser(form.elements[inputName].value.trim());
     if (!player) return toast(invalidMessage);
     const previousSettings = app.user.settings || {};
+    const previousVisualUpdatedAt = app.user.visualSettingsUpdatedAt;
     app.user.settings = { ...previousSettings, [settingKey]: player.canonicalUrl };
+    app.user.visualSettingsUpdatedAt = nowIso();
     try {
       await storeRequest('users', 'put', app.user);
     } catch (error) {
       app.user.settings = previousSettings;
+      app.user.visualSettingsUpdatedAt = previousVisualUpdatedAt;
       return toast(`No se guardó el enlace de ${service}: ${error.message}`);
     }
+    scheduleCloudSync();
     render();
     toast(`Reproductor de ${service} conectado. Pulsa reproducir en el reproductor.`);
   }
@@ -3839,15 +4514,19 @@
 
   async function disconnectOnlineMusic(settingKey, service) {
     const previousSettings = app.user.settings || {};
+    const previousVisualUpdatedAt = app.user.visualSettingsUpdatedAt;
     const nextSettings = { ...previousSettings };
     delete nextSettings[settingKey];
     app.user.settings = nextSettings;
+    app.user.visualSettingsUpdatedAt = nowIso();
     try {
       await storeRequest('users', 'put', app.user);
     } catch (error) {
       app.user.settings = previousSettings;
+      app.user.visualSettingsUpdatedAt = previousVisualUpdatedAt;
       return toast(`No se desconectó ${service}: ${error.message}`);
     }
+    scheduleCloudSync();
     render();
     toast(`Se quitó el reproductor de ${service}.`);
   }
@@ -3926,13 +4605,15 @@
         ogg: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', flac: 'audio/flac'
       }[extension] || 'audio/mpeg';
       const type = file.type.startsWith('audio/') ? file.type : inferredType;
-      const track = { id: newId(), userId: app.user.document, name: file.name, type, size: file.size, blob: file, createdAt: nowIso() };
+      const createdAt = nowIso();
+      const track = { id: newId(), userId: app.user.document, name: file.name, type, size: file.size, blob: file, createdAt, updatedAt: createdAt };
       await storeRequest('music', 'put', track);
       addedTracks.push(track);
     }
     app.musicTracks = (await storeRequest('music', 'getAllByUser', app.user.document))
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     if (!app.currentMusicId && app.musicTracks.length) app.currentMusicId = app.musicTracks[0].id;
+    scheduleCloudSync();
     if (app.view === 'study') render();
     if (!silent) toast(files.length === 1 ? 'Canción agregada a tu playlist offline.' : `${files.length} canciones agregadas a tu playlist offline.`);
     return addedTracks;
@@ -3979,6 +4660,7 @@
   }
 
   async function removeMusicTrack(id) {
+    await queueCloudAssetPurge(app.user, 'music', id, nowIso());
     const wasPlaying = app.currentMusicId === id && !$('#study-audio').paused;
     await storeRequest('music', 'delete', id);
     app.musicTracks = app.musicTracks.filter(track => track.id !== id);
@@ -3990,6 +4672,7 @@
       app.currentMusicId = app.musicTracks[0]?.id || '';
       if (wasPlaying && app.currentMusicId) await playMusicTrack(app.currentMusicId);
     }
+    scheduleCloudSync();
     render();
   }
 
@@ -5178,7 +5861,7 @@ Guía fiable de TaskPro:
 - Las tareas guardan prioridad, vencimiento, estimación, adjuntos y opciones de aviso. Al guardar aparecen en el calendario. Completarlas muestra una celebración de Taskbot y no exige nota ni aprobación: más tarde, desde “Notas y reportes”, se registra una calificación y se vincula con una tarea finalizada. El resultado de aprobación es opcional; los promedios usan las notas numéricas registradas.
 - “Plan del día” organiza clases, estudio, tareas, exámenes y descanso en bloques por fecha; valida que no se solapen y resume tiempo planeado y tiempo real completado por categoría. Iniciar y finalizar un bloque registra el tiempo real. El plan automático solo añade tareas pendientes de prioridad alta que vencen en el día seleccionado y evita duplicarlas.
 - La “Guía de uso” describe las funciones de la app. Taskbot puede explicar sus pasos y consultar las calificaciones/materias guardadas localmente; no inventes datos que no estén en esos registros.
-- Las notas se guardan localmente; la biblioteca reúne archivos permitidos de hasta 8 MB y las fotos de perfil pueden ser de hasta 10 MB.
+- Las notas se guardan localmente primero; Biblioteca y adjuntos admiten hasta 8 MB por archivo, la música hasta 25 MB y la foto de perfil hasta 10 MB. Los archivos se sincronizan con la cuenta autenticada hasta un total de 500 MB.
 - Hay calendario mensual y resumen semanal, búsqueda, papelera, perfil, preferencias de idioma/tema/tamaño de letra, calculadora de notas, promedios por periodo y exportación CSV/Word/impresión PDF.
 - El temporizador Pomodoro permite configurar de 1 a 1440 minutos, hace pausas de 5 minutos y una pausa larga de 15 minutos cada cuatro ciclos; conserva el historial de bloques completados y muestra a Taskbot junto a la cuenta regresiva.
 - Taskbot tiene herramientas sin conexión para operaciones aritméticas, resúmenes extractivos, preguntas/tarjetas basadas en el texto pegado y organización de tareas. Las preguntas generales usan IA externa cuando el permiso está marcado.
@@ -5432,14 +6115,14 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       }
       if (/nota|apunte/.test(lower)) return 'Abre “Notas” para crear una nota y pulsa Guardar; Cancelar descarta los cambios. Las importantes quedan arriba y puedes filtrarlas. Si eliminas una nota, puedes recuperarla desde la Papelera.';
       if (/calend|fecha|semana/.test(lower)) return 'En “Calendario” ves las entregas por mes; en “Inicio” aparece el resumen semanal. Usa las flechas del calendario para cambiar de mes.';
-      if (/(foto|imagen|avatar).*(perfil)|(perfil).*(foto|imagen|avatar)/.test(lower)) return 'Abre “Perfil” y elige una foto de la galería o pulsa “Tomar foto” para usar la cámara. Se aceptan imágenes compatibles de hasta 10 MB y se guardan optimizadas en este dispositivo.';
-      if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes previsualizar imágenes, PDF y archivos de texto sin descargarlos, o usar el botón Descargar cuando quieras. Otros formatos como Word y PowerPoint necesitan una aplicación compatible. Los archivos permitidos admiten hasta 8 MB y se guardan en este dispositivo; Taskbot no puede leer su contenido.';
+      if (/(foto|imagen|avatar).*(perfil)|(perfil).*(foto|imagen|avatar)/.test(lower)) return 'Abre “Perfil” y elige una foto de la galería o pulsa “Tomar foto” para usar la cámara. Se aceptan imágenes compatibles de hasta 10 MB, se optimizan y se sincronizan con tu cuenta al conectarte.';
+      if (/archivo|biblioteca|foto|adjunt/.test(lower)) return 'En “Biblioteca” puedes previsualizar imágenes, PDF y archivos de texto sin descargarlos, o usar el botón Descargar cuando quieras. Otros formatos como Word y PowerPoint necesitan una aplicación compatible. Biblioteca y adjuntos admiten hasta 8 MB por archivo y se sincronizan con tu cuenta; Taskbot no puede leer su contenido.';
       if (/pomodoro|tiempo|estudio|concentr/.test(lower)) return 'Abre “Tiempo de estudio” para elegir entre 1 y 1440 minutos por bloque. El historial conserva las sesiones completadas; el temporizador alterna con descansos de 5 minutos y ofrece uno largo cada cuatro ciclos.';
       if (/perfil|configur|idioma|tema|oscuro|letra|seguridad/.test(lower)) return 'En “Perfil” puedes cambiar tu foto y preferencias. En “Configuración” puedes cambiar idioma, tema y tamaño de letra, activar avisos o descargar una copia de seguridad.';
-      if (/sin conex|offline|internet|sincron/.test(lower)) return 'Después de cargarla, puedes usar TaskPro sin conexión y los cambios quedan guardados localmente. Cuando vuelvas a conectarte, tareas, notas, materias, calificaciones, prácticas y sesiones se sincronizan con tu cuenta. Los archivos adjuntos, la Biblioteca y la playlist permanecen en este dispositivo.';
+      if (/sin conex|offline|internet|sincron/.test(lower)) return 'Después de cargarla, puedes usar TaskPro sin conexión y los cambios quedan guardados localmente. Al conectarte con tu cuenta, se sincronizan tareas, notas, materias, calificaciones, prácticas, sesiones, adjuntos, Biblioteca, música, foto de perfil y preferencias. Los archivos se conservan en el servidor hasta un total de 500 MB por cuenta.';
       if (/correo|soporte|ayuda/.test(lower)) return 'Para soporte, abre “Configuración” y pulsa “Enviar correo”. Se abrirá un mensaje dirigido al correo de ayuda configurado.';
       if (/bot|gratis|ia|inteligencia artificial/.test(lower)) return 'Taskbot responde preguntas sobre la app con la guía de funciones disponible. Para preguntas que requieren conocimiento general, usa la IA online gratuita si el permiso está marcado; el servicio puede tener límites o estar temporalmente fuera de servicio. El dictado y la lectura en voz alta dependen del navegador.';
-      if (/contrase|iniciar sesion|registr|cuenta|documento/.test(lower)) return 'Puedes crear una cuenta e iniciar sesión con tu documento desde otro dispositivo. Para recuperar el acceso, usa “¿Olvidaste tu contraseña?” e ingresa el código enviado a tu Gmail verificado. El envío solo funciona si el correo de recuperación está configurado en el servidor. Los registros compatibles se sincronizan con tu cuenta cuando hay conexión; adjuntos, Biblioteca y playlist no se transfieren.';
+      if (/contrase|iniciar sesion|registr|cuenta|documento/.test(lower)) return 'Puedes crear una cuenta e iniciar sesión con tu documento desde otro dispositivo. Para recuperar el acceso, usa “¿Olvidaste tu contraseña?” e ingresa el código enviado a tu Gmail verificado. El envío solo funciona si el correo de recuperación está configurado en el servidor. Tus registros, archivos y preferencias se sincronizan con tu cuenta cuando hay conexión; el límite total de archivos es 500 MB por cuenta.';
       return 'No estoy seguro de cómo resolver esa pregunta sobre TaskPro todavía. Prueba preguntar por tareas, calendario, notas, archivos, Pomodoro, reportes o funcionamiento sin conexión.';
     }
     if (/resum|resume|resumen/.test(lower)) {
@@ -5637,6 +6320,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     const action = button.dataset.action;
     const view = button.dataset.view;
     if (view) return setView(view);
+    if (action === 'share-taskpro') return shareTaskPro();
     if (action === 'check-task' && event.type === 'click') return;
     const recordId = button.dataset.id || button.closest('[data-id]')?.dataset.id;
     if (action === 'hide-home-taskbot') return setHomeTaskbotCardVisible(false);
@@ -5763,7 +6447,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       const status = $('#background-image-status');
       if (status) status.textContent = app.clearBackgroundImage
         ? 'La imagen actual se quitará cuando guardes las preferencias.'
-        : 'Puedes usar PNG, JPG, WebP o GIF de hasta 2 MB; la imagen se guarda solo en este dispositivo.';
+        : 'Puedes usar PNG, JPG, WebP o GIF de hasta 2 MB; la imagen se sincroniza con tu cuenta al conectarte.';
       button.textContent = app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo';
       applyVisualPreferences();
       return;
@@ -5964,10 +6648,15 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     window.addEventListener('online', () => {
       app.syncState = '';
       updateSyncStatus();
-      if (app.user?.syncToken) syncRemoteRecords();
-      else if (app.user) {
+      if (app.user?.syncToken) {
+        startCloudSyncPolling();
+        syncRemoteRecords();
+      } else if (app.user) {
         syncRemoteAccount(app.user).then(result => {
-          if (result?.sessionToken) return syncRemoteRecords();
+          if (result?.sessionToken) {
+            startCloudSyncPolling();
+            return syncRemoteRecords();
+          }
           app.syncState = 'error';
           updateSyncStatus();
         }).catch(error => {
@@ -5987,6 +6676,10 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     });
     document.addEventListener('visibilitychange', () => {
       const player = app.ambientAudio;
+      if (document.visibilityState === 'visible' && navigator.onLine && app.user?.syncToken) {
+        startCloudSyncPolling();
+        syncRemoteRecords();
+      }
       if (document.visibilityState === 'visible' && player?.paused) {
         player.play().catch(error => {
           console.warn('No se pudo reanudar el sonido de TaskPro.', error);
