@@ -5769,24 +5769,6 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
   async function init() {
     initMascotGaze();
     initMobileSidebarGestures();
-    try {
-      app.db = await openDatabase();
-    } catch (error) {
-      showAuthMessage(`No se pudo iniciar el almacenamiento local: ${error.message}`);
-      return;
-    }
-    $('#login-tab').addEventListener('click', () => switchAuth('login'));
-    $('#register-tab').addEventListener('click', () => switchAuth('register'));
-    $$('input[name="document"]').forEach(input => {
-      input.addEventListener('input', () => formatDocumentInput(input));
-      input.addEventListener('blur', () => formatDocumentInput(input, true));
-      input.addEventListener('invalid', () => formatDocumentInput(input, true));
-      input.addEventListener('keydown', handleDocumentKeydown);
-    });
-    const phoneInput = $('#register-phone');
-    phoneInput.addEventListener('input', () => formatPhoneInput(phoneInput));
-    phoneInput.addEventListener('blur', () => formatPhoneInput(phoneInput, true));
-    phoneInput.addEventListener('invalid', () => formatPhoneInput(phoneInput, true));
     const loginPassword = $('#login-form input[name="password"]');
     const passwordReveal = $('#login-password-reveal');
     const syncLoginPasswordReveal = () => {
@@ -5808,6 +5790,24 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       passwordReveal.setAttribute('aria-label', reveal ? 'Ocultar contraseña' : 'Mostrar contraseña');
       loginPassword.focus();
     });
+    try {
+      app.db = await openDatabase();
+    } catch (error) {
+      showAuthMessage(`No se pudo iniciar el almacenamiento local: ${error.message}`);
+      return;
+    }
+    $('#login-tab').addEventListener('click', () => switchAuth('login'));
+    $('#register-tab').addEventListener('click', () => switchAuth('register'));
+    $$('input[name="document"]').forEach(input => {
+      input.addEventListener('input', () => formatDocumentInput(input));
+      input.addEventListener('blur', () => formatDocumentInput(input, true));
+      input.addEventListener('invalid', () => formatDocumentInput(input, true));
+      input.addEventListener('keydown', handleDocumentKeydown);
+    });
+    const phoneInput = $('#register-phone');
+    phoneInput.addEventListener('input', () => formatPhoneInput(phoneInput));
+    phoneInput.addEventListener('blur', () => formatPhoneInput(phoneInput, true));
+    phoneInput.addEventListener('invalid', () => formatPhoneInput(phoneInput, true));
     $('#forgot-password').addEventListener('click', showForgotPassword);
     $$('[data-auth-action="show-login"]').forEach(button => button.addEventListener('click', () => switchAuth('login')));
     $('#login-form').addEventListener('submit', event => login(event).catch(error => showAuthMessage(`No se pudo iniciar sesión: ${error.message}`)));
