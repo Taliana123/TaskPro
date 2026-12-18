@@ -163,12 +163,16 @@
       <div class="quick-taskbot-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
     <footer class="quick-taskbot-controls">
-      <label class="quick-taskbot-consent"><input id="quick-taskbot-ai-consent" type="checkbox"><span>Permitir IA online para preguntas que Taskbot no pueda responder localmente.</span></label>
+      <label class="quick-taskbot-consent"><input id="quick-taskbot-ai-consent" type="checkbox" checked><span>Permitir IA online para preguntas que Taskbot no pueda responder localmente.</span></label>
       <button id="quick-taskbot-call-toggle" class="quick-taskbot-call-toggle" type="button" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.8 9 3.2l2 4.8-2 1.4a14.5 14.5 0 0 0 5.6 5.6l1.4-2 4.8 2-.6 2.4a2 2 0 0 1-2 1.5A15.4 15.4 0 0 1 5.1 5.8a2 2 0 0 1 1.5-2Z"/></svg>
         <span>Finalizar llamada</span>
       </button>
     </footer>
+    <button class="quick-taskbot-resize quick-taskbot-resize--nw" type="button" data-quick-taskbot-resize="nw" aria-label="Cambiar tamaño desde la esquina superior izquierda"></button>
+    <button class="quick-taskbot-resize quick-taskbot-resize--ne" type="button" data-quick-taskbot-resize="ne" aria-label="Cambiar tamaño desde la esquina superior derecha"></button>
+    <button class="quick-taskbot-resize quick-taskbot-resize--sw" type="button" data-quick-taskbot-resize="sw" aria-label="Cambiar tamaño desde la esquina inferior izquierda"></button>
+    <button class="quick-taskbot-resize quick-taskbot-resize--se" type="button" data-quick-taskbot-resize="se" aria-label="Cambiar tamaño desde la esquina inferior derecha"></button>
   </section>
   <div id="modal-root"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

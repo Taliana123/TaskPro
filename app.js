@@ -1858,7 +1858,6 @@
     app.user = null;
     app.records = [];
     app.miniChatMessages = [];
-    $('#quick-taskbot-ai-consent').checked = false;
     app.adminRecords = [];
     app.adminRecordsRequestId++;
     app.adminRecordsLoading = false;
@@ -2608,10 +2607,11 @@
     const spotifyNote = spotify?.type === 'playlist'
       ? 'El reproductor conserva el orden de la playlist. Si está activado Aleatorio, desactívalo en Spotify. La duración de cada pista depende de las reglas y la cuenta de Spotify.'
       : 'Spotify aplica sus propias restricciones de cuenta y disponibilidad; algunas pistas pueden reproducirse solo como muestra.';
-    return `<div class="page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div></div>
+    return `<div class="page-heading study-page-heading"><div><span class="eyebrow">CONCENTRACIÓN CON PAUSAS</span><h1>Tiempo de estudio</h1><p>Estudia en bloques y registra tu avance por materia.</p></div></div>
+      <div class="study-heading-mascot"><img src="./pomodoro-robot.gif" alt="Robotito estudiando feliz con su libro"></div>
       <section class="panel pomodoro-hero${app.isRest ? ' is-rest' : ''}" aria-label="Modo Concentración">
-        <div class="pomodoro-hero-head"><span class="pomodoro-emblem" aria-hidden="true">◉</span><div><span class="eyebrow">TU ESPACIO DE ESTUDIO</span><h2>Modo Concentración</h2><p>Un bloque a la vez, con pausas para recuperar energía.</p></div><span id="timer-state" class="pomodoro-state">${app.isRest ? 'En descanso' : app.timer ? 'En curso' : 'Listo para empezar'}</span></div>
-        <div class="pomodoro-stage"><div class="pomodoro-mascot"><img class="study-mascot-gif" src="./pomodoro-robot.gif" alt="Robotito estudiando feliz con su libro"></div><div class="pomodoro-clock"><div class="timer-ring"><span class="timer-time" id="timer-display" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode">${app.isRest ? `Descanso${app.cycles % 4 === 0 ? ' largo' : ''} · ${breakMinutes()} minutos` : `Bloque de estudio · ciclo ${cycle} de 4 · ${app.activeStudyMinutes || studyDuration} min`}</span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
+        <div class="pomodoro-hero-head"><span class="pomodoro-emblem" aria-hidden="true">◉</span><div><span class="eyebrow">TU ESPACIO DE ESTUDIO</span><h2>Modo Concentración</h2></div><span id="timer-state" class="pomodoro-state">${app.isRest ? 'En descanso' : app.timer ? 'En curso' : 'Listo para empezar'}</span></div>
+        <div class="pomodoro-stage pomodoro-stage--timer"><div class="pomodoro-clock"><div class="timer-ring"><span class="timer-time" id="timer-display" aria-live="polite">${formatTimer(app.secondsLeft)}</span></div><span class="timer-mode" id="timer-mode">${app.isRest ? `Descanso${app.cycles % 4 === 0 ? ' largo' : ''} · ${breakMinutes()} minutos` : `Bloque de estudio · ciclo ${cycle} de 4 · ${app.activeStudyMinutes || studyDuration} min`}</span><span class="pomodoro-clock-caption">Tu tiempo, a tu ritmo</span></div></div>
         <div class="pomodoro-stats"><div class="pomodoro-stat"><span aria-hidden="true">◷</span><div><small>Tiempo estudiado</small><strong id="study-minutes">${studyMinutes()} min</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">↻</span><div><small>Ciclo actual</small><strong id="timer-cycle">${cycle} de 4</strong></div></div><div class="pomodoro-stat"><span aria-hidden="true">◌</span><div><small>Progreso del bloque</small><strong id="timer-progress-text">${timerProgress}%</strong></div></div></div>
         <div class="pomodoro-controls"><div class="timer-actions"><button class="button button-primary" data-action="timer-toggle" id="timer-toggle">${app.timer ? 'Pausar' : 'Iniciar'}</button><button class="button button-quiet" data-action="timer-reset">Reiniciar</button></div><button class="button button-soft" data-action="focus">◎ Enfocarme en una tarea</button></div>
       </section>
@@ -2686,30 +2686,18 @@
   }
 
   function settingsView() {
-    const settings = app.user.settings || {};
     const trash = app.records.filter(item => item.deleted && !item.purged);
-    const selectedFont = FONT_OPTIONS.some(font => font.id === settings.fontFamily) ? settings.fontFamily : FONT_OPTIONS[0].id;
-    const backgroundColor = /^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '') ? settings.backgroundColor : '#f6f2ff';
-    const backgroundImageStatus = app.clearBackgroundImage
-      ? 'La imagen actual se quitará cuando guardes las preferencias.'
-      : app.pendingBackgroundImage
-        ? 'Imagen seleccionada; pulsa Guardar preferencias para aplicarla.'
-      : settings.backgroundImage
-        ? 'Hay una imagen guardada y aplicada al fondo de TaskPro y Taskbot.'
-        : 'Puedes usar PNG, JPG, WebP o GIF de hasta 2 MB; la imagen se guarda solo en este dispositivo.';
     const emailStatus = app.user.emailVerified
       ? 'Correo verificado. Puedes recuperar tu contraseña mediante un código enviado a esta dirección.'
       : 'Verifica tu Gmail para proteger la recuperación de tu contraseña.';
     return `<div class="page-heading"><div><span class="eyebrow">A TU MANERA</span><h1>Configuración</h1><p>Personaliza TaskPro y administra tus datos.</p></div></div>
       <div class="settings-grid">
         <div class="settings-column settings-column--account">
-          <section class="panel"><h2>Mi perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><div class="form-actions"><button class="button button-soft" data-action="save-profile">Guardar perfil</button><button class="button button-quiet" data-action="cancel-profile">Cancelar</button></div></section>
           <section class="panel"><h2>Recuperación de cuenta</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">${emailStatus}</p>${app.user.emailVerified ? '' : '<button class="button button-soft button-small" data-action="verify-email">Verificar correo</button>'}</section>
           <section class="panel"><h2>Copias y datos</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Exporta una copia de tus registros para guardarla. Importar agrega o actualiza elementos de esta cuenta.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="backup-export">↓ Descargar copia</button><button class="button button-quiet button-small" data-action="backup-import">↑ Restaurar copia</button><input id="backup-input" class="hidden" type="file" accept="application/json"></div><button class="button button-quiet button-small" style="margin-top:12px" data-view="trash">Abrir Papelera (${trash.length})</button></section>
           <section class="panel settings-help-panel"><h2>Ayuda y soporte</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Taskbot ofrece IA online para preguntas generales si das permiso; sus herramientas locales de estudio y ayuda siguen funcionando sin conexión. El dictado y la lectura en voz alta dependen de las funciones de tu navegador.</p><div class="settings-actions"><button class="button button-soft" data-action="chat-toggle">Abrir Taskbot ✦</button><button class="button button-quiet button-small" data-action="help-email">Enviar correo de ayuda</button></div></section>
         </div>
         <div class="settings-column settings-column--preferences">
-          <section class="panel settings-preferences-panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tipo de letra (50 opciones)<select id="setting-font">${FONT_OPTIONS.map(font => `<option value="${font.id}" ${selectedFont === font.id ? 'selected' : ''}>${font.name}</option>`).join('')}</select></label><p id="font-preview" class="font-preview">Vista previa · TaskPro organiza tu día.</p>${textSizeSettingsControl(settings)}${homeTaskbotSettingsControl(settings)}<label class="settings-field">Color de fondo<input id="setting-background-color" type="color" value="${backgroundColor}"></label><label class="settings-field">Imagen de fondo (también se aplica a Taskbot)<input id="setting-background-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small id="background-image-status">${backgroundImageStatus}</small></label><div id="setting-background-preview" class="background-preview" role="img" aria-label="Vista previa del fondo"><span>Vista previa del fondo</span></div><button class="button button-quiet button-small" data-action="clear-background-image">${app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo'}</button><div class="form-actions"><button class="button button-soft" data-action="save-settings">Guardar preferencias</button><button class="button button-quiet" data-action="cancel-settings">Cancelar</button></div></section>
           <section class="panel"><h2>Seguridad y recordatorios</h2><p style="margin:13px 0;color:var(--muted);font-size: var(--tp-font-10, 10px);line-height:1.6">Los datos de estudio se guardan en este dispositivo. La cuenta y la verificación de correo permiten iniciar sesión y recuperar el acceso; la contraseña se deriva con PBKDF2 y nunca se almacena en texto legible. No reutilices contraseñas de otros servicios.</p><div class="settings-actions"><button class="button button-quiet button-small" data-action="enable-notifications">Activar avisos push</button><button class="button button-quiet button-small" data-action="disable-notifications">Desactivar avisos push</button></div><small style="display:block;margin-top:12px;color:var(--muted)">Los avisos push pueden llegar con TaskPro cerrada cuando el servidor esté configurado, este dispositivo tenga permiso y exista conexión a internet. Solo se sincronizan identificadores y horarios de entrega, no el contenido de las tareas.</small></section>
         </div>
       </div>`;
@@ -2745,14 +2733,16 @@
     const isAdmin = app.user.role === 'admin';
     const fullName = `${app.user.firstName} ${app.user.lastName}`.trim();
     const settings = app.user.settings || {};
+    const selectedFont = FONT_OPTIONS.some(font => font.id === settings.fontFamily) ? settings.fontFamily : FONT_OPTIONS[0].id;
     const initial = (app.user.firstName || 'E').slice(0, 1).toUpperCase();
     const avatar = app.user.profileImage
       ? `<img src="${esc(app.user.profileImage)}" alt="">`
       : esc(initial);
-    return `<div class="page-heading"><div><span class="eyebrow">TU ESPACIO PERSONAL</span><h1>Mi perfil</h1><p>Tu información y preferencias de estudio.</p></div><button class="button button-primary" data-view="settings">Editar perfil</button></div>
+    return `<div class="page-heading"><div><span class="eyebrow">TU ESPACIO PERSONAL</span><h1>Mi perfil</h1><p>Tu información y preferencias de estudio.</p></div></div>
       <div class="profile-layout"><div class="profile-column"><section class="panel profile-hero"><div class="profile-avatar-area"><span class="avatar profile-avatar">${avatar}</span><div class="profile-image-actions"><button class="profile-image-picker" type="button" data-action="pick-profile-image">Elegir de galería</button><button class="profile-image-picker" type="button" data-action="take-profile-photo">Tomar foto</button></div><input id="profile-image-input" class="hidden" type="file" accept="image/*" aria-label="Elegir foto de perfil de la galería"><input id="profile-camera-input" class="hidden" type="file" accept="image/*" capture="user" aria-label="Tomar foto de perfil"></div><div><span class="tag">${isAdmin ? 'Administrador TaskPro' : 'Estudiante TaskPro'}</span><h2>${esc(fullName)}</h2><p>${esc(app.user.email || (isAdmin ? 'Acceso protegido por PIN' : ''))}</p></div></section>
-      <section class="panel profile-details"><h2>Datos de cuenta</h2>${isAdmin ? '<div class="session-row"><span>Rol</span><strong>Administrador</strong></div><div class="session-row"><span>Acceso</span><strong>Sesión protegida por servidor</strong></div>' : `<div class="session-row"><span>Tipo de documento</span><strong>${esc(app.user.documentType)}</strong></div><div class="session-row"><span>Número de documento</span><strong>${esc(app.user.document)}</strong></div><div class="session-row"><span>Celular</span><strong>${esc(app.user.phone || 'Sin registrar')}</strong></div><div class="session-row"><span>Edad</span><strong>${app.user.ageGroup === 'minor' ? 'Menor de 18' : 'Mayor de 18'}</strong></div><div class="session-row"><span>Tareas completadas</span><strong>${completedTasks().length}</strong></div>`}</section></div>
-      <div class="profile-column"><section class="panel"><h2>Configuración</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label>${textSizeSettingsControl(settings)}<div class="form-actions"><button class="button button-soft" data-action="save-settings">Guardar preferencias</button><button class="button button-quiet" data-action="cancel-settings">Cancelar</button></div></section>
+      <section class="panel profile-details"><h2>Datos de cuenta</h2>${isAdmin ? '<div class="session-row"><span>Rol</span><strong>Administrador</strong></div><div class="session-row"><span>Acceso</span><strong>Sesión protegida por servidor</strong></div>' : `<div class="session-row"><span>Tipo de documento</span><strong>${esc(app.user.documentType)}</strong></div><div class="session-row"><span>Número de documento</span><strong>${esc(app.user.document)}</strong></div><div class="session-row"><span>Celular</span><strong>${esc(app.user.phone || 'Sin registrar')}</strong></div><div class="session-row"><span>Edad</span><strong>${app.user.ageGroup === 'minor' ? 'Menor de 18' : 'Mayor de 18'}</strong></div><div class="session-row"><span>Tareas completadas</span><strong>${completedTasks().length}</strong></div>`}</section>
+      <section class="panel"><h2>Editar perfil</h2><label class="settings-field">Nombre<input id="profile-first" value="${esc(app.user.firstName)}" maxlength="60"></label><label class="settings-field">Apellidos<input id="profile-last" value="${esc(app.user.lastName)}" maxlength="80"></label><label class="settings-field">Tipo y número de documento<input value="${esc(app.user.documentType)} · ${esc(app.user.document)}" disabled></label><label class="settings-field">Correo<input value="${esc(app.user.email)}" disabled></label><div class="form-actions"><button class="button button-soft" data-action="save-profile">Guardar perfil</button><button class="button button-quiet" data-action="cancel-profile">Cancelar</button></div></section></div>
+      <div class="profile-column"><section class="panel settings-preferences-panel"><h2>Preferencias y accesibilidad</h2><label class="settings-field">Idioma<select id="setting-language"><option value="es" ${settings.language !== 'en' ? 'selected' : ''}>Español</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label class="settings-field">Tema<select id="setting-theme"><option value="light" ${settings.theme !== 'dark' ? 'selected' : ''}>Claro</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></label><label class="settings-field">Tipo de letra (50 opciones)<select id="setting-font">${FONT_OPTIONS.map(font => `<option value="${font.id}" ${selectedFont === font.id ? 'selected' : ''}>${font.name}</option>`).join('')}</select></label><p id="font-preview" class="font-preview">Vista previa · TaskPro organiza tu día.</p>${textSizeSettingsControl(settings)}${homeTaskbotSettingsControl(settings)}<label class="settings-field">Color de fondo<input id="setting-background-color" type="color" value="${/^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '') ? settings.backgroundColor : '#f6f2ff'}"></label><label class="settings-field">Imagen de fondo (también se aplica a Taskbot)<input id="setting-background-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small id="background-image-status">${app.clearBackgroundImage ? 'La imagen actual se quitará cuando guardes las preferencias.' : app.pendingBackgroundImage ? 'Imagen seleccionada; pulsa Guardar preferencias para aplicarla.' : settings.backgroundImage ? 'Hay una imagen guardada y aplicada al fondo de TaskPro y Taskbot.' : 'Puedes usar PNG, JPG, WebP o GIF de hasta 2 MB; la imagen se guarda solo en este dispositivo.'}</small></label><div id="setting-background-preview" class="background-preview" role="img" aria-label="Vista previa del fondo"><span>Vista previa del fondo</span></div><button class="button button-quiet button-small" data-action="clear-background-image">${app.clearBackgroundImage ? 'Cancelar quitar imagen' : 'Quitar imagen de fondo'}</button><div class="form-actions"><button class="button button-soft" data-action="save-settings">Guardar preferencias</button><button class="button button-quiet" data-action="cancel-settings">Cancelar</button></div></section>
       <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:12px 0;color:var(--muted);font-size: var(--tp-font-11, 11px);line-height:1.6">¿Necesitas ayuda? Escríbenos y te orientaremos.</p><a class="text-button" href="mailto:cardozo.15guzman.07@gmail.com">cardozo.15guzman.07@gmail.com</a></section></div></div>`;
   }
 
@@ -3447,7 +3437,7 @@
       ? settings.backgroundImage
       : '';
     const image = app.clearBackgroundImage ? '' : savedImage;
-    const previewImage = app.view === 'settings' && app.pendingBackgroundImage ? app.pendingBackgroundImage : image;
+    const previewImage = ['settings', 'profile'].includes(app.view) && app.pendingBackgroundImage ? app.pendingBackgroundImage : image;
     if (previewImage) document.documentElement.style.setProperty('--user-background-image', `url("${previewImage}")`);
     else document.documentElement.style.removeProperty('--user-background-image');
     document.body.classList.toggle('has-user-background-image', Boolean(previewImage));
@@ -4493,6 +4483,108 @@
     $('#auth-taskbot-launcher')?.setAttribute('aria-expanded', 'false');
   }
 
+  function enableQuickTaskbotPanelControls(panel) {
+    if (!panel || panel.dataset.controlsEnabled === 'true') return;
+    panel.dataset.controlsEnabled = 'true';
+    let pointerState = null;
+    const clampPanelToViewport = () => {
+      if (panel.classList.contains('hidden')) return;
+      const rect = panel.getBoundingClientRect();
+      const width = Math.min(rect.width, Math.max(280, window.innerWidth - 20));
+      const height = Math.min(rect.height, Math.max(320, window.innerHeight - 20));
+      panel.style.width = `${width}px`;
+      panel.style.height = `${height}px`;
+      panel.style.left = `${Math.max(10, Math.min(rect.left, window.innerWidth - width - 10))}px`;
+      panel.style.top = `${Math.max(10, Math.min(rect.top, window.innerHeight - height - 10))}px`;
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+    };
+    const positionByLauncher = () => {
+      const launcher = ['#assist-launcher', '#auth-taskbot-launcher']
+        .map(selector => $(selector))
+        .find(element => element && element.getBoundingClientRect().width > 0);
+      const panelRect = panel.getBoundingClientRect();
+      const width = Math.min(panelRect.width || 390, Math.max(280, window.innerWidth - 20));
+      const height = Math.min(panelRect.height || 520, Math.max(320, window.innerHeight - 20));
+      const launcherRect = launcher?.getBoundingClientRect();
+      let left = launcherRect ? launcherRect.right - width : window.innerWidth - width - 18;
+      let top = launcherRect ? launcherRect.top - height - 12 : window.innerHeight - height - 96;
+      if (top < 10 && launcherRect) top = launcherRect.bottom + 12;
+      panel.style.width = `${width}px`;
+      panel.style.height = `${height}px`;
+      panel.style.left = `${Math.max(10, Math.min(left, window.innerWidth - width - 10))}px`;
+      panel.style.top = `${Math.max(10, Math.min(top, window.innerHeight - height - 10))}px`;
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+    };
+    panel.addEventListener('pointerdown', event => {
+      const handle = event.target.closest('[data-quick-taskbot-resize]');
+      const header = event.target.closest('.quick-taskbot-head');
+      if (!handle && (!header || event.target.closest('button, a, input, select'))) return;
+      const rect = panel.getBoundingClientRect();
+      pointerState = {
+        pointerId: event.pointerId,
+        mode: handle ? 'resize' : 'move',
+        direction: handle?.dataset.quickTaskbotResize || '',
+        x: event.clientX,
+        y: event.clientY,
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height
+      };
+      panel.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    panel.addEventListener('pointermove', event => {
+      if (!pointerState || pointerState.pointerId !== event.pointerId) return;
+      const deltaX = event.clientX - pointerState.x;
+      const deltaY = event.clientY - pointerState.y;
+      if (pointerState.mode === 'move') {
+        panel.style.left = `${Math.max(10, Math.min(pointerState.left + deltaX, window.innerWidth - panel.offsetWidth - 10))}px`;
+        panel.style.top = `${Math.max(10, Math.min(pointerState.top + deltaY, window.innerHeight - panel.offsetHeight - 10))}px`;
+        return;
+      }
+      const direction = pointerState.direction;
+      const minWidth = Math.min(280, window.innerWidth - 20);
+      const minHeight = Math.min(320, window.innerHeight - 20);
+      const maxWidth = Math.min(640, window.innerWidth - 20);
+      const maxHeight = Math.min(760, window.innerHeight - 20);
+      const fromWest = direction.includes('w');
+      const fromNorth = direction.includes('n');
+      const widthDelta = fromWest ? -deltaX : deltaX;
+      const heightDelta = fromNorth ? -deltaY : deltaY;
+      const width = Math.max(minWidth, Math.min(maxWidth, pointerState.width + widthDelta));
+      const height = Math.max(minHeight, Math.min(maxHeight, pointerState.height + heightDelta));
+      panel.style.width = `${width}px`;
+      panel.style.height = `${height}px`;
+      panel.style.left = `${Math.max(10, Math.min(fromWest ? pointerState.left + pointerState.width - width : pointerState.left, window.innerWidth - width - 10))}px`;
+      panel.style.top = `${Math.max(10, Math.min(fromNorth ? pointerState.top + pointerState.height - height : pointerState.top, window.innerHeight - height - 10))}px`;
+    });
+    panel.addEventListener('keydown', event => {
+      if (!event.target.closest('[data-quick-taskbot-resize]') || !event.key.startsWith('Arrow')) return;
+      event.preventDefault();
+      const step = event.shiftKey ? 32 : 12;
+      const widthDelta = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+      const heightDelta = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+      const width = Math.max(280, Math.min(Math.min(640, window.innerWidth - 20), panel.offsetWidth + widthDelta));
+      const height = Math.max(320, Math.min(Math.min(760, window.innerHeight - 20), panel.offsetHeight + heightDelta));
+      panel.style.width = `${width}px`;
+      panel.style.height = `${height}px`;
+      panel.style.left = `${Math.max(10, Math.min(panel.offsetLeft, window.innerWidth - width - 10))}px`;
+      panel.style.top = `${Math.max(10, Math.min(panel.offsetTop, window.innerHeight - height - 10))}px`;
+    });
+    const finishPointer = event => {
+      if (pointerState?.pointerId !== event.pointerId) return;
+      pointerState = null;
+      if (panel.hasPointerCapture(event.pointerId)) panel.releasePointerCapture(event.pointerId);
+    };
+    panel.addEventListener('pointerup', finishPointer);
+    panel.addEventListener('pointercancel', finishPointer);
+    window.addEventListener('resize', clampPanelToViewport);
+    panel.positionByLauncher = positionByLauncher;
+  }
+
   function toggleQuickTaskbot() {
     const panel = $('#quick-taskbot-panel');
     if (!panel) return;
@@ -4500,7 +4592,18 @@
       closeQuickTaskbot();
       return;
     }
+    enableQuickTaskbotPanelControls(panel);
     panel.classList.remove('hidden', 'is-ended');
+    panel.positionByLauncher();
+    const consent = $('#quick-taskbot-ai-consent');
+    try {
+      const savedConsent = localStorage.getItem('taskpro-taskbot-voice-ai-consent');
+      consent.checked = savedConsent === null ? true : savedConsent === 'true';
+      if (savedConsent === null) localStorage.setItem('taskpro-taskbot-voice-ai-consent', 'true');
+    } catch (error) {
+      consent.checked = true;
+      console.warn('No se pudo leer la preferencia de IA por voz de Taskbot.', error);
+    }
     $('#quick-taskbot-transcript').textContent = '';
     $('#assist-launcher')?.setAttribute('aria-expanded', 'true');
     $('#auth-taskbot-launcher')?.setAttribute('aria-expanded', 'true');
@@ -4541,6 +4644,7 @@
     recognition.maxAlternatives = 1;
     app.quickTaskbotRecognition = recognition;
     recognition.onstart = () => {
+      app.quickTaskbotRestartDelay = 500;
       panel.classList.add('is-listening');
       $('#quick-taskbot-status').textContent = 'Escuchando… habla con naturalidad.';
     };
@@ -4563,13 +4667,13 @@
         'not-allowed': 'Permite el acceso al micrófono para hablar con Taskbot.',
         'service-not-allowed': 'El navegador no permite usar el servicio de reconocimiento de voz.',
         'audio-capture': 'No se encontró un micrófono disponible.',
-        network: 'El servicio de dictado requiere conexión en este navegador.',
+        network: 'Se interrumpió el servicio de dictado; intentaré reconectar.',
         'no-speech': 'No detecté voz; sigo escuchando.',
         aborted: ''
       };
-      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(event.error)) {
+      if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(event.error)) {
         stopQuickTaskbotCall(errors[event.error]);
-      } else if (event.error === 'no-speech') {
+      } else if (['network', 'no-speech'].includes(event.error)) {
         $('#quick-taskbot-status').textContent = errors[event.error];
       }
     };
@@ -4578,7 +4682,9 @@
       panel.classList.remove('is-listening');
       if (app.quickTaskbotCallActive && !app.quickTaskbotCallBusy && !panel.classList.contains('hidden')) {
         clearTimeout(app.quickTaskbotRestartTimer);
-        app.quickTaskbotRestartTimer = window.setTimeout(startQuickTaskbotRecognition, 450);
+        const delay = Math.min(app.quickTaskbotRestartDelay || 500, 5000);
+        app.quickTaskbotRestartDelay = Math.min(Math.round(delay * 1.7), 5000);
+        app.quickTaskbotRestartTimer = window.setTimeout(startQuickTaskbotRecognition, delay);
       }
     };
     try {
@@ -4633,7 +4739,6 @@
     const consent = $('#quick-taskbot-ai-consent').checked;
     const useOnlineAI = shouldUseOnlineAI(message, 'academic');
     app.miniChatMessages.push({ text: message, user: true });
-    app.miniChatMessages = app.miniChatMessages.slice(-8);
     $('#quick-taskbot-status').textContent = useOnlineAI && consent
       ? 'Taskbot está pensando…'
       : useOnlineAI
@@ -4656,7 +4761,6 @@
     if (requestId !== app.quickTaskbotRequestId || !app.quickTaskbotCallActive || panel.classList.contains('hidden')) return;
     app.miniChatController = null;
     app.miniChatMessages.push({ text: answer, user: false });
-    app.miniChatMessages = app.miniChatMessages.slice(-8);
     $('#quick-taskbot-transcript').textContent = `Tú: ${message}\nTaskbot: ${answer}`;
     speakQuickTaskbotAnswer(answer, requestId);
   }
@@ -5714,6 +5818,14 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     $('#auth-taskbot-launcher').addEventListener('click', toggleQuickTaskbot);
     $('#quick-taskbot-close').addEventListener('click', closeQuickTaskbot);
     $('#quick-taskbot-call-toggle').addEventListener('click', toggleQuickTaskbotCall);
+    $('#quick-taskbot-ai-consent').addEventListener('change', event => {
+      try {
+        localStorage.setItem('taskpro-taskbot-voice-ai-consent', String(event.currentTarget.checked));
+      } catch (error) {
+        console.warn('No se pudo guardar la preferencia de IA por voz de Taskbot.', error);
+        $('#quick-taskbot-status').textContent = 'No se pudo recordar el permiso en este navegador.';
+      }
+    });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && !$('#quick-taskbot-panel').classList.contains('hidden')) closeQuickTaskbot();
     });
