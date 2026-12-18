@@ -250,7 +250,24 @@
     'Buscar tareas, notas...': 'Search tasks, notes...',
     'Guardado en este dispositivo': 'Saved on this device',
     'Sin conexión · guardado local': 'Offline · saved locally',
+    'Si lo marcas, se conservará tu sesión en este dispositivo. TaskPro no guarda la contraseña ni el PIN administrativo en texto legible; puedes usar el gestor de contraseñas del navegador.': 'If checked, your session will be remembered on this device. TaskPro never stores your password or administrator PIN in readable text; you can use your browser password manager.',
     'MANTÉN EL RITMO': 'KEEP YOUR MOMENTUM',
+    'COMPARTE LA PLATAFORMA': 'SHARE THE PLATFORM',
+    'TaskPro, a un escaneo de distancia.': 'TaskPro, one scan away.',
+    'Comparte el acceso a TaskPro con tu comunidad. Escanea el código QR con la cámara del celular o toca el botón para compartir el enlace desde tu dispositivo.': 'Share access to TaskPro with your community. Scan the QR code with your phone camera or tap the button to share the link from your device.',
+    'Escanea y comparte': 'Scan and share',
+    'Diseño del código QR': 'QR code design',
+    'QR normal': 'Standard QR',
+    'Tarjeta pastel': 'Pastel card',
+    'Compartir TaskPro': 'Share TaskPro',
+    'Descargar QR para compartir': 'Download QR to share',
+    'Descargar el código QR de TaskPro': 'Download the TaskPro QR code',
+    'Código QR original de TaskPro para escanear y compartir': 'Original TaskPro QR code to scan and share',
+    'TaskPro · organiza tu aprendizaje': 'TaskPro · organize your learning',
+    'Organiza tus tareas académicas con TaskPro.': 'Organize your schoolwork with TaskPro.',
+    'Enlace de TaskPro copiado.': 'TaskPro link copied.',
+    'TaskPro compartido.': 'TaskPro shared.',
+    'Copia y comparte este enlace:': 'Copy and share this link:',
     'Todo lo que tienes pendiente, en un solo lugar.': 'Everything you need to do, all in one place.',
     '＋ Agregar tarea': '＋ Add task',
     'Todas': 'All',
@@ -341,8 +358,10 @@
     'Ingresa el código enviado a tu correo. Vence en 10 minutos.': 'Enter the code sent to your email. It expires in 10 minutes.',
     'Código de 6 dígitos': '6-digit code',
     'Nueva contraseña': 'New password',
+    '10 a 64 letras o números': '10 to 64 letters or numbers',
     'Confirma la contraseña': 'Confirm the password',
     'Restablecer contraseña': 'Reset password',
+    'La contraseña debe tener entre 10 y 64 caracteres alfanuméricos.': 'The password must be 10 to 64 alphanumeric characters.',
     'SEGURIDAD DE LA CUENTA': 'ACCOUNT SECURITY',
     'Verifica tu correo': 'Verify your email',
     'Escribe el código de 6 dígitos enviado a tu Gmail. Vence en 10 minutos.': 'Enter the 6-digit code sent to your Gmail. It expires in 10 minutes.',
@@ -2735,13 +2754,15 @@
       const created = new Date(record.createdAt);
       const createdLabel = Number.isNaN(created.getTime()) ? String(record.createdAt || '') : fmtDate(created);
       const age = record.ageGroup === 'minor' ? (english ? 'Under 18' : 'Menor de 18') : (english ? '18 or older' : 'Mayor de 18');
-      return `<tr><td>${esc(record.documentType)} · ${esc(record.document)}</td><td>${esc(`${record.firstName} ${record.lastName}`.trim())}</td><td>${esc(record.email)}</td><td>${esc(record.phone)}</td><td>${age}</td><td>${record.emailVerified ? (english ? 'Verified' : 'Verificado') : (english ? 'Pending' : 'Pendiente')}</td><td>${esc(createdLabel)}</td></tr>`;
+      const isAdmin = record.role === 'admin';
+      const role = isAdmin ? (english ? 'Administrator' : 'Administrador') : (english ? 'Student' : 'Estudiante');
+      return `<tr><td>${esc(record.documentType)} · ${esc(record.document)}</td><td>${esc(`${record.firstName} ${record.lastName}`.trim())}</td><td><span class="admin-record-role${isAdmin ? ' is-admin' : ''}">${role}</span></td><td>${esc(record.email)}</td><td>${esc(record.phone)}</td><td>${age}</td><td>${record.emailVerified ? (english ? 'Verified' : 'Verificado') : (english ? 'Pending' : 'Pendiente')}</td><td>${esc(createdLabel)}</td></tr>`;
     }).join('');
     return `<div class="page-heading"><div><span class="eyebrow">${english ? 'ADMINISTRATION' : 'ADMINISTRACIÓN'}</span><h1>${english ? 'Registrations' : 'Registros'}</h1><p>${english ? 'Protected directory of TaskPro accounts.' : 'Directorio protegido de cuentas de TaskPro.'}</p></div></div>
       <section class="panel">
         <form id="admin-records-search" class="admin-records-toolbar" role="search"><label>${english ? 'Search by document, name, email or phone' : 'Buscar por documento, nombre, correo o celular'}<input name="query" type="search" maxlength="100" value="${esc(app.adminRecordsQuery)}" placeholder="${english ? 'Type to search' : 'Escribe para buscar'}"></label><button class="button button-primary" type="submit">${english ? 'Search' : 'Buscar'}</button></form>
         <p class="form-footnote">${english ? `${app.adminRecordsTotal} registrations · personal details are visible only while the administrator session is active.` : `${app.adminRecordsTotal} registros · los datos personales solo se muestran mientras la sesión administrativa está activa.`}</p>
-        ${app.adminRecordsLoading ? `<div class="empty-state"><p>${english ? 'Loading registrations…' : 'Cargando registros…'}</p></div>` : app.adminRecords.length ? `<div class="admin-records-table-wrap"><table class="admin-records-table"><thead><tr><th>${english ? 'Document' : 'Documento'}</th><th>${english ? 'Name' : 'Nombre'}</th><th>${english ? 'Email' : 'Correo'}</th><th>${english ? 'Phone' : 'Celular'}</th><th>${english ? 'Age' : 'Edad'}</th><th>${english ? 'Email status' : 'Estado del correo'}</th><th>${english ? 'Registered' : 'Registro'}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty-state"><p>${english ? 'No registrations match this search.' : 'No hay registros que coincidan con la búsqueda.'}</p></div>`}
+        ${app.adminRecordsLoading ? `<div class="empty-state"><p>${english ? 'Loading registrations…' : 'Cargando registros…'}</p></div>` : app.adminRecords.length ? `<div class="admin-records-table-wrap"><table class="admin-records-table"><thead><tr><th>${english ? 'Document' : 'Documento'}</th><th>${english ? 'Name' : 'Nombre'}</th><th>${english ? 'Role' : 'Rol'}</th><th>${english ? 'Email' : 'Correo'}</th><th>${english ? 'Phone' : 'Celular'}</th><th>${english ? 'Age' : 'Edad'}</th><th>${english ? 'Email status' : 'Estado del correo'}</th><th>${english ? 'Registered' : 'Registro'}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty-state"><p>${english ? 'No registrations match this search.' : 'No hay registros que coincidan con la búsqueda.'}</p></div>`}
         <div class="admin-records-pagination"><p>${english ? `Page ${app.adminRecordsPage} of ${pageCount}` : `Página ${app.adminRecordsPage} de ${pageCount}`}</p><div class="heading-actions"><button class="button button-quiet" data-action="admin-records-page" data-page="${app.adminRecordsPage - 1}" ${app.adminRecordsPage <= 1 || app.adminRecordsLoading ? 'disabled' : ''}>${english ? 'Previous' : 'Anterior'}</button><button class="button button-quiet" data-action="admin-records-page" data-page="${app.adminRecordsPage + 1}" ${app.adminRecordsPage >= pageCount || app.adminRecordsLoading ? 'disabled' : ''}>${english ? 'Next' : 'Siguiente'}</button></div></div>
       </section>`;
   }
@@ -2764,7 +2785,38 @@
   }
 
   function shareView() {
-    return `<div class="page-heading"><div><span class="eyebrow">INVITA A TU COMUNIDAD</span><h1>Comparte TaskPro</h1><p>Escanea el código o descárgalo para compartir la aplicación.</p></div></div><section class="panel share-qr-panel" aria-label="Código QR de TaskPro"><a class="share-qr-image" href="./taskpro-share-qr.png" download="TaskPro-QR.png" aria-label="Descargar el código QR de TaskPro"><img src="./taskpro-share-qr.png" alt="Código QR de TaskPro para compartir"></a><a class="text-button" href="./taskpro-share-qr.png" download="TaskPro-QR.png">Descargar QR para compartir</a></section>`;
+    return `<div class="page-heading share-page-heading"><div><span class="eyebrow">COMPARTE LA PLATAFORMA</span><h1>TaskPro, a un escaneo de distancia.</h1><p>Comparte el acceso a TaskPro con tu comunidad. Escanea el código QR con la cámara del celular o toca el botón para compartir el enlace desde tu dispositivo.</p></div></div><section class="panel share-qr-panel" aria-labelledby="share-qr-heading"><h2 id="share-qr-heading">Escanea y comparte</h2><label class="settings-field" for="share-qr-style">Diseño del código QR<select id="share-qr-style"><option value="normal">QR normal</option><option value="pastel">Tarjeta pastel</option></select></label><div id="share-qr-stage" class="share-qr-stage" data-qr-style="normal"><span class="share-qr-corner share-qr-corner--top-left" aria-hidden="true"></span><span class="share-qr-corner share-qr-corner--top-right" aria-hidden="true"></span><span class="share-qr-corner share-qr-corner--bottom-left" aria-hidden="true"></span><span class="share-qr-corner share-qr-corner--bottom-right" aria-hidden="true"></span><a class="share-qr-image" href="./taskpro-share-qr.png" download="TaskPro-QR.png" aria-label="Descargar el código QR de TaskPro"><img src="./taskpro-share-qr.png" alt="Código QR original de TaskPro para escanear y compartir"></a></div><button class="button button-primary share-qr-share-button" data-action="share-taskpro" type="button"><span aria-hidden="true">↗</span> Compartir TaskPro</button><a class="text-button share-qr-download" href="./taskpro-share-qr.png" download="TaskPro-QR.png">Descargar QR para compartir</a></section>`;
+  }
+
+  async function shareTaskPro() {
+    const shareData = {
+      title: localizedText('TaskPro · organiza tu aprendizaje'),
+      text: localizedText('Organiza tus tareas académicas con TaskPro.'),
+      url: new URL('./', window.location.href).href
+    };
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+        toast('TaskPro compartido.');
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+        console.error('TaskPro could not open the native share dialog.', error);
+      }
+    }
+    return copyShareLink(shareData.url);
+  }
+
+  async function copyShareLink(url) {
+    if (!navigator.clipboard?.writeText) {
+      return window.prompt(localizedText('Copia y comparte este enlace:'), url);
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('Enlace de TaskPro copiado.');
+    } catch (error) {
+      console.error('TaskPro could not copy the share link.', error);
+      window.prompt(localizedText('Copia y comparte este enlace:'), url);
+    }
   }
 
   function focusView() {
@@ -5637,6 +5689,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     const action = button.dataset.action;
     const view = button.dataset.view;
     if (view) return setView(view);
+    if (action === 'share-taskpro') return shareTaskPro();
     if (action === 'check-task' && event.type === 'click') return;
     const recordId = button.dataset.id || button.closest('[data-id]')?.dataset.id;
     if (action === 'hide-home-taskbot') return setHomeTaskbotCardVisible(false);
@@ -5873,6 +5926,10 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       if (event.target.matches('.task-check')) handleAction(event).catch(error => toast(error.message));
       if (event.target.id === 'task-subject-filter') { app.taskSubjectFilter = event.target.value; render(); }
       if (event.target.id === 'planner-date') { app.planDate = event.target.value || localDateInput(); render(); }
+      if (event.target.id === 'share-qr-style') {
+        const stage = $('#share-qr-stage');
+        if (stage) stage.dataset.qrStyle = event.target.value;
+      }
     });
     $('#content').addEventListener('input', event => {
       if (event.target.id === 'global-search') { app.query = event.target.value.trim(); render(); }

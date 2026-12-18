@@ -9,8 +9,8 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="taskpro-icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="taskpro-icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=67">
-  <script src="app.js?v=67" defer></script>
+  <link rel="stylesheet" href="styles.css?v=70">
+  <script src="app.js?v=70" defer></script>
 </head>
 <body>
   <main id="auth" class="auth-screen">
@@ -53,7 +53,7 @@
           <label class="auth-remember"><input id="remember-login" type="checkbox" checked><span>Recordar mi cuenta en este dispositivo</span></label>
           <div class="auth-forgot-row"><button id="forgot-password" class="auth-inline-link" type="button">¿Olvidaste tu contraseña?</button></div>
           <button class="button button-primary button-wide" type="submit">Entrar a TaskPro <span>→</span></button>
-          <p class="form-footnote">Si lo marcas, se conservará tu sesión en este dispositivo. TaskPro nunca guarda tu contraseña; puedes usar el gestor de contraseñas del navegador.</p>
+          <p class="form-footnote">Si lo marcas, se conservará tu sesión en este dispositivo. TaskPro no guarda la contraseña ni el PIN administrativo en texto legible; puedes usar el gestor de contraseñas del navegador.</p>
         </form>
         <form id="forgot-form" class="auth-form hidden">
           <h2>Recupera tu cuenta</h2>
@@ -67,8 +67,8 @@
           <p>Ingresa el código enviado a tu correo. Vence en 10 minutos.</p>
           <input name="email" type="hidden">
           <label>Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{6}"></label>
-          <label>Nueva contraseña<input name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}" placeholder="10 a 15 letras o números"></label>
-          <label>Confirma la contraseña<input name="confirmation" type="password" autocomplete="new-password" required minlength="10" maxlength="15" pattern="[A-Za-z0-9]{10,15}"></label>
+          <label>Nueva contraseña<input name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="64" pattern="[A-Za-z0-9]{10,64}" placeholder="10 a 64 letras o números"></label>
+          <label>Confirma la contraseña<input name="confirmation" type="password" autocomplete="new-password" required minlength="10" maxlength="64" pattern="[A-Za-z0-9]{10,64}"></label>
           <button class="button button-primary button-wide" type="submit">Restablecer contraseña <span>→</span></button>
           <button class="auth-inline-link auth-return" type="button" data-auth-action="show-login">Volver a iniciar sesión</button>
         </form>

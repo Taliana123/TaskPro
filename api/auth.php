@@ -320,7 +320,7 @@ function taskproAuthAdminRegistrations(PDO $db, array $data): never
     $offset = ($page - 1) * $pageSize;
     $statement = $db->prepare(
         'SELECT document_number, document_type, first_name, last_name, email, phone,
-                age_group, email_verified, created_at
+                age_group, account_role, email_verified, created_at
          FROM taskpro_accounts' . $where . '
          ORDER BY created_at DESC, document_number ASC
          LIMIT ? OFFSET ?'
@@ -340,6 +340,7 @@ function taskproAuthAdminRegistrations(PDO $db, array $data): never
         'email' => $row['email'],
         'phone' => $row['phone'],
         'ageGroup' => $row['age_group'],
+        'role' => ($row['account_role'] ?? 'student') === 'admin' ? 'admin' : 'student',
         'emailVerified' => (bool)$row['email_verified'],
         'createdAt' => $row['created_at'],
     ], $statement->fetchAll());
@@ -850,8 +851,8 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
     if ($action === 'reset-password') {
         $email = taskproAuthEmail(taskproAuthText($data, 'email', 254));
         $code = taskproAuthText($data, 'code', 6);
-        $password = taskproAuthText($data, 'password', 15);
-        taskproAuthRequirePassword($password);
+        $password = taskproAuthText($data, 'password', 64);
+        taskproAuthRequirePassword($password, 64);
         $db->beginTransaction();
         $lookup = $db->prepare('SELECT * FROM taskpro_accounts WHERE email = ? AND email_verified = 1 LIMIT 1 FOR UPDATE');
         $lookup->execute([$email]);
