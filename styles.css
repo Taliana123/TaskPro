@@ -104,6 +104,14 @@ h1, h2, h3, p { margin-top: 0; }
 #login-form > .form-footnote { margin-top: auto; padding-top: 15px; }
 .auth-form label, .modal-form label { display: grid; gap: 8px; margin: 0 0 17px; color: #52635b; font-size: var(--tp-font-12, 12px); font-weight: 600; }
 .auth-form input, .auth-form select, .modal-form input, .modal-form select, .modal-form textarea, .settings-field input, .settings-field select { width: 100%; min-width: 0; border: 1px solid #e1d8f6; border-radius: 9px; padding: 12px 13px; background: var(--surface-soft); color: var(--ink); }
+.auth-password-control { position: relative; display: block; min-width: 0; }
+.auth-password-control > input { padding-right: 46px; }
+.password-reveal { position: absolute; top: 50%; right: 7px; display: grid; width: 34px; height: 34px; place-items: center; transform: translateY(-50%); border: 0; border-radius: 7px; padding: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.password-reveal[hidden] { display: none; }
+.password-reveal:hover { background: var(--lavender); color: var(--purple); }
+.password-reveal .icon-eye { width: 19px; height: 19px; }
+.password-reveal[aria-pressed="true"] .password-eye-slash { display: block; }
+.password-eye-slash { display: none; }
 .auth-form input::placeholder, .modal-form input::placeholder, .modal-form textarea::placeholder { color: #a7b2ac; }
 .auth-form small { color: var(--muted); font-size: var(--tp-font-11, 11px); font-weight: 400; }
 .auth-form small.field-hint { line-height: 1.4; }
@@ -626,6 +634,10 @@ h1, h2, h3, p { margin-top: 0; }
 .font-preview { display: flex; height: 42px; align-items: center; overflow: hidden; margin: 0; border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; background: var(--surface-soft); color: var(--ink); font-size: var(--tp-font-13, 13px); line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .background-preview { display: grid; min-height: 100px; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background-position: center; background-size: cover; color: var(--ink); font-size: var(--tp-font-11, 11px); }
 .background-preview span { border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; background: var(--surface); color: var(--ink); }
+.settings-preferences-panel [data-action="clear-background-image"] { position: relative; z-index: 1; justify-self: start; margin-top: 12px; }
+.share-qr-panel > p { margin: 8px 0 12px; color: var(--muted); font-size: var(--tp-font-11, 11px); line-height: 1.5; }
+.share-qr-image { display: block; width: min(100%, 340px); margin: 0 auto 10px; }
+.share-qr-image img { display: block; width: 100%; height: auto; }
 .settings-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); gap: 10px; margin-top: 13px; }
 .settings-actions .button { width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; line-height: 1.3; }
 .settings-grid .button { min-height: 36px; padding: 7px 9px; font-size: var(--tp-font-11, 11px); }

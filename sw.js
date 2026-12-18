@@ -1,5 +1,5 @@
-const CACHE = 'taskpro-shell-v63';
-const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon.svg', './taskpro-icon-192.png', './taskpro-icon-512.png', './sena-logo.png', './drone-directions.webp', './drone-reactions.webp', './study-robot.gif', './pomodoro-robot.gif', './task-completed.gif', './prettyjohn1-soft-499242.mp3'];
+const CACHE = 'taskpro-shell-v65';
+const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon.svg', './taskpro-icon-192.png', './taskpro-icon-512.png', './taskpro-share-qr.png', './sena-logo.png', './drone-directions.webp', './drone-reactions.webp', './study-robot.gif', './pomodoro-robot.gif', './task-completed.gif', './prettyjohn1-soft-499242.mp3'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES.map(file => new Request(file, { cache: 'reload' })))));

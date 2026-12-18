@@ -2751,6 +2751,10 @@
       <section class="panel"><h2>Ayuda y soporte</h2><p style="margin:12px 0;color:var(--muted);font-size: var(--tp-font-11, 11px);line-height:1.6">¿Necesitas ayuda? Escríbenos y te orientaremos.</p><a class="text-button" href="mailto:cardozo.15guzman.07@gmail.com">cardozo.15guzman.07@gmail.com</a></section></div></div>`;
   }
 
+  function taskProShareQrView() {
+    return `<section class="panel share-qr-panel"><h2>Comparte TaskPro</h2><p>Escanea el código o descárgalo para compartirlo.</p><a class="share-qr-image" href="./taskpro-share-qr.png" download="TaskPro-QR.png" aria-label="Descargar el código QR de TaskPro"><img src="./taskpro-share-qr.png" alt="Código QR de TaskPro para compartir"></a><a class="text-button" href="./taskpro-share-qr.png" download="TaskPro-QR.png">Descargar QR para compartir</a></section>`;
+  }
+
   function focusView() {
     const unfinished = tasks().filter(item => item.status !== 'completed');
     const task = unfinished.find(item => item.id === app.focusId) || unfinished[0];
@@ -2816,7 +2820,7 @@
     const logout = $('#logout');
     if (logout) logout.innerHTML = `${navigationIconMarkup('logout')} ${esc(lang.logout)}`;
     const views = { home: homeView, tasks: taskView, calendar: calendarView, plan: plannerView, notes: noteView, profile: profileView, subjects: subjectsView, instructors: instructorsView, practices: practicesView, library: libraryView, study: studyView, grades: gradeView, settings: settingsView, trash: trashView, help: guideView, focus: focusView, 'admin-records': adminRecordsView };
-    content.innerHTML = (views[app.view] || homeView)();
+    content.innerHTML = `${(views[app.view] || homeView)()}${app.view === 'profile' ? taskProShareQrView() : ''}`;
     applyVisualPreferences();
     updateNotificationButton();
     updateAmbientSoundButton();
@@ -5783,6 +5787,27 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     phoneInput.addEventListener('input', () => formatPhoneInput(phoneInput));
     phoneInput.addEventListener('blur', () => formatPhoneInput(phoneInput, true));
     phoneInput.addEventListener('invalid', () => formatPhoneInput(phoneInput, true));
+    const loginPassword = $('#login-form input[name="password"]');
+    const passwordReveal = $('#login-password-reveal');
+    const syncLoginPasswordReveal = () => {
+      passwordReveal.hidden = !loginPassword.value;
+      if (!loginPassword.value) {
+        loginPassword.type = 'password';
+        passwordReveal.setAttribute('aria-pressed', 'false');
+        passwordReveal.setAttribute('aria-label', 'Mostrar contraseña');
+      }
+    };
+    loginPassword.addEventListener('input', syncLoginPasswordReveal);
+    loginPassword.addEventListener('focus', syncLoginPasswordReveal);
+    $('#login-form').addEventListener('reset', () => window.setTimeout(syncLoginPasswordReveal, 0));
+    passwordReveal.addEventListener('click', () => {
+      if (!loginPassword.value) return;
+      const reveal = loginPassword.type === 'password';
+      loginPassword.type = reveal ? 'text' : 'password';
+      passwordReveal.setAttribute('aria-pressed', String(reveal));
+      passwordReveal.setAttribute('aria-label', reveal ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      loginPassword.focus();
+    });
     $('#forgot-password').addEventListener('click', showForgotPassword);
     $$('[data-auth-action="show-login"]').forEach(button => button.addEventListener('click', () => switchAuth('login')));
     $('#login-form').addEventListener('submit', event => login(event).catch(error => showAuthMessage(`No se pudo iniciar sesión: ${error.message}`)));
