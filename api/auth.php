@@ -826,12 +826,14 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
         $db->prepare('UPDATE taskpro_auth_codes SET used_at = NOW() WHERE id = ?')->execute([$record['id']]);
         $bucket = taskproAuthLoginBucket($account['document_number'], $authConfig);
         $db->prepare('DELETE FROM taskpro_auth_login_attempts WHERE bucket_hash = ?')->execute([$bucket]);
+        $db->prepare('DELETE FROM taskpro_auth_sessions WHERE document_number = ?')
+            ->execute([$account['document_number']]);
+        $db->prepare('DELETE FROM taskpro_auth_admin_sessions WHERE document_number = ?')
+            ->execute([$account['document_number']]);
         $account['password_salt'] = $salt;
         $account['password_hash'] = $passwordHash;
         $db->commit();
-        $db->prepare('DELETE FROM taskpro_auth_sessions WHERE document_number = ?')->execute([$account['document_number']]);
-        $sessionToken = taskproAuthIssueSession($db, $account['document_number']);
-        pushResponse(200, ['account' => taskproAuthAccount($account), 'sessionToken' => $sessionToken]);
+        pushResponse(200, ['account' => taskproAuthAccount($account)]);
     }
 
     pushResponse(400, ['error' => 'La acción solicitada no está disponible.']);

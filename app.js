@@ -526,8 +526,8 @@
     ,'Iniciar conversación': 'Start conversation'
     ,'Escribe tu pregunta…': 'Type your question…'
     ,'Enviar pregunta': 'Send question'
-    ,'Enviar esta pregunta y el contexto reciente a Pollinations AI (externo). Recordar selección': 'Send this question and recent context to Pollinations AI (external). Remember my choice'
-    ,'IA gratis con límites por IP; no incluyas datos privados y verifica datos importantes.': 'Free AI has per-IP limits; do not share private data and verify important facts.'
+    ,'Enviar esta pregunta y el contexto reciente a Groq (externo). Recordar selección': 'Send this question and recent context to Groq (external). Remember my choice'
+    ,'IA online de Groq; puede tener límites. No incluyas datos privados y verifica datos importantes.': 'Groq online AI may have usage limits. Do not share private data and verify important facts.'
     ,'Privacidad': 'Privacy'
     ,'Taskbot, asistente de estudio': 'Taskbot, study assistant'
     ,'Tu asistente de estudio · aquí para ayudarte': 'Your study assistant · here to help'
@@ -1215,10 +1215,13 @@
       throw new AuthApiError('El servidor no entregó una sesión administrativa válida.', 502, 'invalid_admin_session');
     }
     const localUser = await storeRequest('users', 'get', account.document);
+    const localCredentials = localUser?.salt ? await hashPassword(password, localUser.salt) : null;
     app.user = {
       ...localUser,
       ...account,
       syncToken: result.sessionToken,
+      passwordHash: localCredentials?.hash || localUser?.passwordHash,
+      requiresOnlineLogin: false,
       profileImage: localUser?.profileImage,
       profileImageUpdatedAt: localUser?.profileImageUpdatedAt,
       profileImageDeleted: localUser?.profileImageDeleted,
@@ -1984,6 +1987,18 @@
     return copy;
   }
 
+  async function handleRevokedCloudSession(user) {
+    if (app.user !== user) return;
+    user.syncToken = '';
+    user.requiresOnlineLogin = true;
+    try {
+      await storeRequest('users', 'put', user);
+    } catch (error) {
+      console.error('TaskPro could not persist the revoked session state.', error);
+    }
+    await signOut('La sesión de este dispositivo ya no es válida. Inicia sesión de nuevo; si cambiaste la contraseña, usa la nueva. Tus datos locales permanecen guardados.', true);
+  }
+
   async function syncRemoteRecords() {
     if (!app.user?.syncToken || !navigator.onLine || app.syncing) return false;
     const syncUser = app.user;
@@ -2110,6 +2125,10 @@
       return true;
     } catch (error) {
       if (app.user !== syncUser) return false;
+      if (error.status === 401) {
+        await handleRevokedCloudSession(syncUser);
+        return false;
+      }
       console.error('TaskPro no pudo sincronizar los registros.', error);
       app.syncState = 'error';
       updateSyncStatus();
@@ -2158,7 +2177,7 @@
   }
 
   function showForgotPassword() {
-    $('.auth-form-wrap').classList.add('is-recovery');
+    $('#auth').classList.add('is-recovery');
     $('#auth-tabs').classList.add('hidden');
     $('#login-form').classList.add('hidden');
     $('#register-form').classList.add('hidden');
@@ -2236,7 +2255,8 @@
       const account = {
         ...localUser,
         ...result.account,
-        syncToken: result.sessionToken || localUser?.syncToken || '',
+        syncToken: '',
+        requiresOnlineLogin: false,
         profileImage: localUser?.profileImage,
         profileImageUpdatedAt: localUser?.profileImageUpdatedAt,
         profileImageDeleted: localUser?.profileImageDeleted,
@@ -2250,7 +2270,7 @@
       $('#login-form').elements.namedItem('password').value = '';
       form.reset();
       switchAuth('login');
-      showAuthMessage('Contraseña restablecida. Ya puedes iniciar sesión con la nueva clave.', true);
+      showAuthMessage('Contraseña actualizada en tu cuenta. Por seguridad, los otros dispositivos deberán iniciar sesión de nuevo con la nueva clave para sincronizar.', true);
     } catch (error) {
       showAuthMessage(error.message);
     }
@@ -2301,7 +2321,7 @@
 
   function switchAuth(tab) {
     const login = tab === 'login';
-    $('.auth-form-wrap').classList.remove('is-recovery');
+    $('#auth').classList.remove('is-recovery');
     $('#admin-pin').value = '';
     $('#auth-tabs').classList.remove('hidden');
     $('#login-form').classList.toggle('hidden', !login);
@@ -2380,6 +2400,7 @@
           ...localUser,
           ...result.account,
           syncToken: result.sessionToken || localUser?.syncToken || '',
+          requiresOnlineLogin: false,
           profileImage: localUser?.profileImage,
           profileImageUpdatedAt: localUser?.profileImageUpdatedAt,
           profileImageDeleted: localUser?.profileImageDeleted,
@@ -2406,6 +2427,9 @@
         return showAuthMessage(remoteUnavailable
           ? 'No encontramos una cuenta guardada en este dispositivo y el servidor no está disponible. Conéctate e inténtalo nuevamente.'
           : 'No encontramos una cuenta con ese documento. Revisa los datos o crea una cuenta.');
+      }
+      if (localUser.requiresOnlineLogin) {
+        return showAuthMessage('Esta cuenta necesita conectarse para confirmar la contraseña actualizada. Conéctate a internet e inicia sesión con tu nueva clave.');
       }
       const credentials = await hashPassword(values.password, localUser.salt);
       if (credentials.hash !== localUser.passwordHash) return showAuthMessage('La contraseña no coincide. Inténtalo de nuevo.');
@@ -2477,10 +2501,10 @@
     if (!app.reminderTimer) app.reminderTimer = window.setInterval(checkReminders, 60000);
   }
 
-  async function signOut() {
+  async function signOut(message = 'Sesión cerrada. Tus datos permanecen guardados en este dispositivo.', sessionAlreadyRevoked = false) {
     const isAdmin = app.user?.role === 'admin';
     const adminToken = currentAdminToken();
-    if (isAdmin) {
+    if (isAdmin && !sessionAlreadyRevoked) {
       try {
         await adminRequest('admin-logout', adminToken);
       } catch (error) {
@@ -2489,23 +2513,15 @@
           return;
         }
       }
-      app.adminSessionToken = '';
-      try {
-        clearLoginSession();
-      } catch (error) {
-        toast(error.message);
-        return;
-      }
-      await clearPushScheduleOnSignOut();
-    } else {
-      try {
-        clearLoginSession();
-      } catch (error) {
-        toast(error.message);
-        return;
-      }
-      await clearPushScheduleOnSignOut();
     }
+    if (isAdmin) app.adminSessionToken = '';
+    try {
+      clearLoginSession();
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
+    await clearPushScheduleOnSignOut();
     closeChat();
     closeQuickTaskbot();
     stopAmbientSound();
@@ -2544,7 +2560,7 @@
     $('#workspace').classList.add('hidden');
     $('#auth').classList.remove('hidden');
     $('#login-form').reset();
-    showAuthMessage('Sesión cerrada. Tus datos permanecen guardados en este dispositivo.', true);
+    showAuthMessage(message, true);
   }
 
   const active = type => app.records.filter(item => item.type === type && !item.deleted);
@@ -5195,9 +5211,12 @@
   function setQuickTaskbotCallButton(active) {
     const button = $('#quick-taskbot-call-toggle');
     if (!button) return;
+    const panel = $('#quick-taskbot-panel');
+    const label = active ? 'Finalizar llamada' : panel?.classList.contains('is-ended') ? 'Volver a hablar' : 'Iniciar llamada';
     button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-label', `${label} por voz`);
     button.classList.toggle('is-active', active);
-    button.querySelector('span').textContent = active ? 'Finalizar llamada' : 'Volver a hablar';
+    $('#quick-taskbot-call-label').textContent = label;
   }
 
   function stopQuickTaskbotCall(message = '') {
@@ -5215,6 +5234,7 @@
     const panel = $('#quick-taskbot-panel');
     panel?.classList.remove('is-listening', 'is-speaking');
     panel?.classList.add('is-ended');
+    $('#quick-taskbot-call-speaker').textContent = 'Tú';
     setQuickTaskbotCallButton(false);
     if (message) $('#quick-taskbot-status').textContent = message;
   }
@@ -5351,11 +5371,11 @@
     $('#quick-taskbot-transcript').textContent = '';
     $('#assist-launcher')?.setAttribute('aria-expanded', 'true');
     $('#auth-taskbot-launcher')?.setAttribute('aria-expanded', 'true');
-    app.quickTaskbotCallActive = true;
+    app.quickTaskbotCallActive = false;
     app.quickTaskbotCallBusy = false;
-    setQuickTaskbotCallButton(true);
-    $('#quick-taskbot-status').textContent = 'Solicitando acceso al micrófono…';
-    startQuickTaskbotRecognition();
+    setQuickTaskbotCallButton(false);
+    $('#quick-taskbot-call-speaker').textContent = 'Tú';
+    $('#quick-taskbot-status').textContent = 'Listo para escucharte. Pulsa «Iniciar llamada» cuando quieras.';
   }
 
   function toggleQuickTaskbotCall() {
@@ -5412,9 +5432,9 @@
     };
     recognition.onerror = event => {
       const errors = {
-        'not-allowed': 'Permite el acceso al micrófono para hablar con Taskbot.',
+        'not-allowed': 'El navegador bloqueó el micrófono. Revisa el permiso de TaskPro y vuelve a iniciar.',
         'service-not-allowed': 'El navegador no permite usar el servicio de reconocimiento de voz.',
-        'audio-capture': 'No se encontró un micrófono disponible.',
+        'audio-capture': 'No se pudo iniciar el micrófono. Comprueba el dispositivo y sus permisos.',
         network: 'Se interrumpió el servicio de dictado; intentaré reconectar.',
         'no-speech': 'No detecté voz; sigo escuchando.',
         aborted: ''
@@ -5447,6 +5467,7 @@
     if (requestId !== app.quickTaskbotRequestId || !panel || panel.classList.contains('hidden')) return;
     panel.classList.remove('is-speaking');
     panel.querySelector('.quick-taskbot-call-avatar')?.classList.remove('is-listening');
+    $('#quick-taskbot-call-speaker').textContent = 'Tú';
     app.quickTaskbotCallBusy = false;
     if (!app.quickTaskbotCallActive) return;
     $('#quick-taskbot-status').textContent = status || 'Respuesta lista. Puedes seguir hablando.';
@@ -5471,6 +5492,7 @@
       if (requestId !== app.quickTaskbotRequestId || !panel || panel.classList.contains('hidden')) return;
       panel.classList.add('is-speaking');
       panel.querySelector('.quick-taskbot-call-avatar')?.classList.add('is-listening');
+      $('#quick-taskbot-call-speaker').textContent = 'Taskbot';
       $('#quick-taskbot-status').textContent = 'Taskbot está respondiendo…';
     };
     utterance.onend = () => finishQuickTaskbotAnswer(requestId, 'Respuesta lista. Puedes seguir hablando.');
@@ -5479,11 +5501,12 @@
     window.speechSynthesis.speak(utterance);
   }
 
-  function taskbotOfflineFallback(message, mode) {
+  function taskbotOfflineFallback(message, mode, reason = '') {
     const localAnswer = answerChat(message, mode);
+    const explanation = reason ? `${reason} ` : '';
     return app.user?.settings?.language === 'en'
-      ? `Online AI has usage limits or is unavailable right now. Local response: ${localAnswer}`
-      : `La IA online tiene límites o no está disponible ahora. Respuesta local: ${localAnswer}`;
+      ? `${explanation}Taskbot used its local tools instead. ${localAnswer}`
+      : `${explanation}Taskbot usó sus herramientas locales. ${localAnswer}`;
   }
 
   async function answerQuickTaskbotByVoice(rawMessage) {
@@ -5505,7 +5528,7 @@
     } catch (error) {
       if (requestId !== app.quickTaskbotRequestId || !app.quickTaskbotCallActive) return;
       console.error('Taskbot voice request failed.', error);
-      answer = taskbotOfflineFallback(message, 'academic');
+      answer = taskbotOfflineFallback(message, 'academic', error instanceof TaskbotServiceError ? error.message : '');
     }
     if (requestId !== app.quickTaskbotRequestId || !app.quickTaskbotCallActive || panel.classList.contains('hidden')) return;
     app.miniChatController = null;
@@ -5549,9 +5572,9 @@
     <div class="chat-body">
       <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
       <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Mensaje para Taskbot</label><textarea id="chat-input" name="message" rows="1" maxlength="1200" placeholder="Escribe tu pregunta…" autocomplete="off"></textarea><button id="chat-send" type="submit" aria-label="Enviar pregunta" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Zm8 1 8-9" /></svg></button></form>
-      <label class="chat-ai-consent"><input id="chat-ai-consent" type="checkbox" checked><span>Enviar esta pregunta y el contexto reciente a Pollinations AI (externo). Recordar selección</span></label>
+      <label class="chat-ai-consent"><input id="chat-ai-consent" type="checkbox" checked><span>Enviar esta pregunta y el contexto reciente a Groq (externo). Recordar selección</span></label>
       <p class="chat-status" id="chat-status" aria-live="polite">Toca la mascota de Taskbot para iniciar una conversación por voz.</p>
-      <small class="chat-disclaimer">IA gratis con límites por IP. TaskPro intenta ocultar correos, teléfonos, documentos identificados y algunos nombres antes de enviar; aun así, no incluyas contraseñas ni datos sensibles y verifica datos importantes. <a href="https://pollinations.ai/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>. La conversación por voz puede depender de servicios externos del navegador.</small>
+      <small class="chat-disclaimer">IA online de Groq; puede tener límites. TaskPro intenta ocultar correos, teléfonos, documentos identificados y algunos nombres antes de enviar; aun así, no incluyas contraseñas ni datos sensibles y verifica datos importantes. <a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Privacidad</a>. La conversación por voz puede depender de servicios externos del navegador.</small>
     </div>`;
     document.body.append(panel);
     translateUi(panel);
@@ -5726,7 +5749,7 @@
     };
     recognition.onerror = event => {
       const errors = {
-        'not-allowed': 'Permite el acceso al micrófono para dictar tu pregunta.',
+        'not-allowed': 'El navegador bloqueó el micrófono. Revisa el permiso de TaskPro y vuelve a iniciar.',
         'service-not-allowed': 'El navegador no permite usar el servicio de dictado.',
         'no-speech': 'No se detectó voz. Inténtalo de nuevo.',
         network: 'El dictado requiere conexión en este navegador.',
@@ -5856,7 +5879,7 @@
       } catch (error) {
         if (!panel.isConnected) return;
         console.error('Taskbot request failed.', error);
-        spokenText = taskbotOfflineFallback(message, mode);
+        spokenText = taskbotOfflineFallback(message, mode, error instanceof TaskbotServiceError ? error.message : '');
         addChatBubble(spokenText, false, panel);
       } finally {
         if (panel.isConnected) {
@@ -5900,83 +5923,51 @@
     const controller = new AbortController();
     app[controllerKey] = controller;
     const timeout = window.setTimeout(() => controller.abort(), 30000);
-    const system = `Eres Taskbot, un asistente académico que también puede responder preguntas generales. Contesta directamente la pregunta más reciente y en el idioma del usuario, con claridad, brevedad y tono amable. No cambies una pregunta de cultura general por una explicación de TaskPro. Explica los cálculos con frases naturales; evita Markdown, tablas y encabezados. No inventes datos, citas, fuentes ni funciones; reconoce la incertidumbre y pide el contexto necesario. No afirmes que consultaste internet ni que viste archivos o imágenes que no se hayan enviado. No tienes acceso a cuentas ni expedientes; no solicites ni repitas nombres, documentos, teléfonos, contraseñas o códigos. TaskPro intenta ocultar algunos datos personales antes de enviar el contexto, pero esa protección no es infalible.
-
-Guía fiable de TaskPro:
-- Es una PWA local-first. Las tareas, notas, materias, instructores, calificaciones, prácticas y sesiones se guardan primero en este navegador y se sincronizan con la misma cuenta cuando hay conexión. Los adjuntos, archivos de Biblioteca y música permanecen locales.
-- En “Materias” se crean asignaturas y se asigna un instructor a cada una; se puede aplicar el mismo instructor a todas. Cada materia permite crear y consultar apuntes asociados, y las tareas se agrupan y filtran por materia.
-- Las tareas guardan prioridad, vencimiento, estimación, adjuntos y opciones de aviso. Al guardar aparecen en el calendario. Completarlas muestra una celebración de Taskbot y no exige nota ni aprobación: más tarde, desde “Notas y reportes”, se registra una calificación y se vincula con una tarea finalizada. El resultado de aprobación es opcional; los promedios usan las notas numéricas registradas.
-- “Plan del día” organiza clases, estudio, tareas, exámenes y descanso en bloques por fecha; valida que no se solapen y resume tiempo planeado y tiempo real completado por categoría. Iniciar y finalizar un bloque registra el tiempo real. El plan automático solo añade tareas pendientes de prioridad alta que vencen en el día seleccionado y evita duplicarlas.
-- La “Guía de uso” describe las funciones de la app. Taskbot puede explicar sus pasos y consultar las calificaciones/materias guardadas localmente; no inventes datos que no estén en esos registros.
-- Las notas se guardan localmente primero; Biblioteca y adjuntos admiten hasta 8 MB por archivo, la música hasta 25 MB y la foto de perfil hasta 10 MB. Los archivos se sincronizan con la cuenta autenticada hasta un total de 500 MB.
-- Hay calendario mensual y resumen semanal, búsqueda, papelera, perfil, preferencias de idioma/tema/tamaño de letra, calculadora de notas, promedios por periodo y exportación CSV/Word/impresión PDF.
-- El temporizador Pomodoro permite configurar de 1 a 1440 minutos, hace pausas de 5 minutos y una pausa larga de 15 minutos cada cuatro ciclos; conserva el historial de bloques completados y muestra a Taskbot junto a la cuenta regresiva.
-- Taskbot tiene herramientas sin conexión para operaciones aritméticas, resúmenes extractivos, preguntas/tarjetas basadas en el texto pegado y organización de tareas. Las preguntas generales usan IA externa cuando el permiso está marcado.
-- El reconocimiento de voz depende del navegador y puede requerir internet. Los avisos push pueden llegar con la app cerrada si el servidor está configurado, el usuario los activa y el dispositivo tiene conexión y permiso; se sincronizan identificadores, fechas y opciones de aviso, no títulos ni contenidos.
-- La recuperación de contraseña envía un código al Gmail verificado si el servidor tiene el servicio de correo configurado. No afirmes que los datos de estudio se sincronizan entre equipos o que TaskPro analiza fotografías.
-
-${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la aplicación basándote únicamente en esta guía. Si una función no aparece aquí, dilo con claridad.' : 'En modo General, responde también temas que no sean de TaskPro. Si una pregunta se refiere a TaskPro, usa la guía anterior y no supongas capacidades adicionales.'}`;
     const history = conversation.slice(-8).map(message => ({
       role: message.user ? 'user' : 'assistant',
       content: anonymizeTaskbotText(String(message.text).slice(0, 1200))
     }));
-    const messages = [{ role: 'system', content: system }, ...history];
     try {
-      let lastError = 'el proveedor no respondió';
-      for (const endpoint of ['https://text.pollinations.ai/openai', 'https://text.pollinations.ai/']) {
-        try {
-          const body = endpoint.endsWith('/openai')
-            ? { model: 'openai-fast', messages }
-            : { messages };
-          const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-            signal: controller.signal
-          });
-          if (!response.ok) {
-            if (response.status === 402 || response.status === 429) {
-              const retryAfter = Number(response.headers.get('Retry-After'));
-              const retryMessage = Number.isFinite(retryAfter) && retryAfter > 0
-                ? ` Inténtalo de nuevo en unos ${Math.ceil(retryAfter)} segundos.`
-                : ' Espera un poco y vuelve a intentarlo.';
-              throw new TaskbotServiceError(`El proveedor gratuito limitó las consultas por ahora; TaskPro no puede ampliar ni saltar ese límite.${retryMessage} Las herramientas offline siguen disponibles.`);
-            }
-            if (response.status === 413) throw new TaskbotServiceError('La conversación es demasiado larga. Cierra y vuelve a abrir Taskbot para iniciar una conversación nueva.');
-            lastError = response.status >= 500 ? 'el servicio está temporalmente ocupado' : 'la primera ruta de consulta falló';
-            continue;
-          }
-          const contentType = response.headers.get('Content-Type') || '';
-          let answer = '';
-          if (endpoint.endsWith('/openai') || contentType.includes('application/json')) {
-            const payload = await response.json();
-            if (payload.error) {
-              lastError = 'el servicio rechazó la consulta';
-              continue;
-            }
-            answer = payload.choices?.[0]?.message?.content || '';
-          } else {
-            answer = await response.text();
-          }
-          if (typeof answer === 'string' && answer.trim()) {
-            const result = cleanTaskbotOnlineAnswer(answer);
-            if (!result) {
-              lastError = 'la respuesta no tenía contenido utilizable';
-              continue;
-            }
-            if (cacheKey) {
-              app.chatAnswerCache.set(cacheKey, result);
-              if (app.chatAnswerCache.size > 50) app.chatAnswerCache.delete(app.chatAnswerCache.keys().next().value);
-            }
-            return result;
-          }
-          lastError = 'el servicio devolvió una respuesta vacía';
-        } catch (error) {
-          if (error.name === 'AbortError' || error instanceof TaskbotServiceError) throw error;
-          lastError = error.name === 'TypeError' ? 'falló la conexión' : 'hubo un problema de comunicación';
-        }
+      const token = app.adminSessionToken || app.user?.syncToken || '';
+      if (!token) {
+        throw new TaskbotServiceError('Inicia sesión y sincroniza tu cuenta para usar la IA online.');
       }
-      throw new TaskbotServiceError(`La IA externa no está disponible por ahora: ${lastError}. Inténtalo de nuevo más tarde; las herramientas sin conexión siguen disponibles.`);
+      const response = await fetch('./api/taskbot.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        cache: 'no-store',
+        body: JSON.stringify({ mode, messages: history }),
+        signal: controller.signal
+      });
+      let payload;
+      try {
+        payload = await response.json();
+      } catch {
+        throw new TaskbotServiceError('El servicio de IA online devolvió una respuesta no válida.');
+      }
+      if (!response.ok) {
+        throw new TaskbotServiceError(payload.error || `La IA online no respondió correctamente (${response.status}).`);
+      }
+      const result = cleanTaskbotOnlineAnswer(payload.answer);
+      if (!result) {
+        throw new TaskbotServiceError('La IA online no devolvió una respuesta utilizable.');
+      }
+      if (cacheKey) {
+        app.chatAnswerCache.set(cacheKey, result);
+        if (app.chatAnswerCache.size > 50) app.chatAnswerCache.delete(app.chatAnswerCache.keys().next().value);
+      }
+      return result;
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        throw new TaskbotServiceError('La consulta a la IA online tardó demasiado. Inténtalo de nuevo.');
+      }
+      if (error instanceof TaskbotServiceError) throw error;
+      console.error('Taskbot Groq request failed.', error);
+      throw new TaskbotServiceError('No se pudo conectar con la IA online.');
     } finally {
       window.clearTimeout(timeout);
       if (app[controllerKey] === controller) app[controllerKey] = null;
@@ -6742,6 +6733,13 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     window.addEventListener('online', () => {
       app.syncState = '';
       updateSyncStatus();
+      if (app.user && (app.user.requiresOnlineLogin || (app.user.emailVerified && !app.user.syncToken))) {
+        handleRevokedCloudSession(app.user).catch(error => {
+          console.error('TaskPro could not close the invalidated session.', error);
+          showAuthMessage('La sesión de este dispositivo ya no es válida. Inicia sesión de nuevo para sincronizar.');
+        });
+        return;
+      }
       if (app.user?.syncToken) {
         startCloudSyncPolling();
         syncRemoteRecords();
@@ -6809,13 +6807,20 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       app.user = await storeRequest('users', 'get', savedDoc);
       if (app.user) {
         app.user.role = 'student';
+        if (app.user.emailVerified && !app.user.syncToken && navigator.onLine) {
+          await handleRevokedCloudSession(app.user);
+          return;
+        }
         if (app.user.syncToken && navigator.onLine) {
           try {
             const session = await authRequest('session-role', {}, app.user.syncToken);
             app.user.role = session.role === 'admin' ? 'admin' : 'student';
             await storeRequest('users', 'put', app.user);
           } catch (error) {
-            app.user.syncToken = error.status === 401 ? '' : app.user.syncToken;
+            if (error.status === 401) {
+              await handleRevokedCloudSession(app.user);
+              return;
+            }
             await storeRequest('users', 'put', app.user);
           }
         }

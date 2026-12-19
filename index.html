@@ -9,8 +9,8 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="taskpro-icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="taskpro-icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=79">
-  <script src="app.js?v=79" defer></script>
+  <link rel="stylesheet" href="styles.css?v=82">
+  <script src="app.js?v=82" defer></script>
 </head>
 <body>
   <main id="auth" class="auth-screen">
@@ -156,21 +156,23 @@
   </div>
   <section id="quick-taskbot-panel" class="quick-taskbot-panel hidden" role="dialog" aria-modal="false" aria-labelledby="quick-taskbot-title">
     <header class="quick-taskbot-head">
-      <div><small>ASISTENTE DE VOZ</small><strong id="quick-taskbot-title">Habla con Taskbot</strong></div>
+      <div><small>TASKPRO · ASISTENTE DE VOZ</small><strong id="quick-taskbot-title">Taskbot</strong></div>
       <button id="quick-taskbot-close" class="quick-taskbot-close" type="button" aria-label="Cerrar llamada">×</button>
     </header>
     <div class="quick-taskbot-stage">
       <span class="quick-taskbot-call-avatar assistant-drone-avatar taskbot-mascot__frame" data-mascot-frame aria-hidden="true"></span>
-      <p id="quick-taskbot-status" class="quick-taskbot-status" role="status" aria-live="polite">Preparando el micrófono…</p>
+      <p id="quick-taskbot-status" class="quick-taskbot-status" role="status" aria-live="polite">Listo para escucharte. Pulsa «Iniciar llamada» cuando quieras.</p>
       <p id="quick-taskbot-transcript" class="quick-taskbot-transcript" aria-live="polite"></p>
       <div class="quick-taskbot-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <span id="quick-taskbot-call-speaker" class="quick-taskbot-call-speaker">Tú</span>
+      <button id="quick-taskbot-call-toggle" class="quick-taskbot-call-toggle" type="button" aria-pressed="false" aria-label="Iniciar conversación por voz">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.8 9 3.2l2 4.8-2 1.4a14.5 14.5 0 0 0 5.6 5.6l1.4-2 4.8 2-.6 2.4a2 2 0 0 1-2 1.5A15.4 15.4 0 0 1 5.1 5.8a2 2 0 0 1 1.5-2Z"/></svg>
+      </button>
+      <span id="quick-taskbot-call-label" class="quick-taskbot-call-label">Iniciar llamada</span>
     </div>
     <footer class="quick-taskbot-controls">
-      <label class="quick-taskbot-consent"><input id="quick-taskbot-ai-consent" type="checkbox" checked><span>Permitir IA online para preguntas que Taskbot no pueda responder localmente. TaskPro intenta ocultar algunos datos personales antes de enviarlas.</span></label>
-      <button id="quick-taskbot-call-toggle" class="quick-taskbot-call-toggle" type="button" aria-pressed="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.8 9 3.2l2 4.8-2 1.4a14.5 14.5 0 0 0 5.6 5.6l1.4-2 4.8 2-.6 2.4a2 2 0 0 1-2 1.5A15.4 15.4 0 0 1 5.1 5.8a2 2 0 0 1 1.5-2Z"/></svg>
-        <span>Finalizar llamada</span>
-      </button>
+      <label class="quick-taskbot-consent"><input id="quick-taskbot-ai-consent" type="checkbox" checked><span>Permitir IA online de Groq para preguntas que Taskbot no pueda responder localmente. TaskPro intenta ocultar algunos datos personales antes de enviarlas; el servicio puede tener límites.</span></label>
+      <p class="quick-taskbot-privacy">Al usar el micrófono, tu voz se transcribe con el servicio del dispositivo o navegador y el texto se envía a Taskbot.</p>
     </footer>
     <button class="quick-taskbot-resize quick-taskbot-resize--nw" type="button" data-quick-taskbot-resize="nw" aria-label="Cambiar tamaño desde la esquina superior izquierda"></button>
     <button class="quick-taskbot-resize quick-taskbot-resize--ne" type="button" data-quick-taskbot-resize="ne" aria-label="Cambiar tamaño desde la esquina superior derecha"></button>
