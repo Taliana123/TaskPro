@@ -4150,13 +4150,29 @@
     return settings.largeText ? 'large' : 'medium';
   }
 
+  function taskbotHeaderInk(backgroundColor) {
+    const luminance = [0.2126, 0.7152, 0.0722].reduce((total, weight, index) => {
+      const channel = parseInt(backgroundColor.slice(1 + index * 2, 3 + index * 2), 16) / 255;
+      const linearChannel = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      return total + linearChannel * weight;
+    }, 0);
+    return luminance > 0.179 ? '#000000' : '#ffffff';
+  }
+
   function applyVisualPreferences(settings = app.user?.settings || {}) {
     const font = FONT_OPTIONS.find(option => option.id === settings.fontFamily) || FONT_OPTIONS[0];
     document.body.dataset.textSize = textSizePreference(settings);
     document.documentElement.style.setProperty('--app-font', font.family);
     const color = /^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '') ? settings.backgroundColor : '';
-    if (color) document.documentElement.style.setProperty('--user-background-color', color);
-    else document.documentElement.style.removeProperty('--user-background-color');
+    if (color) {
+      document.documentElement.style.setProperty('--user-background-color', color);
+      document.documentElement.style.setProperty('--taskbot-header-background', color);
+      document.documentElement.style.setProperty('--taskbot-header-ink', taskbotHeaderInk(color));
+    } else {
+      document.documentElement.style.removeProperty('--user-background-color');
+      document.documentElement.style.removeProperty('--taskbot-header-background');
+      document.documentElement.style.removeProperty('--taskbot-header-ink');
+    }
     const savedImage = typeof settings.backgroundImage === 'string'
       && settings.backgroundImage.length <= MAX_BACKGROUND_IMAGE_SIZE * 1.5 + 128
       && BACKGROUND_IMAGE_PATTERN.test(settings.backgroundImage)
