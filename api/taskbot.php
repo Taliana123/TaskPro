@@ -30,6 +30,32 @@ $accountStatement = $db->prepare(
 $accountStatement->execute([$document]);
 $account = $accountStatement->fetch() ?: [];
 
+function taskproTaskbotApiKey(): string
+{
+    $apiKey = getenv('GROQ_API_KEY');
+    if ($apiKey === false || trim($apiKey) === '') {
+        $configPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'taskpro-groq-config.php';
+        if (!is_file($configPath)) {
+            return '';
+        }
+
+        $config = require $configPath;
+        if (!is_array($config) || !is_string($config['groq_api_key'] ?? null)) {
+            error_log('TaskPro Taskbot private Groq configuration is invalid.');
+            return '';
+        }
+        $apiKey = $config['groq_api_key'];
+    }
+
+    $apiKey = trim($apiKey);
+    if (preg_match('/^[A-Za-z0-9_-]{20,256}$/D', $apiKey) !== 1) {
+        error_log('TaskPro Taskbot Groq API key has an invalid format.');
+        return '';
+    }
+
+    return $apiKey;
+}
+
 function taskproTaskbotAnonymize(string $text, string $document, array $account): string
 {
     $text = preg_replace('/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i', '[correo omitido]', $text) ?? $text;
@@ -77,12 +103,11 @@ if ($history === [] || $history[array_key_last($history)]['role'] !== 'user') {
     pushResponse(400, ['error' => 'La conversación debe terminar con una pregunta.']);
 }
 
-$apiKey = getenv('GROQ_API_KEY');
-if ($apiKey === false || trim($apiKey) === '') {
+$apiKey = taskproTaskbotApiKey();
+if ($apiKey === '') {
     error_log('TaskPro Taskbot Groq API key is not configured.');
     pushResponse(503, ['error' => 'La IA online de Taskbot no está configurada en el servidor.']);
 }
-$apiKey = trim($apiKey);
 $model = getenv('GROQ_MODEL') ?: 'openai/gpt-oss-120b';
 if (strlen($model) > 120 || preg_match('/^[A-Za-z0-9._\/-]+$/', $model) !== 1) {
     error_log('TaskPro Taskbot Groq model configuration is invalid.');

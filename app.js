@@ -5854,12 +5854,7 @@
     const message = String(rawMessage || '').trim();
     if (!message || input.disabled) return;
     const mode = app.mode;
-    const useOnlineAI = shouldUseOnlineAI(message, mode);
-    if (useOnlineAI && !panel.querySelector('#chat-ai-consent').checked) {
-      panel.querySelector('#chat-status').textContent = 'Activa el permiso de IA online para esta pregunta. No compartas datos privados.';
-      if (app.voiceAwaitingReply) stopVoiceConversation(panel, 'Activa el permiso para IA online antes de preguntar.');
-      return;
-    }
+    const useOnlineAI = panel.querySelector('#chat-ai-consent').checked;
     const voiceReply = app.voiceConversation && app.voiceAwaitingReply;
     input.value = '';
     input.style.height = '';
@@ -5899,18 +5894,6 @@
         }
       }
     }, 250);
-  }
-
-  function shouldUseOnlineAI(message, mode) {
-    const normalized = normalizeChatText(message);
-    if (/^(?:hola|buenas(?: tardes| noches)?|buenos dias|gracias|ayuda)[!.,\s]*$/.test(normalized)) return false;
-    if (extractArithmeticExpression(message)) return false;
-    if (mode !== 'taskpro' && answerKnownGeneral(normalized)) return false;
-    if (/^\s*(?:por favor\s+)?(?:resumir|resume|resumen|tarjetas?|flashcards?|preguntas?|quiz|repaso)\b/i.test(message)
-      && extractStudyText(message).length >= 45) return false;
-    if (/(?:plan|organiza|primero|priori)/.test(normalized) && /\bmis tareas\b|\bmis actividades\b/.test(normalized)) return false;
-    if (mode === 'taskpro') return answerChat(message, mode).startsWith('No estoy seguro de cómo resolver esa pregunta');
-    return true;
   }
 
   async function requestTaskbotOnline(mode = app.mode, messageHistory = app.chatMessages, controllerKey = 'chatController') {

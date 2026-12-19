@@ -1,4 +1,4 @@
-const CACHE = 'taskpro-shell-v82';
+const CACHE = 'taskpro-shell-v83';
 const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon.svg', './taskpro-icon-192.png', './taskpro-icon-512.png', './taskpro-share-qr.png', './sena-logo.png', './drone-directions.webp', './drone-reactions.webp', './study-robot.gif', './study-robot-focus.gif', './pomodoro-robot.gif', './task-completed.gif', './task-empty-mascot.png', './prettyjohn1-soft-499242.mp3'];
 
 self.addEventListener('install', event => {

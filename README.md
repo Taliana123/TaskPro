@@ -73,7 +73,26 @@ El dominio Gmail se valida al registrarse. Para recuperar la contraseña se requ
 
 ## IA online de Taskbot
 
-El endpoint autenticado `api/taskbot.php` requiere que el proceso PHP de Alwaysdata tenga `GROQ_API_KEY` configurada como variable de entorno; la clave nunca se incluye en el repositorio ni se envía al navegador. Opcionalmente, `GROQ_MODEL` selecciona el modelo; el predeterminado coincide con Eduturnos (`openai/gpt-oss-120b`). Configura estas variables en el entorno de ejecución del sitio PHP en Alwaysdata, no solo en una sesión SSH. Taskbot las valida en cada consulta; si falta la clave o Groq aplica un límite, la interfaz muestra el error y ofrece sus herramientas locales. No existe una opción para garantizar consultas ilimitadas ni respuestas idénticas a Eduturnos.
+El endpoint autenticado `api/taskbot.php` usa Groq con el mismo modelo predeterminado que Eduturnos (`openai/gpt-oss-120b`). Puedes configurar `GROQ_API_KEY` en las variables de entorno del sitio PHP o guardarla de forma privada fuera de `www` con el procedimiento siguiente. Nunca incluyas la clave en Git ni en el navegador. `GROQ_MODEL` es opcional. En ambos chats, las preguntas se envían a Groq cuando está activado el consentimiento de IA online; al desactivarlo o perder conexión, se usan las herramientas locales. El plan gratuito de Groq tiene límites y puede rechazar temporalmente consultas; no se pueden garantizar respuestas ilimitadas ni idénticas a Eduturnos.
+
+1. Crea una clave gratuita desde [Groq Console](https://console.groq.com/keys). No la compartas por el chat ni la guardes en el repositorio.
+2. Conéctate por SSH a Alwaysdata y ejecuta:
+
+   ```sh
+   cd /home/taskpro/www
+   read -r -s -p 'Pega la clave API de Groq: ' GROQ_API_KEY
+   printf '\n'
+   export GROQ_API_KEY
+   php scripts/configure-taskbot.php
+   resultado=$?
+   unset GROQ_API_KEY
+   if [ "$resultado" -ne 0 ]; then
+     echo 'No se pudo guardar la clave; revisa el mensaje sin compartir la clave.'
+     exit "$resultado"
+   fi
+   ```
+
+   El instalador deja la clave en `~/taskpro-groq-config.php`, fuera de la carpeta pública, con permisos privados. Para cambiarla, repite el procedimiento. Tras guardarla, los mensajes escritos y de voz usan el mismo endpoint autenticado.
 
 ## Activar avisos push en Alwaysdata
 

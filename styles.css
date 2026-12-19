@@ -699,7 +699,7 @@ h1, h2, h3, p { margin-top: 0; }
 body.chat-open::before { position: fixed; z-index: 19; inset: 0; background: rgba(15, 35, 67, .42); content: ""; }
 body.has-user-background-image .chat-panel { background-image: linear-gradient(rgba(255,255,255,.82), rgba(255,255,255,.82)), var(--user-background-image); }
 body.dark.has-user-background-image .chat-panel { background-image: linear-gradient(rgba(23,29,41,.84), rgba(23,29,41,.84)), var(--user-background-image); }
-.chat-head { display: flex; align-items: center; gap: 9px; min-height: 88px; border: 0; border-bottom: 1px solid rgba(255,255,255,.18); padding: 8px 14px; background: #2458e8; color: #fff; cursor: grab; touch-action: none; }
+.chat-head { display: flex; align-items: center; gap: 9px; min-height: 88px; border: 0; border-bottom: 1px solid rgba(255,255,255,.18); padding: 8px 14px; background: linear-gradient(110deg, #7952d2, #9272dc); color: #fff; cursor: grab; touch-action: none; }
 .chat-brand { display: grid; flex: 1 1 auto; gap: 4px; min-width: 0; }
 .chat-brand strong { color: #fff; font-size: var(--tp-font-16, 16px); letter-spacing: .04em; }
 .chat-brand small { color: #e6edff; font-size: var(--tp-font-10, 10px); line-height: 1.35; }
@@ -924,7 +924,7 @@ body.dark .welcome-note { border-color: var(--line); background: rgba(31,39,54,.
 body.dark .home-taskbot-card { border-color: var(--line); background: linear-gradient(110deg, #293f3c, #37344e); }
 body.dark .home-taskbot-avatar { background: rgba(31,39,54,.82); }
 body.dark .page-back { border-color: var(--line); background: var(--surface); color: var(--purple); }
-body.dark .chat-head { border-color: var(--line); background: linear-gradient(110deg, #183b6b, #214f87); color: #fff; }
+body.dark .chat-head { border-color: var(--line); background: linear-gradient(110deg, #563f91, #7055b4); color: #fff; }
 body.dark .chat-brand strong { color: #fff; }
 body.dark .chat-brand small { color: #e6edff; }
 body.dark .chat-bot-avatar, body.dark .chat-message-avatar { border-color: var(--line); background-color: var(--surface); }
