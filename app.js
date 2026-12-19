@@ -1059,8 +1059,15 @@
   function showAuthMessage(text, success = false) {
     const box = $('#auth-message');
     box.textContent = text;
-    box.classList.remove('hidden', 'success');
+    box.classList.remove('hidden', 'success', 'pending');
     if (success) box.classList.add('success');
+  }
+
+  function showAuthPending(text) {
+    const box = $('#auth-message');
+    box.textContent = text;
+    box.classList.remove('hidden', 'success');
+    box.classList.add('pending');
   }
 
   function setAuthFieldError(input, message) {
@@ -2151,6 +2158,7 @@
   }
 
   function showForgotPassword() {
+    $('.auth-form-wrap').classList.add('is-recovery');
     $('#auth-tabs').classList.add('hidden');
     $('#login-form').classList.add('hidden');
     $('#register-form').classList.add('hidden');
@@ -2165,6 +2173,12 @@
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
     const email = form.elements.namedItem('email').value.trim().toLowerCase();
+    const button = form.querySelector('button[type="submit"]');
+    const originalLabel = button.innerHTML;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = 'Enviando código…';
+    showAuthPending('Conectando con el servidor de correo…');
     try {
       const result = await authRequest('request-reset', { email });
       $('#reset-form').elements.namedItem('email').value = email;
@@ -2176,6 +2190,31 @@
       showAuthMessage(result.message, true);
     } catch (error) {
       showAuthMessage(error.message);
+    } finally {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+      button.innerHTML = originalLabel;
+    }
+  }
+
+  async function resendPasswordResetCode() {
+    const button = $('#resend-reset-code');
+    if (button.disabled) return;
+    const email = $('#reset-form').elements.namedItem('email').value.trim().toLowerCase();
+    const originalLabel = button.textContent;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = 'Enviando código…';
+    showAuthPending('Conectando con el servidor de correo…');
+    try {
+      const result = await authRequest('request-reset', { email });
+      showAuthMessage(result.message, true);
+    } catch (error) {
+      showAuthMessage(error.message);
+    } finally {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+      button.textContent = originalLabel;
     }
   }
 
@@ -2262,6 +2301,7 @@
 
   function switchAuth(tab) {
     const login = tab === 'login';
+    $('.auth-form-wrap').classList.remove('is-recovery');
     $('#admin-pin').value = '';
     $('#auth-tabs').classList.remove('hidden');
     $('#login-form').classList.toggle('hidden', !login);
@@ -5341,6 +5381,10 @@
       stopQuickTaskbotCall('El reconocimiento de voz no está disponible en este navegador.');
       return;
     }
+    if (!window.isSecureContext) {
+      stopQuickTaskbotCall('El micrófono requiere una conexión segura. Abre TaskPro con su dirección HTTPS.');
+      return;
+    }
     const recognition = new Recognition();
     recognition.lang = app.user?.settings?.language === 'en' ? 'en-US' : 'es-CO';
     recognition.continuous = false;
@@ -5435,6 +5479,13 @@
     window.speechSynthesis.speak(utterance);
   }
 
+  function taskbotOfflineFallback(message, mode) {
+    const localAnswer = answerChat(message, mode);
+    return app.user?.settings?.language === 'en'
+      ? `Online AI has usage limits or is unavailable right now. Local response: ${localAnswer}`
+      : `La IA online tiene límites o no está disponible ahora. Respuesta local: ${localAnswer}`;
+  }
+
   async function answerQuickTaskbotByVoice(rawMessage) {
     const panel = $('#quick-taskbot-panel');
     const message = String(rawMessage || '').trim();
@@ -5454,11 +5505,7 @@
     } catch (error) {
       if (requestId !== app.quickTaskbotRequestId || !app.quickTaskbotCallActive) return;
       console.error('Taskbot voice request failed.', error);
-      answer = error instanceof TaskbotServiceError
-        ? error.message
-        : error.name === 'AbortError'
-          ? 'La consulta tardó demasiado. Inténtalo de nuevo.'
-          : 'No pude conectar con la IA online. Revisa internet; las herramientas locales siguen disponibles.';
+      answer = taskbotOfflineFallback(message, 'academic');
     }
     if (requestId !== app.quickTaskbotRequestId || !app.quickTaskbotCallActive || panel.classList.contains('hidden')) return;
     app.miniChatController = null;
@@ -5504,7 +5551,7 @@
       <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Mensaje para Taskbot</label><textarea id="chat-input" name="message" rows="1" maxlength="1200" placeholder="Escribe tu pregunta…" autocomplete="off"></textarea><button id="chat-send" type="submit" aria-label="Enviar pregunta" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Zm8 1 8-9" /></svg></button></form>
       <label class="chat-ai-consent"><input id="chat-ai-consent" type="checkbox" checked><span>Enviar esta pregunta y el contexto reciente a Pollinations AI (externo). Recordar selección</span></label>
       <p class="chat-status" id="chat-status" aria-live="polite">Toca la mascota de Taskbot para iniciar una conversación por voz.</p>
-      <small class="chat-disclaimer">IA gratis con límites por IP; no incluyas datos privados y verifica datos importantes. <a href="https://pollinations.ai/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>. La conversación por voz puede depender de servicios externos del navegador.</small>
+      <small class="chat-disclaimer">IA gratis con límites por IP. TaskPro intenta ocultar correos, teléfonos, documentos identificados y algunos nombres antes de enviar; aun así, no incluyas contraseñas ni datos sensibles y verifica datos importantes. <a href="https://pollinations.ai/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>. La conversación por voz puede depender de servicios externos del navegador.</small>
     </div>`;
     document.body.append(panel);
     translateUi(panel);
@@ -5648,6 +5695,10 @@
     const status = panel.querySelector('#chat-status');
     if (!Recognition) {
       stopVoiceConversation(panel, 'El micrófono no está disponible en este navegador. Escribe tu pregunta.');
+      return;
+    }
+    if (!window.isSecureContext) {
+      stopVoiceConversation(panel, 'El micrófono requiere una conexión segura. Abre TaskPro con su dirección HTTPS.');
       return;
     }
     const recognition = new Recognition();
@@ -5805,11 +5856,7 @@
       } catch (error) {
         if (!panel.isConnected) return;
         console.error('Taskbot request failed.', error);
-        spokenText = error instanceof TaskbotServiceError
-          ? error.message
-          : error.name === 'AbortError'
-            ? 'La consulta tardó demasiado. Inténtalo de nuevo.'
-            : 'No pude conectar con la IA online. Revisa internet; las herramientas locales siguen disponibles.';
+        spokenText = taskbotOfflineFallback(message, mode);
         addChatBubble(spokenText, false, panel);
       } finally {
         if (panel.isConnected) {
@@ -5853,7 +5900,7 @@
     const controller = new AbortController();
     app[controllerKey] = controller;
     const timeout = window.setTimeout(() => controller.abort(), 30000);
-    const system = `Eres Taskbot, un asistente académico que también puede responder preguntas generales. Contesta directamente la pregunta más reciente y en el idioma del usuario, con claridad y tono amable. No cambies una pregunta de cultura general por una explicación de TaskPro. Explica los cálculos con frases naturales; no uses encabezados como “Solución local paso a paso”. No inventes datos, citas, fuentes ni funciones; reconoce la incertidumbre y pide el contexto necesario. No afirmes que consultaste internet ni que viste archivos o imágenes que no se hayan enviado.
+    const system = `Eres Taskbot, un asistente académico que también puede responder preguntas generales. Contesta directamente la pregunta más reciente y en el idioma del usuario, con claridad, brevedad y tono amable. No cambies una pregunta de cultura general por una explicación de TaskPro. Explica los cálculos con frases naturales; evita Markdown, tablas y encabezados. No inventes datos, citas, fuentes ni funciones; reconoce la incertidumbre y pide el contexto necesario. No afirmes que consultaste internet ni que viste archivos o imágenes que no se hayan enviado. No tienes acceso a cuentas ni expedientes; no solicites ni repitas nombres, documentos, teléfonos, contraseñas o códigos. TaskPro intenta ocultar algunos datos personales antes de enviar el contexto, pero esa protección no es infalible.
 
 Guía fiable de TaskPro:
 - Es una PWA local-first. Las tareas, notas, materias, instructores, calificaciones, prácticas y sesiones se guardan primero en este navegador y se sincronizan con la misma cuenta cuando hay conexión. Los adjuntos, archivos de Biblioteca y música permanecen locales.
@@ -5871,7 +5918,7 @@ Guía fiable de TaskPro:
 ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la aplicación basándote únicamente en esta guía. Si una función no aparece aquí, dilo con claridad.' : 'En modo General, responde también temas que no sean de TaskPro. Si una pregunta se refiere a TaskPro, usa la guía anterior y no supongas capacidades adicionales.'}`;
     const history = conversation.slice(-8).map(message => ({
       role: message.user ? 'user' : 'assistant',
-      content: String(message.text).slice(0, 1200)
+      content: anonymizeTaskbotText(String(message.text).slice(0, 1200))
     }));
     const messages = [{ role: 'system', content: system }, ...history];
     try {
@@ -5912,7 +5959,11 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
             answer = await response.text();
           }
           if (typeof answer === 'string' && answer.trim()) {
-            const result = answer.trim();
+            const result = cleanTaskbotOnlineAnswer(answer);
+            if (!result) {
+              lastError = 'la respuesta no tenía contenido utilizable';
+              continue;
+            }
             if (cacheKey) {
               app.chatAnswerCache.set(cacheKey, result);
               if (app.chatAnswerCache.size > 50) app.chatAnswerCache.delete(app.chatAnswerCache.keys().next().value);
@@ -5930,6 +5981,45 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
       window.clearTimeout(timeout);
       if (app[controllerKey] === controller) app[controllerKey] = null;
     }
+  }
+
+  function anonymizeTaskbotText(value) {
+    let text = String(value || '');
+    text = text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[correo omitido]');
+    text = text.replace(
+      /\b((?:(?:documento|c[eé]dula|identificaci[oó]n)(?:\s+(?:CC|TI))?|CC|TI|ID)\s*(?:(?:n[uú]mero|nro\.?|#|:|es)\s*)?)\d[\d .-]{3,14}\b/gi,
+      '$1[número omitido]'
+    );
+    text = text.replace(/\b((?:celular|tel[eé]fono|m[oó]vil|whatsapp)\s*(?::|es)?\s*)\+?\d[\d ().-]{5,}\d/gi, '$1[número omitido]');
+    text = text.replace(/(?<!\w)(?:\+?57[\s.-]?)?3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)/g, '[teléfono omitido]');
+    text = text.replace(
+      /\b((?:[Mm]i (?:hijo|hija)|[Ee]l estudiante|[Ll]a estudiante|[Ee]l docente|[Ll]a docente|estudiante|docente|profesor(?:a)?)\s+)([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){0,2})\b/g,
+      '$1[persona omitida]'
+    );
+    const fullName = [app.user?.firstName, app.user?.lastName].filter(Boolean).join(' ').trim();
+    if (fullName.length >= 5) {
+      const escapedName = fullName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      text = text.replace(new RegExp(escapedName, 'gi'), '[persona omitida]');
+    }
+    return text;
+  }
+
+  function cleanTaskbotOnlineAnswer(value) {
+    const lines = String(value || '').replace(/\r\n?/g, '\n').split('\n');
+    const cleaned = lines.map(line => {
+      let text = line.trim();
+      if (!text) return '';
+      text = text.replace(/^(?:(?:\*\*|__)\s*)?[-*+]\s+/, '');
+      text = text.replace(/^\d+[.)]\s+/, '');
+      text = text.replace(/^#{1,3}\s+/, '');
+      text = text.replace(/^```(?:\w+)?\s*$/, '');
+      if (/^[*_#=-]{3,}$/.test(text)) return '';
+      text = text.replace(/\*\*(.+?)\*\*|__(.+?)__/g, '$1$2');
+      text = text.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '$1');
+      text = text.replace(/`([^`]+)`/g, '$1');
+      return text;
+    }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    return cleaned.slice(0, 4000);
   }
 
   function normalizeChatText(value) {
@@ -6465,26 +6555,29 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
   async function init() {
     initMascotGaze();
     initMobileSidebarGestures();
-    const loginPassword = $('#login-form input[name="password"]');
-    const passwordReveal = $('#login-password-reveal');
-    const syncLoginPasswordReveal = () => {
-      passwordReveal.hidden = !loginPassword.value;
-      if (!loginPassword.value) {
-        loginPassword.type = 'password';
-        passwordReveal.setAttribute('aria-pressed', 'false');
-        passwordReveal.setAttribute('aria-label', 'Mostrar contraseña');
-      }
-    };
-    loginPassword.addEventListener('input', syncLoginPasswordReveal);
-    loginPassword.addEventListener('focus', syncLoginPasswordReveal);
-    $('#login-form').addEventListener('reset', () => window.setTimeout(syncLoginPasswordReveal, 0));
-    passwordReveal.addEventListener('click', () => {
-      if (!loginPassword.value) return;
-      const reveal = loginPassword.type === 'password';
-      loginPassword.type = reveal ? 'text' : 'password';
-      passwordReveal.setAttribute('aria-pressed', String(reveal));
-      passwordReveal.setAttribute('aria-label', reveal ? 'Ocultar contraseña' : 'Mostrar contraseña');
-      loginPassword.focus();
+    $$('.auth-password-control').forEach(control => {
+      const password = control.querySelector('input');
+      const revealButton = control.querySelector('.password-reveal');
+      const syncRevealButton = () => {
+        revealButton.hidden = !password.value;
+        if (!password.value) {
+          password.type = 'password';
+          revealButton.setAttribute('aria-pressed', 'false');
+          revealButton.setAttribute('aria-label', 'Mostrar contraseña');
+        }
+      };
+      password.addEventListener('input', syncRevealButton);
+      password.addEventListener('focus', syncRevealButton);
+      password.form.addEventListener('reset', () => window.setTimeout(syncRevealButton, 0));
+      revealButton.addEventListener('click', () => {
+        if (!password.value) return;
+        const reveal = password.type === 'password';
+        password.type = reveal ? 'text' : 'password';
+        revealButton.setAttribute('aria-pressed', String(reveal));
+        revealButton.setAttribute('aria-label', reveal ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        password.focus();
+      });
+      syncRevealButton();
     });
     try {
       app.db = await openDatabase();
@@ -6505,6 +6598,7 @@ ${mode === 'taskpro' ? 'En modo TaskPro, céntrate en explicar cómo se usa la a
     phoneInput.addEventListener('blur', () => formatPhoneInput(phoneInput, true));
     phoneInput.addEventListener('invalid', () => formatPhoneInput(phoneInput, true));
     $('#forgot-password').addEventListener('click', showForgotPassword);
+    $('#resend-reset-code').addEventListener('click', () => resendPasswordResetCode().catch(error => showAuthMessage(`No se pudo reenviar el código: ${error.message}`)));
     $$('[data-auth-action="show-login"]').forEach(button => button.addEventListener('click', () => switchAuth('login')));
     $('#login-form').addEventListener('submit', event => login(event).catch(error => showAuthMessage(`No se pudo iniciar sesión: ${error.message}`)));
     $('#admin-pin').addEventListener('input', event => { event.currentTarget.value = event.currentTarget.value.replace(/\D/g, '').slice(0, 4); });

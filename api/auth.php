@@ -799,7 +799,7 @@ function taskproAuthHandle(PDO $db, array $authConfig, array $data, string $acti
             }
             throw $error;
         }
-        pushResponse(200, ['message' => 'Si el correo está asociado a una cuenta verificada, recibirás un código en unos minutos.']);
+        pushResponse(200, ['message' => 'Si el correo está asociado a una cuenta verificada, revisa tu bandeja principal y spam. Si necesitas otro código, podrás solicitarlo después de un minuto.']);
     }
 
     if ($action === 'reset-password') {

@@ -9,8 +9,8 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="taskpro-icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="taskpro-icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=77">
-  <script src="app.js?v=77" defer></script>
+  <link rel="stylesheet" href="styles.css?v=79">
+  <script src="app.js?v=79" defer></script>
 </head>
 <body>
   <main id="auth" class="auth-screen">
@@ -67,9 +67,10 @@
           <p>Ingresa el código enviado a tu correo. Vence en 10 minutos.</p>
           <input name="email" type="hidden">
           <label>Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{6}"></label>
-          <label>Nueva contraseña<input name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="64" pattern="[A-Za-z0-9]{10,64}" placeholder="10 a 64 letras o números"></label>
-          <label>Confirma la contraseña<input name="confirmation" type="password" autocomplete="new-password" required minlength="10" maxlength="64" pattern="[A-Za-z0-9]{10,64}"></label>
+          <label>Nueva contraseña<span class="auth-password-control"><input name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="64" pattern="[A-Za-z0-9]{10,64}" placeholder="10 a 64 letras o números"><button id="reset-password-reveal" class="password-reveal" type="button" aria-label="Mostrar contraseña" aria-pressed="false" hidden><svg class="icon-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/><path class="password-eye-slash" d="m4 4 16 16"/></svg></button></span></label>
+          <label>Confirma la contraseña<span class="auth-password-control"><input name="confirmation" type="password" autocomplete="new-password" required minlength="10" maxlength="64" pattern="[A-Za-z0-9]{10,64}"><button id="reset-confirmation-reveal" class="password-reveal" type="button" aria-label="Mostrar contraseña" aria-pressed="false" hidden><svg class="icon-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/><path class="password-eye-slash" d="m4 4 16 16"/></svg></button></span></label>
           <button class="button button-primary button-wide" type="submit">Restablecer contraseña <span>→</span></button>
+          <button id="resend-reset-code" class="auth-inline-link auth-return" type="button">Reenviar código</button>
           <button class="auth-inline-link auth-return" type="button" data-auth-action="show-login">Volver a iniciar sesión</button>
         </form>
         <form id="register-form" class="auth-form hidden">
@@ -165,7 +166,7 @@
       <div class="quick-taskbot-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
     <footer class="quick-taskbot-controls">
-      <label class="quick-taskbot-consent"><input id="quick-taskbot-ai-consent" type="checkbox" checked><span>Permitir IA online para preguntas que Taskbot no pueda responder localmente.</span></label>
+      <label class="quick-taskbot-consent"><input id="quick-taskbot-ai-consent" type="checkbox" checked><span>Permitir IA online para preguntas que Taskbot no pueda responder localmente. TaskPro intenta ocultar algunos datos personales antes de enviarlas.</span></label>
       <button id="quick-taskbot-call-toggle" class="quick-taskbot-call-toggle" type="button" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.8 9 3.2l2 4.8-2 1.4a14.5 14.5 0 0 0 5.6 5.6l1.4-2 4.8 2-.6 2.4a2 2 0 0 1-2 1.5A15.4 15.4 0 0 1 5.1 5.8a2 2 0 0 1 1.5-2Z"/></svg>
         <span>Finalizar llamada</span>

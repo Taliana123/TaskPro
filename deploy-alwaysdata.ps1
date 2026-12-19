@@ -16,6 +16,7 @@ $FileNames = @(
   'icon.svg',
   'taskpro-icon-192.png',
   'taskpro-icon-512.png',
+  'taskpro-email-logo.png',
   'taskpro-share-qr.png',
   'sena-logo.png',
   'drone-directions.webp',

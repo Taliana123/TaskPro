@@ -143,12 +143,37 @@ function taskproSendRecoveryCode(array $config, string $recipient, string $code,
     }
 
     $isVerification = $purpose === 'verify';
-    $subject = $isVerification ? 'Verifica tu correo de TaskPro' : 'Código para recuperar TaskPro';
-    $fromName = '=?UTF-8?B?' . base64_encode($config['smtp_from_name']) . '?=';
+    $subject = $isVerification ? 'Código de verificación · TaskPro' : 'Código de recuperación · TaskPro';
+    $codeLabel = $isVerification ? 'Tu código de verificación es:' : 'Tu código de recuperación es:';
+    $intro = $isVerification
+        ? 'Recibimos una solicitud para verificar el correo de tu cuenta TaskPro.'
+        : 'Recibimos una solicitud para recuperar el acceso a tu cuenta.';
+    $fromName = '=?UTF-8?B?' . base64_encode('TaskPro') . '?=';
     $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-    $body = $isVerification
-        ? "TaskPro\n\nUsa este código para verificar el correo de tu cuenta:\n\n{$code}\n\nVence en 10 minutos y solo se puede usar una vez. Si no solicitaste esta verificación, ignora el mensaje."
-        : "TaskPro\n\nRecibimos una solicitud para restablecer la contraseña de tu cuenta:\n\n{$code}\n\nVence en 10 minutos y solo se puede usar una vez. Si no solicitaste el restablecimiento, ignora el mensaje.";
+    $plainBody = $isVerification
+        ? "TASKPRO\n\n{$intro}\n\n{$codeLabel}\n\n{$code}\n\nEste código vence en 10 minutos y solo puede utilizarse una vez.\n\nSi tú no solicitaste verificar el correo de tu cuenta, puedes ignorar este mensaje."
+        : "TASKPRO\n\nRecibimos una solicitud para recuperar el acceso a tu cuenta.\n\nTu código de recuperación es: {$code}\n\nEste código vence en 10 minutos y solo puede utilizarse una vez.\nSi tú no solicitaste recuperar el acceso, puedes ignorar este mensaje.";
+    $escapedCode = htmlspecialchars($code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $logo = file_get_contents(__DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'taskpro-email-logo.png');
+    if ($logo === false) {
+        throw new RuntimeException('TaskPro email logo could not be loaded.');
+    }
+    $htmlBody = '<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="light"></head>'
+        . '<body style="font-family:Arial,sans-serif;line-height:1.6;color:#1f2937">'
+        . '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px">'
+        . '<tr><td style="vertical-align:middle;padding-right:12px">'
+        . '<img src="cid:taskpro-logo" width="96" height="64" alt="TaskPro" style="display:block;width:96px;height:64px;object-fit:contain">'
+        . '</td><td style="vertical-align:middle"><h2 style="margin:0;color:#172942">TASKPRO</h2></td></tr></table>'
+        . '<p>' . htmlspecialchars($intro, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>'
+        . '<p>' . htmlspecialchars($codeLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>'
+        . '<p style="font-size:30px;font-weight:700;letter-spacing:6px">' . $escapedCode . '</p>'
+        . '<p>Este código vence en <strong>10 minutos</strong> y solo puede utilizarse una vez.</p>'
+        . '<p>' . ($isVerification
+            ? 'Si tú no solicitaste verificar el correo de tu cuenta, puedes ignorar este mensaje.'
+            : 'Si tú no solicitaste recuperar el acceso, puedes ignorar este mensaje.') . '</p>'
+        . '</body></html>';
+    $alternativeBoundary = 'taskpro-alt-' . bin2hex(random_bytes(16));
+    $relatedBoundary = 'taskpro-related-' . bin2hex(random_bytes(16));
     $headers = [
         'From: ' . $fromName . ' <' . $config['smtp_user'] . '>',
         'To: <' . $recipient . '>',
@@ -156,10 +181,28 @@ function taskproSendRecoveryCode(array $config, string $recipient, string $code,
         'Date: ' . gmdate('D, d M Y H:i:s') . ' +0000',
         'Message-ID: <' . bin2hex(random_bytes(16)) . '@taskpro.alwaysdata.net>',
         'MIME-Version: 1.0',
-        'Content-Type: text/plain; charset=UTF-8',
-        'Content-Transfer-Encoding: 8bit',
+        'Content-Type: multipart/related; boundary="' . $relatedBoundary . '"',
     ];
-    $message = implode("\r\n", $headers) . "\r\n\r\n" . str_replace(["\r\n.", "\n."], ["\r\n..", "\n.."], $body);
+    $message = implode("\r\n", $headers) . "\r\n\r\n"
+        . '--' . $relatedBoundary . "\r\n"
+        . 'Content-Type: multipart/alternative; boundary="' . $alternativeBoundary . '"' . "\r\n\r\n"
+        . '--' . $alternativeBoundary . "\r\n"
+        . "Content-Type: text/plain; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: base64\r\n\r\n"
+        . chunk_split(base64_encode($plainBody), 76, "\r\n")
+        . '--' . $alternativeBoundary . "\r\n"
+        . "Content-Type: text/html; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: base64\r\n\r\n"
+        . chunk_split(base64_encode($htmlBody), 76, "\r\n")
+        . '--' . $alternativeBoundary . "--\r\n"
+        . '--' . $relatedBoundary . "\r\n"
+        . "Content-Type: image/png; name=\"taskpro-email-logo.png\"\r\n"
+        . "Content-Transfer-Encoding: base64\r\n"
+        . "Content-ID: <taskpro-logo>\r\n"
+        . "Content-Disposition: inline; filename=\"taskpro-email-logo.png\"\r\n\r\n"
+        . chunk_split(base64_encode($logo), 76, "\r\n")
+        . '--' . $relatedBoundary . "--\r\n";
+    $message = str_replace(["\r\n.", "\n."], ["\r\n..", "\n.."], $message);
     $socket = taskproSmtpConnect($config);
     try {
         taskproSmtpCommand($socket, 'MAIL FROM:<' . $config['smtp_user'] . '>', [250]);
