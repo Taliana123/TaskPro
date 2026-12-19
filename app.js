@@ -989,8 +989,9 @@
       };
       const automaticPosition = () => {
         const bounds = mascot.getBoundingClientRect();
-        const width = bounds.width || 68;
-        const height = bounds.height || 68;
+        const fallbackSize = window.innerWidth <= 600 ? 128 : 136;
+        const width = bounds.width || fallbackSize;
+        const height = bounds.height || fallbackSize;
         const gap = 12;
         const topbar = $('.topbar');
         const top = topbar && getComputedStyle(topbar).display !== 'none'
