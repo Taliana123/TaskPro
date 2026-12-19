@@ -688,9 +688,9 @@ h1, h2, h3, p { margin-top: 0; }
 .taskbot-mascot__frame.is-listening .taskbot-avatar-art { animation-duration: 2.8s; }
 .taskbot-mascot__frame.is-booping { animation: taskbot-boop .42s ease-in-out; }
 @keyframes taskbot-boop { 0%, 100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-8px) rotate(-8deg); } 65% { transform: translateY(2px) rotate(7deg); } }
-.assist-launcher { position: fixed; z-index: 13; right: 20px; bottom: 16px; display: grid; width: 68px; height: 68px; place-items: center; border: 0; border-radius: 50%; padding: 0; background: transparent; color: transparent; cursor: grab; font-size: 0; filter: drop-shadow(0 6px 10px rgba(35,52,84,.2)); transition: transform .18s ease; touch-action: none; }
+.assist-launcher { position: fixed; z-index: 13; right: 20px; bottom: 16px; display: grid; width: 68px; height: 68px; place-items: center; border: 0; border-radius: 50%; padding: 0; background: transparent; color: transparent; cursor: grab; font-size: 0; filter: drop-shadow(0 6px 10px rgba(35,52,84,.2)); transition: left .3s ease, top .3s ease, transform .18s ease; touch-action: none; }
 .app-shell.study-focus-view #assist-launcher { display: none; }
-.assist-launcher.is-dragging { cursor: grabbing; }
+.assist-launcher.is-dragging { cursor: grabbing; transition: none; }
 .assist-launcher:hover { transform: translateY(-2px) scale(1.04); }
 .chat-open .assist-launcher { visibility: hidden; pointer-events: none; }
 .nav-item .nav-assistant-avatar { flex: 0 0 24px; width: 24px; height: 24px; }
@@ -1173,7 +1173,6 @@ body[data-text-size="large"] {
   .quick-taskbot-panel { right: 10px; bottom: calc(138px + env(safe-area-inset-bottom)); width: min(390px, calc(100vw - 20px)); max-height: calc(100dvh - 158px - env(safe-area-inset-bottom)); }
   .admin-records-toolbar { align-items: stretch; flex-direction: column; }
   .admin-records-pagination { align-items: stretch; flex-direction: column; }
-  .app-shell.home-view #assist-launcher { display: none; }
   body.chat-open { overflow: hidden; overscroll-behavior: none; }
   .chat-panel { z-index: 20; top: 50%; right: auto; bottom: auto; left: 50%; width: min(740px, calc(100vw - 28px)); height: min(66dvh, 680px); min-height: min(350px, calc(100dvh - 40px)); max-height: calc(100dvh - 32px); border-radius: 24px; transform: translate(-50%, -50%); box-shadow: 0 24px 64px rgba(16,38,70,.34); }
   .chat-head { min-height: 84px; padding: 10px 14px; cursor: default; touch-action: auto; }
@@ -1250,6 +1249,7 @@ body[data-text-size="large"] {
   .chat-message:not(.user) .assistant-answer { max-width: min(76%, 620px); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .assist-launcher { transition: none; }
   .taskbot-avatar-art, .taskbot-mascot__sheet { animation: none !important; transition: none; }
   .taskbot-mascot__frame.is-booping { animation: none; }
   .study-mascot-scene *, .study-mascot-scene { animation: none !important; }

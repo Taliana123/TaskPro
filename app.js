@@ -731,6 +731,7 @@
     $('#online-status').textContent = `${marker}${localizedText(message.slice(marker.length))}`;
   };
   let refreshTaskbotMascots = () => {};
+  let positionTaskbotLauncher = () => {};
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -932,7 +933,27 @@
       let startLeft = 0;
       let startTop = 0;
       let dragState = null;
-      const positionKey = 'taskpro.taskbot.position';
+      const legacyPositionKey = 'taskpro.taskbot.position';
+      const positionKey = () => `${legacyPositionKey}.${app.view}`;
+      const preferredAnchorByView = {
+        home: 'bottom-right',
+        tasks: 'top-right',
+        calendar: 'bottom-left',
+        plan: 'top-left',
+        notes: 'bottom-right',
+        profile: 'top-right',
+        subjects: 'bottom-left',
+        instructors: 'top-left',
+        practices: 'bottom-right',
+        library: 'top-right',
+        study: 'bottom-left',
+        grades: 'top-left',
+        settings: 'bottom-right',
+        trash: 'top-right',
+        help: 'bottom-left',
+        share: 'top-left',
+        'admin-records': 'bottom-right'
+      };
       const clampPosition = (left, top) => {
         const bounds = mascot.getBoundingClientRect();
         return {
@@ -950,17 +971,75 @@
       const savePosition = () => {
         try {
           const bounds = mascot.getBoundingClientRect();
-          localStorage.setItem(positionKey, JSON.stringify({ left: bounds.left, top: bounds.top }));
+          localStorage.setItem(positionKey(), JSON.stringify({ left: bounds.left, top: bounds.top }));
         } catch (error) {
           console.warn('No se pudo guardar la posición de Taskbot.', error);
         }
       };
-      try {
-        const saved = JSON.parse(localStorage.getItem(positionKey) || 'null');
-        if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) placeAt(saved.left, saved.top);
-      } catch (error) {
-        console.warn('No se pudo restaurar la posición de Taskbot.', error);
-      }
+      const savedPosition = () => {
+        try {
+          const serialized = localStorage.getItem(positionKey())
+            || (app.view === 'home' ? localStorage.getItem(legacyPositionKey) : null);
+          const saved = JSON.parse(serialized || 'null');
+          return saved && Number.isFinite(saved.left) && Number.isFinite(saved.top) ? saved : null;
+        } catch (error) {
+          console.warn('No se pudo restaurar la posición de Taskbot.', error);
+          return null;
+        }
+      };
+      const automaticPosition = () => {
+        const bounds = mascot.getBoundingClientRect();
+        const width = bounds.width || 68;
+        const height = bounds.height || 68;
+        const gap = 12;
+        const topbar = $('.topbar');
+        const top = topbar && getComputedStyle(topbar).display !== 'none'
+          ? Math.max(gap, topbar.getBoundingClientRect().bottom + gap)
+          : gap;
+        const mobileNav = $('.mobile-nav');
+        const navBounds = mobileNav && getComputedStyle(mobileNav).display !== 'none'
+          ? mobileNav.getBoundingClientRect()
+          : null;
+        const bottom = Math.max(top, (navBounds ? navBounds.top : window.innerHeight) - height - gap);
+        const left = gap;
+        const right = Math.max(left, window.innerWidth - width - gap);
+        const candidates = [
+          { anchor: 'top-left', left, top },
+          { anchor: 'top-right', left: right, top },
+          { anchor: 'bottom-left', left, top: bottom },
+          { anchor: 'bottom-right', left: right, top: bottom }
+        ];
+        const obstacles = $$('#content .page-heading, #content .welcome-row, #content .panel-heading, #content .task-row, #content .calendar-grid, #content .calendar-week, #content .note-card, #content .subject-card, #content button, #content a, #content input, #content select, #content textarea');
+        const preferred = preferredAnchorByView[app.view] || 'bottom-right';
+        const scored = candidates.map(candidate => {
+          const candidateRight = candidate.left + width;
+          const candidateBottom = candidate.top + height;
+          const score = obstacles.reduce((total, obstacle) => {
+            const obstacleBounds = obstacle.getBoundingClientRect();
+            if (!obstacleBounds.width || !obstacleBounds.height || getComputedStyle(obstacle).visibility === 'hidden') return total;
+            const overlapWidth = Math.max(0, Math.min(candidateRight, obstacleBounds.right) - Math.max(candidate.left, obstacleBounds.left));
+            const overlapHeight = Math.max(0, Math.min(candidateBottom, obstacleBounds.bottom) - Math.max(candidate.top, obstacleBounds.top));
+            const weight = obstacle.matches('button, a, input, select, textarea') ? 3 : 1;
+            return total + overlapWidth * overlapHeight * weight;
+          }, 0);
+          return { ...candidate, score, preference: candidate.anchor === preferred ? 0 : 1 };
+        });
+        scored.sort((first, second) => first.score - second.score || first.preference - second.preference);
+        return scored[0];
+      };
+      positionTaskbotLauncher = () => {
+        if (dragState) return;
+        const saved = savedPosition();
+        if (saved) {
+          placeAt(saved.left, saved.top);
+          const bounds = mascot.getBoundingClientRect();
+          if (bounds.left !== saved.left || bounds.top !== saved.top) savePosition();
+          return;
+        }
+        const target = automaticPosition();
+        placeAt(target.left, target.top);
+      };
+      positionTaskbotLauncher();
       mascot.addEventListener('pointerdown', event => {
         if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
         const bounds = mascot.getBoundingClientRect();
@@ -992,16 +1071,7 @@
       mascot.addEventListener('pointerup', finishDrag);
       mascot.addEventListener('pointercancel', finishDrag);
       window.addEventListener('resize', () => {
-        try {
-          const saved = JSON.parse(localStorage.getItem(positionKey) || 'null');
-          if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
-            const bounds = mascot.getBoundingClientRect();
-            placeAt(bounds.left, bounds.top);
-            savePosition();
-          }
-        } catch (error) {
-          console.warn('No se pudo ajustar la posición de Taskbot.', error);
-        }
+        positionTaskbotLauncher();
       });
       mascot.addEventListener('keydown', event => {
         const movement = { ArrowUp: [0, -20], ArrowDown: [0, 20], ArrowLeft: [-20, 0], ArrowRight: [20, 0] }[event.key];
@@ -3507,6 +3577,7 @@
       app.view = app.view === 'focus' ? app.view : app.view;
       $('#current-section').textContent = names.search;
       content.innerHTML = `<div class="page-heading"><div><span class="eyebrow">RESULTADOS</span><h1>Buscar: “${esc(app.query)}”</h1><p>${foundTasks.length} tareas y ${foundNotes.length} notas</p></div></div><section class="panel"><div class="panel-heading"><h2>Tareas</h2></div><div class="task-list">${foundTasks.length ? foundTasks.map(item => taskRow(item, true)).join('') : '<p class="form-footnote">No hay tareas que coincidan.</p>'}</div></section><section class="panel"><div class="panel-heading"><h2>Notas</h2></div>${foundNotes.length ? `<div class="note-grid">${foundNotes.map(note => `<article class="note-card" data-id="${esc(note.id)}"><h3>${esc(note.title)}</h3><p>${esc(note.body)}</p><div class="note-actions"><button class="icon-quiet" data-action="edit-note">✎</button></div></article>`).join('')}</div>` : '<p class="form-footnote">No hay notas que coincidan.</p>'}</section>`;
+      positionTaskbotLauncher();
       translateUi($('#workspace'));
       return;
     }
@@ -3544,6 +3615,7 @@
     const motto = $('#daily-motto');
     if (motto) motto.textContent = dailyPhrase();
     refreshTaskbotMascots();
+    positionTaskbotLauncher();
     $('#task-count').textContent = String(tasks().filter(item => item.status !== 'completed').length);
     updateSyncStatus();
     updateTimerDisplay();
