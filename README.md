@@ -123,6 +123,8 @@ El sitio debe estar configurado como **PHP**, no como sitio estático, antes de 
 
 `schema-push.sql` crea solo las tablas de avisos; `schema-xampp.sql` también incluye esas tablas para quien prepare la base desde phpMyAdmin. La tarea programada no envía contenido de tareas en las notificaciones. Los avisos push no sustituyen las copias de seguridad; a diferencia de los avisos, la sincronización de registros académicos usa las tablas adicionales de `schema-auth.sql`.
 
+Taskbot puede responder sobre tus tareas y recordatorios con datos guardados localmente; estos detalles no se envían a la IA online. Con TaskPro cerrada no puede mantenerse una conversación ni escuchar por voz en segundo plano: solo pueden llegar avisos push si el dispositivo los permitió y el cron de Alwaysdata está activo.
+
 ## Activar cuentas y recuperación por correo
 
 El backend de cuentas usa la misma conexión MySQL privada de Alwaysdata. Primero publica con `-DeployPushBackend` y ejecuta la configuración de base de datos descrita arriba. Después, entra por SSH y corre `php scripts/install-auth-schema.php`; el esquema `schema-auth.sql` se copia a `/home/taskpro/taskpro-push-deps/`, fuera del directorio público. El instalador crea las tablas de cuenta y una clave privada de recuperación en `~/taskpro-auth-config.php`.

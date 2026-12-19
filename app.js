@@ -5603,24 +5603,30 @@
     if (!message || !app.quickTaskbotCallActive || !panel || panel.classList.contains('hidden')) return;
     const requestId = ++app.quickTaskbotRequestId;
     const consent = $('#quick-taskbot-ai-consent').checked;
-    const useOnlineAI = consent;
-    app.miniChatMessages.push({ text: message, user: true });
-    $('#quick-taskbot-status').textContent = useOnlineAI
-      ? 'Taskbot está pensando…'
-      : 'Responderé con mis herramientas locales; activa IA online si quieres consultar el servicio externo.';
+    const personalAnswer = answerPersonalTaskbot(message);
+    const responseMode = taskbotQuestionMode(message, 'academic');
+    const useOnlineAI = consent && !personalAnswer;
+    app.miniChatMessages.push({ text: message, user: true, localOnly: Boolean(personalAnswer) });
+    $('#quick-taskbot-status').textContent = personalAnswer
+      ? 'Taskbot está revisando tus tareas guardadas en este dispositivo…'
+      : useOnlineAI
+        ? 'Taskbot está pensando…'
+        : 'Responderé con mis herramientas locales; activa IA online si quieres consultar el servicio externo.';
     let answer;
+    let answerLocalOnly = Boolean(personalAnswer);
     try {
-      answer = useOnlineAI && consent
-        ? await requestTaskbotOnline('academic', app.miniChatMessages, 'miniChatController')
-        : answerChat(message, 'academic');
+      answer = personalAnswer || (useOnlineAI
+        ? await requestTaskbotOnline(responseMode, app.miniChatMessages, 'miniChatController')
+        : answerChat(message, responseMode));
     } catch (error) {
       if (requestId !== app.quickTaskbotRequestId || !app.quickTaskbotCallActive) return;
       console.error('Taskbot voice request failed.', error);
-      answer = taskbotOfflineFallback(message, 'academic', error instanceof TaskbotServiceError ? error.message : '');
+      answer = taskbotOfflineFallback(message, responseMode, error instanceof TaskbotServiceError ? error.message : '');
+      answerLocalOnly = true;
     }
     if (requestId !== app.quickTaskbotRequestId || !app.quickTaskbotCallActive || panel.classList.contains('hidden')) return;
     app.miniChatController = null;
-    app.miniChatMessages.push({ text: answer, user: false });
+    app.miniChatMessages.push({ text: answer, user: false, localOnly: answerLocalOnly });
     $('#quick-taskbot-transcript').textContent = `Tú: ${message}\nTaskbot: ${answer}`;
     speakQuickTaskbotAnswer(answer, requestId);
   }
@@ -5637,8 +5643,8 @@
     if (!app.chatMessages.length) {
       app.chatMessages.push({
         text: english
-          ? `Hi${app.user?.firstName ? `, ${app.user.firstName}` : ''}! I'm Taskbot, your study assistant. Ask me about your tasks, subjects, or any topic. How can I help?`
-          : `¡Hola${app.user?.firstName ? `, ${app.user.firstName}` : ''}! Soy Taskbot, tu asistente de estudio. Pregúntame sobre tus tareas, tus materias o cualquier tema. ¿En qué te ayudo?`,
+          ? `Hi${app.user?.firstName ? `, ${app.user.firstName}` : ''}! I'm Taskbot, your personal study assistant. Ask what tasks and reminders you have today or how to use TaskPro.`
+          : `¡Hola${app.user?.firstName ? `, ${app.user.firstName}` : ''}! Soy Taskbot, tu asistente personal de estudio. Pregúntame qué tareas y recordatorios tienes hoy o cómo usar TaskPro.`,
         user: false
       });
     }
@@ -5923,8 +5929,8 @@
     window.speechSynthesis.speak(utterance);
   }
 
-  function addChatBubble(text, user, panel = $('.chat-panel')) {
-    const message = { text, user };
+  function addChatBubble(text, user, panel = $('.chat-panel'), localOnly = false) {
+    const message = { text, user, localOnly };
     app.chatMessages.push(message);
     if (panel) appendChatBubble(panel, message);
   }
@@ -5941,29 +5947,34 @@
     const input = panel.querySelector('#chat-input');
     const message = String(rawMessage || '').trim();
     if (!message || input.disabled) return;
-    const mode = app.mode;
+    const mode = taskbotQuestionMode(message, app.mode);
     const useOnlineAI = panel.querySelector('#chat-ai-consent').checked;
+    const personalAnswer = answerPersonalTaskbot(message);
     const voiceReply = app.voiceConversation && app.voiceAwaitingReply;
     input.value = '';
     input.style.height = '';
-    addChatBubble(message, true, panel);
+    addChatBubble(message, true, panel, Boolean(personalAnswer));
     input.disabled = true;
     refreshChatSend(panel);
     const status = panel.querySelector('#chat-status');
-    status.textContent = useOnlineAI ? 'Taskbot está consultando la IA online…' : 'Taskbot está preparando una respuesta…';
+    status.textContent = personalAnswer
+      ? 'Taskbot está revisando tus tareas guardadas en este dispositivo…'
+      : useOnlineAI
+        ? 'Taskbot está consultando la IA online…'
+        : 'Taskbot está preparando una respuesta…';
     app.chatTimeout = window.setTimeout(async () => {
       app.chatTimeout = null;
       if (!panel.isConnected) return;
       let spokenText = '';
       try {
-        const answer = useOnlineAI ? await requestTaskbotOnline(mode) : answerChat(message, mode);
+        const answer = personalAnswer || (useOnlineAI ? await requestTaskbotOnline(mode) : answerChat(message, mode));
         spokenText = answer;
-        if (panel.isConnected) addChatBubble(answer, false, panel);
+        if (panel.isConnected) addChatBubble(answer, false, panel, Boolean(personalAnswer));
       } catch (error) {
         if (!panel.isConnected) return;
         console.error('Taskbot request failed.', error);
         spokenText = taskbotOfflineFallback(message, mode, error instanceof TaskbotServiceError ? error.message : '');
-        addChatBubble(spokenText, false, panel);
+        addChatBubble(spokenText, false, panel, true);
       } finally {
         if (panel.isConnected) {
           input.disabled = false;
@@ -5994,7 +6005,7 @@
     const controller = new AbortController();
     app[controllerKey] = controller;
     const timeout = window.setTimeout(() => controller.abort(), 30000);
-    const history = conversation.slice(-8).map(message => ({
+    const history = conversation.filter(message => !message.localOnly).slice(-8).map(message => ({
       role: message.user ? 'user' : 'assistant',
       content: anonymizeTaskbotText(String(message.text).slice(0, 1200))
     }));
@@ -6208,14 +6219,185 @@
       : `Estas son tus calificaciones guardadas: ${summary.join('; ')}.`;
   }
 
+  function answerPersonalTaskbot(input) {
+    const lower = normalizeChatText(String(input || '').trim());
+    if (!lower) return null;
+    const english = app.user?.settings?.language === 'en';
+    const taskWords = /\b(?:tareas?|actividades?|entregas?|pendientes?|obligaciones?|tasks?|assignments?|homework)\b/.test(lower);
+    const scheduleWords = /\b(?:agenda|calendario|calendar|schedule)\b/.test(lower);
+    const asksToday = /\b(?:hoy|today)\b/.test(lower);
+    const asksTomorrow = /\b(?:manana|tomorrow)\b/.test(lower);
+    const asksWeek = /\b(?:esta semana|this week)\b/.test(lower);
+    const asksOverdue = /\b(?:atrasad\w*|vencid\w*|overdue|late)\b/.test(lower);
+    const asksReminder = /\b(?:recordatorios?|avisos?|reminders?|notifications?)\b/.test(lower);
+    const asksHowToSetReminder = asksReminder && /\b(?:como|activar|configurar|crear|habilitar|desactivar|how to|how do i|how can i|set|set up|enable|create|turn on|turn off)\b/.test(lower);
+    const dateTimeFormat = timestamp => new Intl.DateTimeFormat(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp));
+    const describeTask = task => {
+      const details = [
+        task.subject || (english ? 'No subject' : 'Sin materia'),
+        task.dueAt ? `${english ? 'due' : 'entrega'} ${fmtDue(task.dueAt)}` : (english ? 'no due date' : 'sin fecha de entrega'),
+        `${english ? 'priority' : 'prioridad'} ${priorityLabel(task.priority).toLocaleLowerCase()}`,
+        `${english ? 'progress' : 'avance'} ${Math.max(0, Math.min(100, Number(task.progress) || 0))}%`
+      ];
+      if (Number(task.estimate) > 0) details.push(`${task.estimate} ${english ? 'min estimated' : 'min estimados'}`);
+      return `${task.title}: ${details.join(', ')}`;
+    };
+    const pending = tasks().filter(task => task.status !== 'completed');
+    const sortedPending = [...pending].sort((first, second) => {
+      const firstDue = first.dueAt ? new Date(first.dueAt).getTime() : Infinity;
+      const secondDue = second.dueAt ? new Date(second.dueAt).getTime() : Infinity;
+      return (Number.isFinite(firstDue) ? firstDue : Infinity) - (Number.isFinite(secondDue) ? secondDue : Infinity);
+    });
+
+    const mentionedTask = [...tasks()]
+      .filter(task => normalizeChatText(task.title).length >= 4 && lower.includes(normalizeChatText(task.title)))
+      .sort((first, second) => second.title.length - first.title.length)[0];
+    if (mentionedTask && /\b(?:cuando|fecha|hora|vence|entrega|progreso|avance|estado|prioridad|reminder|recordatorio)\b/.test(lower)) {
+      return describeTask(mentionedTask);
+    }
+
+    if (asksReminder && !asksHowToSetReminder) {
+      const now = new Date();
+      let start = now.getTime();
+      let end = start + 7 * 24 * 60 * 60 * 1000;
+      const dayStart = offset => {
+        const date = new Date();
+        date.setHours(0, 0, 0, 0);
+        date.setDate(date.getDate() + offset);
+        return date.getTime();
+      };
+      if (asksToday) {
+        start = Math.max(start, dayStart(0));
+        end = dayStart(1);
+      } else if (asksTomorrow) {
+        start = dayStart(1);
+        end = dayStart(2);
+      } else if (asksWeek) {
+        const weekStart = dayStart(-((now.getDay() + 6) % 7));
+        start = Math.max(start, weekStart);
+        end = weekStart + 7 * 24 * 60 * 60 * 1000;
+      }
+
+      const reminders = [];
+      for (const task of pending) {
+        const due = new Date(task.dueAt).getTime();
+        if (!Number.isFinite(due)) continue;
+        for (const [hours, enabled, sent] of [
+          [24, task.reminder24 !== false, Boolean(task.reminded24)],
+          [1, task.reminder1 !== false, Boolean(task.reminded1)]
+        ]) {
+          const remindAt = due - hours * 60 * 60 * 1000;
+          if (enabled && !sent && remindAt >= start && remindAt < end) {
+            reminders.push({
+              at: remindAt,
+              text: english
+                ? `${task.title}: ${hours}-hour reminder at ${dateTimeFormat(remindAt)}; due ${fmtDue(task.dueAt)}`
+                : `${task.title}: aviso ${hours} h antes, ${dateTimeFormat(remindAt)}; entrega ${fmtDue(task.dueAt)}`
+            });
+          }
+        }
+      }
+      for (const note of notes().filter(item => item.important && item.remindAt)) {
+        const remindAt = new Date(note.remindAt).getTime();
+        if (Number.isFinite(remindAt) && remindAt >= start && remindAt < end) {
+          reminders.push({
+            at: remindAt,
+            text: english
+              ? `Important note “${note.title}” at ${dateTimeFormat(remindAt)}`
+              : `Nota importante «${note.title}» el ${dateTimeFormat(remindAt)}`
+          });
+        }
+      }
+      reminders.sort((first, second) => first.at - second.at);
+      if (!reminders.length) return english
+        ? 'You have no upcoming task reminders in that period. Check that reminders are enabled on each task and push notifications are allowed on this device.'
+        : 'No encuentro avisos de tareas próximos en ese periodo. Revisa que los recordatorios estén activados en cada tarea y que este dispositivo permita las notificaciones.';
+      return `${english ? 'Your upcoming reminders are:' : 'Tus próximos recordatorios son:'} ${reminders.slice(0, 8).map(reminder => reminder.text).join('; ')}${reminders.length > 8 ? (english ? `; and ${reminders.length - 8} more.` : `; y ${reminders.length - 8} más.`) : '.'}`;
+    }
+
+    const asksPersonalSchedule = /\b(?:que tengo|que hay|cuales son|mi agenda|mi calendario|agenda|my schedule|my calendar|what do i have|show me)\b/.test(lower);
+    const asksOwnTaskList = (taskWords || scheduleWords) && (asksToday || asksTomorrow || asksWeek || asksOverdue
+      || /\b(?:mis|tengo|programad\w*|my|i have|what|show|list)\b/.test(lower))
+      || asksPersonalSchedule && (asksToday || asksTomorrow || asksWeek);
+    if (!asksOwnTaskList) return null;
+
+    let matching = sortedPending;
+    let period = english ? 'pending' : 'pendientes';
+    if (asksOverdue) {
+      matching = matching.filter(task => Number.isFinite(new Date(task.dueAt).getTime()) && new Date(task.dueAt).getTime() < Date.now());
+      period = english ? 'overdue' : 'atrasadas';
+    } else if (asksToday || asksTomorrow || asksWeek) {
+      const now = new Date();
+      const start = new Date(now);
+      start.setHours(0, 0, 0, 0);
+      if (asksTomorrow) start.setDate(start.getDate() + 1);
+      if (asksWeek) start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+      const end = new Date(start);
+      if (asksWeek) end.setDate(end.getDate() + 7);
+      else end.setDate(end.getDate() + 1);
+      matching = matching.filter(task => {
+        const due = new Date(task.dueAt).getTime();
+        return Number.isFinite(due) && due >= start.getTime() && due < end.getTime();
+      });
+      period = asksWeek
+        ? (english ? 'this week' : 'de esta semana')
+        : asksTomorrow
+          ? (english ? 'tomorrow' : 'para mañana')
+          : (english ? 'today' : 'para hoy');
+    }
+
+    if (!matching.length) {
+      const emptyPeriod = period === 'today'
+        ? 'tasks due today'
+        : period === 'tomorrow'
+          ? 'tasks due tomorrow'
+          : period === 'this week'
+            ? 'tasks due this week'
+            : `${period === 'overdue' ? 'overdue' : 'pending'} tasks`;
+      const empty = english
+        ? `You have no ${emptyPeriod} saved in TaskPro.`
+        : `No tienes tareas ${period} guardadas en TaskPro.`;
+      const next = sortedPending.find(task => Number.isFinite(new Date(task.dueAt).getTime()) && new Date(task.dueAt).getTime() >= Date.now());
+      return next && (asksToday || asksTomorrow)
+        ? `${empty} ${english ? 'Your next task is' : 'Tu próxima tarea es'} ${describeTask(next)}.`
+        : empty;
+    }
+
+    const countText = english
+      ? period === 'pending'
+        ? `${matching.length} pending ${matching.length === 1 ? 'task' : 'tasks'}`
+        : period === 'overdue'
+          ? `${matching.length} overdue ${matching.length === 1 ? 'task' : 'tasks'}`
+          : `${matching.length} ${matching.length === 1 ? 'task' : 'tasks'} due ${period}`
+      : period === 'pendientes'
+        ? `${matching.length} tarea${matching.length === 1 ? '' : 's'} pendiente${matching.length === 1 ? '' : 's'}`
+        : period === 'atrasadas'
+          ? `${matching.length} tarea${matching.length === 1 ? '' : 's'} atrasada${matching.length === 1 ? '' : 's'}`
+          : `${matching.length} tarea${matching.length === 1 ? '' : 's'} ${period}`;
+    const details = matching.slice(0, 8).map(describeTask).join('; ');
+    return english
+      ? `You have ${countText}: ${details}${matching.length > 8 ? `; and ${matching.length - 8} more` : ''}.`
+      : `Tienes ${countText}: ${details}${matching.length > 8 ? `; y ${matching.length - 8} más` : ''}.`;
+  }
+
+  function taskbotQuestionMode(input, preferredMode) {
+    if (preferredMode === 'taskpro') return preferredMode;
+    const lower = normalizeChatText(input);
+    const appTopic = /\b(?:taskpro|taskbot|aplicacion|app|calendario|calendar|biblioteca|pomodoro|perfil|configuracion|papelera|notas y reportes|grades and reports|recordatorios|reminders|modo concentracion|focus mode|asistente de voz|voice assistant)\b/.test(lower);
+    const asksHowTo = /\b(?:como|donde|que|cual|puedo|hago|ver|consultar|usar|uso|utilizar|utilizo|abrir|configurar|activar|desactivar|guardar|crear|editar|exportar|imprimir|funciona|what|where|how|use|open|see|check|set up|enable|can i)\b/.test(lower);
+    return appTopic && asksHowTo ? 'taskpro' : preferredMode;
+  }
+
   function answerChat(input, mode) {
     const text = input.trim();
     const lower = normalizeChatText(text);
     if (/^(?:hola|buenas(?: tardes| noches)?|buenos dias|gracias|ayuda)[!.,\s]*$/.test(lower)) {
       return mode === 'taskpro'
-        ? '¡Hola! Soy el asistente de TaskPro. Pregúntame cómo usar tareas, notas, calendario, biblioteca, reportes o Pomodoro.'
-        : '¡Hola! Puedo trabajar con operaciones aritméticas básicas, resumir o convertir en preguntas el texto que compartas, y ayudarte a priorizar tus tareas.';
+        ? '¡Hola! Puedo revisar tus tareas y recordatorios guardados, además de explicarte cómo usar cada sección de TaskPro.'
+        : '¡Hola! Puedo consultar tus tareas y recordatorios guardados, ayudarte a organizar el día y responder preguntas sobre TaskPro.';
     }
+    const personalAnswer = answerPersonalTaskbot(text);
+    if (personalAnswer) return personalAnswer;
     const arithmeticAnswer = explainArithmetic(text);
     if (arithmeticAnswer) return arithmeticAnswer;
     if (/(?:que (?:hago|debo hacer) primero|por donde empiezo|prioriza(?:r)? mis tareas|ruta de estudio|organiza(?:r)? mi estudio|planifica(?:r)? mi estudio|what should i do first|study route|prioritize my tasks)/.test(lower)) {
