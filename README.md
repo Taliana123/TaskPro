@@ -75,6 +75,8 @@ El dominio Gmail se valida al registrarse. Para recuperar la contraseña se requ
 
 El endpoint autenticado `api/taskbot.php` usa Groq con el mismo modelo predeterminado que Eduturnos (`openai/gpt-oss-120b`). Puedes configurar `GROQ_API_KEY` en las variables de entorno del sitio PHP o guardarla de forma privada fuera de `www` con el procedimiento siguiente. Nunca incluyas la clave en Git ni en el navegador. `GROQ_MODEL` es opcional. En ambos chats, las preguntas se envían a Groq cuando está activado el consentimiento de IA online; al desactivarlo o perder conexión, se usan las herramientas locales. El encabezado del chat escrito refleja el color de fondo guardado en el perfil y adapta el texto para conservar el contraste. El plan gratuito de Groq tiene límites y puede rechazar temporalmente consultas; no se pueden garantizar respuestas ilimitadas ni idénticas a Eduturnos.
 
+El instalador consulta la API de Groq antes de guardar la clave y conserva cualquier configuración privada existente si Groq la rechaza. Si aparece ese error, crea una clave válida en Groq Console y vuelve a ejecutar el instalador.
+
 1. Crea una clave gratuita desde [Groq Console](https://console.groq.com/keys). No la compartas por el chat ni la guardes en el repositorio.
 2. Conéctate por SSH a Alwaysdata y ejecuta:
 
